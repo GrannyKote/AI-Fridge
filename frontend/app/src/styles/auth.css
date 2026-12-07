@@ -25,11 +25,9 @@
 }
 
 .auth__logo {
-  width: 60px;
-  height: 60px;
-  border-radius: 18px;
-  border: 1px solid var(--border);
-  background: var(--surface);
+  width: 260px;
+  align-self: center;
+  margin-bottom: 12px;
 }
 
 .auth__title {
@@ -131,7 +129,6 @@
     box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
   }
 
-  .auth__logo,
   .field__input,
   .btn--ghost {
     background: var(--surface-2);

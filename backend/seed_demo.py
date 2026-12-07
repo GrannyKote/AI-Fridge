@@ -13,7 +13,10 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.database import engine
-from app.models import Product, ProductCategory, UnitOfMeasurement, UserGroupProduct
+from app.models import (
+    Product, ProductCategory, UnitOfMeasurement, UserGroupProduct,
+    UserGroupProductConsumption, UserGroupProductWaste,
+)
 from app.services import storage, users
 
 UNITS = ["шт", "г", "мл"]
@@ -98,6 +101,13 @@ def main() -> None:
         units = ensure_units(session)
         products = ensure_products(session, categories)
 
+        # У нового пользователя уже есть стартовая история. Удаляем связанные
+        # записи перед заменой кладовой, чтобы не оставлять историю без продукта.
+        item_ids = select(UserGroupProduct.id).where(
+            UserGroupProduct.id_user_group == group.id
+        )
+        for model in (UserGroupProductConsumption, UserGroupProductWaste):
+            session.execute(delete(model).where(model.id_user_group_product.in_(item_ids)))
         session.execute(
             delete(UserGroupProduct).where(UserGroupProduct.id_user_group == group.id)
         )

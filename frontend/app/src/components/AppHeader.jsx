@@ -11,6 +11,7 @@ import { NotificationsDialog } from './NotificationsDialog.jsx'
 import { PlanPurchaseDialog } from './PlanPurchaseDialog.jsx'
 import { PlannedPurchaseBanner } from './PlannedPurchaseBanner.jsx'
 import { BellIcon, FeedbackIcon, NewsIcon } from './icons.jsx'
+import { BrandLogo } from './BrandLogo.jsx'
 
 export function AppHeader({ onToast }) {
   const { user } = useAuth()
@@ -82,7 +83,10 @@ export function AppHeader({ onToast }) {
     <>
       <header className="app-header">
         <div className="topbar">
-          <h1 className="topbar__name">{user.login}</h1>
+          <div className="topbar__identity">
+            <BrandLogo className="topbar__logo" compact />
+            <h1 className="topbar__name" title={user.login}>{user.login}</h1>
+          </div>
 
           <div className="topbar__actions">
             <button

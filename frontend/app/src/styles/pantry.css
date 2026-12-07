@@ -32,7 +32,23 @@
   padding: calc(14px + env(safe-area-inset-top)) var(--gutter) 12px;
 }
 
+.topbar__identity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.topbar__logo {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+}
+
 .topbar__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   margin: 0;
   font-size: 22px;
   font-weight: 700;
@@ -41,6 +57,7 @@
 
 .topbar__actions {
   display: flex;
+  flex-shrink: 0;
   gap: 8px;
 }
 

@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..models import CreatedUser, LoginAttempt, User, UserGroup, UserGroupUser
+from . import starter_data
 
 
 def _clip(value: str, max_len: int) -> str:
@@ -54,6 +55,7 @@ def create_with_group(
             ip=_clip(ip, 256),
         )
     )
+    starter_data.populate(session, group.id)
     session.commit()
 
     return user, group
