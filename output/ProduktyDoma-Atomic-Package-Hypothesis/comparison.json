@@ -1,0 +1,8 @@
+{
+  "pairs": 300,
+  "A_faster_than_C": 194,
+  "C_faster_than_A": 106,
+  "equal": 0,
+  "mean_C_minus_A_ms": 302.16865127423273,
+  "additional_C_ready_delay_ms": 800
+}

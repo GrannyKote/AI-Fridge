@@ -1,0 +1,10 @@
+###### Progress log entry 2026-11-29 16:50:10 ######
+ERROR: (com.sun.star.lang.IllegalArgumentException) { { Message = "\X0420\X0430\X0441\X0448\X0438\X0440\X0435\X043d\X0438\X0435 \X043d\X0435 \X0443\X0441\X0442\X0430\X043d\X043e\X0432\X043b\X0435\X043d\X043e: German.frami2006DE.dictionary.from.org.openoffice.de.by.Karl.Zeiler", Context = (com.sun.star.uno.XInterface) @b50632c }, ArgumentPosition = (short) -1 }
+ERROR: (com.sun.star.lang.IllegalArgumentException) { { Message = "\X0420\X0430\X0441\X0448\X0438\X0440\X0435\X043d\X0438\X0435 \X043d\X0435 \X0443\X0441\X0442\X0430\X043d\X043e\X0432\X043b\X0435\X043d\X043e: German.frami2006DE.dictionary.from.org.openoffice.de.by.Karl.Zeiler", Context = (com.sun.star.uno.XInterface) @b50632c }, ArgumentPosition = (short) -1 }
+Копирование: dict-de_de.oxt
+ERROR: (com.sun.star.lang.IllegalArgumentException) { { Message = "\X0420\X0430\X0441\X0448\X0438\X0440\X0435\X043d\X0438\X0435 \X043d\X0435 \X0443\X0441\X0442\X0430\X043d\X043e\X0432\X043b\X0435\X043d\X043e: vnd.dictionary.ru", Context = (com.sun.star.uno.XInterface) @b50632c }, ArgumentPosition = (short) -1 }
+ERROR: (com.sun.star.lang.IllegalArgumentException) { { Message = "\X0420\X0430\X0441\X0448\X0438\X0440\X0435\X043d\X0438\X0435 \X043d\X0435 \X0443\X0441\X0442\X0430\X043d\X043e\X0432\X043b\X0435\X043d\X043e: vnd.dictionary.ru", Context = (com.sun.star.uno.XInterface) @b50632c }, ArgumentPosition = (short) -1 }
+Копирование: dict-ru.oxt
+ERROR: (com.sun.star.lang.IllegalArgumentException) { { Message = "\X0420\X0430\X0441\X0448\X0438\X0440\X0435\X043d\X0438\X0435 \X043d\X0435 \X0443\X0441\X0442\X0430\X043d\X043e\X0432\X043b\X0435\X043d\X043e: org.openoffice.en-US.hunspell.dictionaries", Context = (com.sun.star.uno.XInterface) @b50632c }, ArgumentPosition = (short) -1 }
+ERROR: (com.sun.star.lang.IllegalArgumentException) { { Message = "\X0420\X0430\X0441\X0448\X0438\X0440\X0435\X043d\X0438\X0435 \X043d\X0435 \X0443\X0441\X0442\X0430\X043d\X043e\X0432\X043b\X0435\X043d\X043e: org.openoffice.en-US.hunspell.dictionaries", Context = (com.sun.star.uno.XInterface) @b50632c }, ArgumentPosition = (short) -1 }
+Копирование: en_US.oxt

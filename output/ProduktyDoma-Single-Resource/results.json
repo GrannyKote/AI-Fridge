@@ -1,0 +1,137 @@
+{
+  "seed": 481723,
+  "horizon_ms": 5000,
+  "overall": {
+    "A": {
+      "n": 100,
+      "base_only": 0,
+      "intermediate": 0,
+      "mixed": 0,
+      "first_window": 19,
+      "full_state": 100,
+      "exact_content": 100,
+      "pantry_matches": 100,
+      "shopping_matches": 100,
+      "capped_ms": 997.5973680059958,
+      "offered_bytes": 674.34
+    },
+    "B": {
+      "n": 100,
+      "base_only": 0,
+      "intermediate": 0,
+      "mixed": 0,
+      "first_window": 10,
+      "full_state": 100,
+      "exact_content": 100,
+      "pantry_matches": 100,
+      "shopping_matches": 100,
+      "capped_ms": 1204.3433805100747,
+      "offered_bytes": 1031.05
+    },
+    "C": {
+      "n": 100,
+      "base_only": 0,
+      "intermediate": 0,
+      "mixed": 0,
+      "first_window": 0,
+      "full_state": 100,
+      "exact_content": 100,
+      "pantry_matches": 100,
+      "shopping_matches": 100,
+      "capped_ms": 1605.1058280097504,
+      "offered_bytes": 334
+    },
+    "state_C_minus_A_pp": 0.0,
+    "time_B_minus_C_ms": -400.7624474996758
+  },
+  "scenarios": {
+    "1": {
+      "name": "Пополнение только кладовой",
+      "A": {
+        "n": 50,
+        "base_only": 0,
+        "intermediate": 0,
+        "mixed": 0,
+        "first_window": 4,
+        "full_state": 50,
+        "exact_content": 50,
+        "pantry_matches": 50,
+        "shopping_matches": 50,
+        "capped_ms": 1219.5978151479608,
+        "offered_bytes": 1045.68
+      },
+      "B": {
+        "n": 50,
+        "base_only": 0,
+        "intermediate": 0,
+        "mixed": 0,
+        "first_window": 3,
+        "full_state": 50,
+        "exact_content": 50,
+        "pantry_matches": 50,
+        "shopping_matches": 50,
+        "capped_ms": 1228.1513219661508,
+        "offered_bytes": 1065.02
+      },
+      "C": {
+        "n": 50,
+        "base_only": 0,
+        "intermediate": 0,
+        "mixed": 0,
+        "first_window": 0,
+        "full_state": 50,
+        "exact_content": 50,
+        "pantry_matches": 50,
+        "shopping_matches": 50,
+        "capped_ms": 1609.494332070812,
+        "offered_bytes": 335
+      },
+      "state_C_minus_A_pp": 0.0,
+      "time_B_minus_C_ms": -381.3430101046613
+    },
+    "2": {
+      "name": "Добавление только в список",
+      "A": {
+        "n": 50,
+        "base_only": 0,
+        "intermediate": 0,
+        "mixed": 0,
+        "first_window": 15,
+        "full_state": 50,
+        "exact_content": 50,
+        "pantry_matches": 50,
+        "shopping_matches": 50,
+        "capped_ms": 775.5969208640306,
+        "offered_bytes": 303
+      },
+      "B": {
+        "n": 50,
+        "base_only": 0,
+        "intermediate": 0,
+        "mixed": 0,
+        "first_window": 7,
+        "full_state": 50,
+        "exact_content": 50,
+        "pantry_matches": 50,
+        "shopping_matches": 50,
+        "capped_ms": 1180.5354390539985,
+        "offered_bytes": 997.08
+      },
+      "C": {
+        "n": 50,
+        "base_only": 0,
+        "intermediate": 0,
+        "mixed": 0,
+        "first_window": 0,
+        "full_state": 50,
+        "exact_content": 50,
+        "pantry_matches": 50,
+        "shopping_matches": 50,
+        "capped_ms": 1600.7173239486885,
+        "offered_bytes": 333
+      },
+      "state_C_minus_A_pp": 0.0,
+      "time_B_minus_C_ms": -420.18188489469003
+    }
+  }
+}

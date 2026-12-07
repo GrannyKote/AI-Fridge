@@ -1,0 +1,313 @@
+{
+  "seed": 481723,
+  "horizon_ms": 1200,
+  "overall": {
+    "A": {
+      "n": 300,
+      "base_only": 187,
+      "intermediate": 0,
+      "mixed": 68,
+      "first_window": 1,
+      "full_state": 45,
+      "exact_content": 58,
+      "pantry_matches": 92,
+      "shopping_matches": 108,
+      "capped_ms": 1146.176717251237,
+      "offered_bytes": 1370.5966666666666
+    },
+    "B": {
+      "n": 300,
+      "base_only": 236,
+      "intermediate": 0,
+      "mixed": 0,
+      "first_window": 1,
+      "full_state": 64,
+      "exact_content": 64,
+      "pantry_matches": 106,
+      "shopping_matches": 64,
+      "capped_ms": 1113.5674635165578,
+      "offered_bytes": 1097.0033333333333
+    },
+    "C": {
+      "n": 300,
+      "base_only": 157,
+      "intermediate": 9,
+      "mixed": 0,
+      "first_window": 7,
+      "full_state": 134,
+      "exact_content": 134,
+      "pantry_matches": 160,
+      "shopping_matches": 134,
+      "capped_ms": 1008.8446836912184,
+      "offered_bytes": 384.6666666666667
+    },
+    "state_C_minus_A_pp": 29.666666666666668,
+    "time_B_minus_C_ms": 104.72277982533944
+  },
+  "scenarios": {
+    "1": {
+      "name": "Добавление и покупка",
+      "A": {
+        "n": 50,
+        "base_only": 32,
+        "intermediate": 0,
+        "mixed": 10,
+        "first_window": 0,
+        "full_state": 8,
+        "exact_content": 8,
+        "pantry_matches": 9,
+        "shopping_matches": 17,
+        "capped_ms": 1138.9855095711189,
+        "offered_bytes": 1332.84
+      },
+      "B": {
+        "n": 50,
+        "base_only": 38,
+        "intermediate": 0,
+        "mixed": 0,
+        "first_window": 0,
+        "full_state": 12,
+        "exact_content": 12,
+        "pantry_matches": 12,
+        "shopping_matches": 12,
+        "capped_ms": 1113.8713321724038,
+        "offered_bytes": 1060.32
+      },
+      "C": {
+        "n": 50,
+        "base_only": 26,
+        "intermediate": 0,
+        "mixed": 0,
+        "first_window": 0,
+        "full_state": 24,
+        "exact_content": 24,
+        "pantry_matches": 24,
+        "shopping_matches": 24,
+        "capped_ms": 998.9867972023794,
+        "offered_bytes": 338
+      },
+      "state_C_minus_A_pp": 32.0,
+      "time_B_minus_C_ms": 114.88453497002433
+    },
+    "2": {
+      "name": "Покупка части списка",
+      "A": {
+        "n": 50,
+        "base_only": 38,
+        "intermediate": 0,
+        "mixed": 6,
+        "first_window": 0,
+        "full_state": 6,
+        "exact_content": 6,
+        "pantry_matches": 6,
+        "shopping_matches": 12,
+        "capped_ms": 1138.528801704823,
+        "offered_bytes": 1260.98
+      },
+      "B": {
+        "n": 50,
+        "base_only": 44,
+        "intermediate": 0,
+        "mixed": 0,
+        "first_window": 0,
+        "full_state": 6,
+        "exact_content": 6,
+        "pantry_matches": 6,
+        "shopping_matches": 6,
+        "capped_ms": 1138.1630997461093,
+        "offered_bytes": 988.6
+      },
+      "C": {
+        "n": 50,
+        "base_only": 31,
+        "intermediate": 0,
+        "mixed": 0,
+        "first_window": 0,
+        "full_state": 19,
+        "exact_content": 19,
+        "pantry_matches": 19,
+        "shopping_matches": 19,
+        "capped_ms": 1045.5456788693116,
+        "offered_bytes": 337
+      },
+      "state_C_minus_A_pp": 26.0,
+      "time_B_minus_C_ms": 92.61742087679772
+    },
+    "3": {
+      "name": "Покупка разных товаров",
+      "A": {
+        "n": 50,
+        "base_only": 29,
+        "intermediate": 0,
+        "mixed": 15,
+        "first_window": 0,
+        "full_state": 6,
+        "exact_content": 6,
+        "pantry_matches": 7,
+        "shopping_matches": 20,
+        "capped_ms": 1148.3027574856792,
+        "offered_bytes": 1565.92
+      },
+      "B": {
+        "n": 50,
+        "base_only": 42,
+        "intermediate": 0,
+        "mixed": 0,
+        "first_window": 0,
+        "full_state": 8,
+        "exact_content": 8,
+        "pantry_matches": 8,
+        "shopping_matches": 8,
+        "capped_ms": 1138.7798624364555,
+        "offered_bytes": 1292.2
+      },
+      "C": {
+        "n": 50,
+        "base_only": 27,
+        "intermediate": 2,
+        "mixed": 0,
+        "first_window": 1,
+        "full_state": 21,
+        "exact_content": 21,
+        "pantry_matches": 21,
+        "shopping_matches": 21,
+        "capped_ms": 1016.6780231319459,
+        "offered_bytes": 436
+      },
+      "state_C_minus_A_pp": 30.0,
+      "time_B_minus_C_ms": 122.10183930450955
+    },
+    "4": {
+      "name": "Покупка и добавление позиции",
+      "A": {
+        "n": 50,
+        "base_only": 29,
+        "intermediate": 0,
+        "mixed": 13,
+        "first_window": 0,
+        "full_state": 8,
+        "exact_content": 8,
+        "pantry_matches": 10,
+        "shopping_matches": 19,
+        "capped_ms": 1168.0122493616936,
+        "offered_bytes": 1381.8
+      },
+      "B": {
+        "n": 50,
+        "base_only": 36,
+        "intermediate": 0,
+        "mixed": 0,
+        "first_window": 0,
+        "full_state": 14,
+        "exact_content": 14,
+        "pantry_matches": 14,
+        "shopping_matches": 14,
+        "capped_ms": 1092.679105495748,
+        "offered_bytes": 1104.9
+      },
+      "C": {
+        "n": 50,
+        "base_only": 22,
+        "intermediate": 3,
+        "mixed": 0,
+        "first_window": 0,
+        "full_state": 25,
+        "exact_content": 25,
+        "pantry_matches": 25,
+        "shopping_matches": 25,
+        "capped_ms": 1005.9139979698685,
+        "offered_bytes": 430
+      },
+      "state_C_minus_A_pp": 34.0,
+      "time_B_minus_C_ms": 86.76510752587944
+    },
+    "5": {
+      "name": "Расход и пополнение",
+      "A": {
+        "n": 50,
+        "base_only": 29,
+        "intermediate": 0,
+        "mixed": 14,
+        "first_window": 1,
+        "full_state": 7,
+        "exact_content": 20,
+        "pantry_matches": 50,
+        "shopping_matches": 20,
+        "capped_ms": 1160.791678792931,
+        "offered_bytes": 1459.2
+      },
+      "B": {
+        "n": 50,
+        "base_only": 42,
+        "intermediate": 0,
+        "mixed": 0,
+        "first_window": 1,
+        "full_state": 8,
+        "exact_content": 8,
+        "pantry_matches": 50,
+        "shopping_matches": 8,
+        "capped_ms": 1139.6429626161812,
+        "offered_bytes": 1186.68
+      },
+      "C": {
+        "n": 50,
+        "base_only": 26,
+        "intermediate": 4,
+        "mixed": 0,
+        "first_window": 1,
+        "full_state": 20,
+        "exact_content": 20,
+        "pantry_matches": 46,
+        "shopping_matches": 20,
+        "capped_ms": 1073.868501142714,
+        "offered_bytes": 429
+      },
+      "state_C_minus_A_pp": 26.0,
+      "time_B_minus_C_ms": 65.77446147346723
+    },
+    "6": {
+      "name": "Повторное оформление позиции",
+      "A": {
+        "n": 50,
+        "base_only": 30,
+        "intermediate": 0,
+        "mixed": 10,
+        "first_window": 0,
+        "full_state": 10,
+        "exact_content": 10,
+        "pantry_matches": 10,
+        "shopping_matches": 20,
+        "capped_ms": 1122.4393065911759,
+        "offered_bytes": 1222.84
+      },
+      "B": {
+        "n": 50,
+        "base_only": 34,
+        "intermediate": 0,
+        "mixed": 0,
+        "first_window": 0,
+        "full_state": 16,
+        "exact_content": 16,
+        "pantry_matches": 16,
+        "shopping_matches": 16,
+        "capped_ms": 1058.2684186324484,
+        "offered_bytes": 949.32
+      },
+      "C": {
+        "n": 50,
+        "base_only": 25,
+        "intermediate": 0,
+        "mixed": 0,
+        "first_window": 5,
+        "full_state": 25,
+        "exact_content": 25,
+        "pantry_matches": 25,
+        "shopping_matches": 25,
+        "capped_ms": 912.0751038310909,
+        "offered_bytes": 338
+      },
+      "state_C_minus_A_pp": 30.0,
+      "time_B_minus_C_ms": 146.19331480135747
+    }
+  }
+}
