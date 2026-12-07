@@ -3,7 +3,7 @@ FROM node:22-alpine AS build
 WORKDIR /app
 
 COPY app/package.json app/package-lock.json ./
-RUN npm ci
+RUN npm ci --loglevel verbose --fetch-timeout=60000 --fetch-retries=1
 
 COPY app/ ./
 RUN npm run build
