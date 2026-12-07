@@ -3,7 +3,7 @@ FROM node:22-alpine AS build
 WORKDIR /app
 
 COPY app/package.json app/package-lock.json ./
-RUN npm ci --loglevel verbose --fetch-timeout=60000 --fetch-retries=1
+RUN NODE_OPTIONS=--dns-result-order=ipv4first npm ci --loglevel verbose --fetch-timeout=60000 --fetch-retries=1
 
 COPY app/ ./
 RUN npm run build
