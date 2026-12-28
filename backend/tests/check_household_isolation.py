@@ -305,6 +305,20 @@ def check_admin(client, user, admin):
     assert client.patch(f"{url}/{key}", headers=admin, json=changed).json()["body"] == changed["body"]
     assert client.delete(f"{url}/{key}", headers=admin).status_code == 204
     print("admin access / UTF-8 / news / seen OK", flush=True)
+    question = "После сверки осталось 250 г. Как отменить расход?"
+    sent = client.post("/api/feedback", headers=user, data={"text":question})
+    assert sent.status_code == 201, sent.text
+    ticket = "/api/admin/feedback/" + str(sent.json()["id"])
+    assert client.get(ticket, headers=user).status_code == 403
+    assert client.get(ticket, headers=admin).json()["feedback_text"] == question
+    reply = dict(header="Ответ по сверке", body="Кладовая → История кладовой → Отменить операцию")
+    response = client.post(ticket+"/reply", headers=admin, json=reply)
+    assert response.status_code == 201, response.text
+    personal = "/api/news/personal/" + str(response.json()["id"]) + "/seen"
+    assert client.post(personal, headers=admin).status_code == 404
+    result = client.post(personal, headers=user).json()
+    assert result["body"] == reply["body"] and result["is_personal"]
+    print("feedback / private reply / Cyrillic OK", flush=True)
 
 
 def check_schema():
