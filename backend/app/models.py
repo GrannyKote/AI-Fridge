@@ -270,11 +270,19 @@ class UserGroupProduct(Base):
 
 class UserGroupPurchase(Base):
     __tablename__ = "user_group_purchase"
-    __table_args__ = {"schema": SCHEMA}
+    __table_args__ = (
+        CheckConstraint(
+            "(status = 'completed' AND actual_date IS NOT NULL) OR "
+            "(status IN ('planned','partial','cancelled') AND actual_date IS NULL)",
+            name="ck_purchase_status",
+        ),
+        {"schema": SCHEMA},
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     id_user_group: Mapped[int] = mapped_column(Integer, nullable=False)
     plan_date: Mapped[date | None] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(16), server_default="planned", nullable=False)
     actual_date: Mapped[datetime | None] = mapped_column(DateTime)
     create_date_time: Mapped[datetime] = mapped_column(DateTime, nullable=False)
 

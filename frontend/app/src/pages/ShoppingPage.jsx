@@ -12,11 +12,22 @@ import { useToast } from '../lib/useToast.js'
 import '../styles/pantry.css'
 import '../styles/shopping.css'
 
+const statusLabels = {
+  planned: 'Запланирована',
+  partial: 'Частично выполнена',
+  completed: 'Завершена',
+  cancelled: 'Отменена',
+}
+
 export default function ShoppingPage() {
   const { user } = useAuth()
   const groupId = user.groups?.[0]?.id
 
   const [items, setItems] = useState([])
+  const [purchase, setPurchase] = useState(null)
+  const [cancelId, setCancelId] = useState(null)
+  const [cancelling, setCancelling] = useState(false)
+  const active = purchase?.status === 'planned' || purchase?.status === 'partial'
   const [categories, setCategories] = useState([])
   const [state, setState] = useState('loading')
   const [error, setError] = useState('')
@@ -38,10 +49,12 @@ export default function ShoppingPage() {
       }
 
       try {
-        const [purchaseList, categoryList] = await Promise.all([
+        const [purchaseList, categoryList, current] = await Promise.all([
           shoppingApi.list(groupId),
           pantryApi.categories(),
+          shoppingApi.status(groupId),
         ])
+        setPurchase(current)
         setItems(purchaseList)
         setCategories(categoryList)
         setState('ready')
@@ -64,6 +77,23 @@ export default function ShoppingPage() {
     setItems((current) => [...current, item])
     setToast(`«${displayProductName(item.name)}» добавлен в список`)
     notifyPurchaseChanged()
+  }
+
+  async function handleCancel() {
+    if (!active || cancelId !== purchase.id || cancelling) return
+    setCancelling(true)
+    try {
+      const closed = await shoppingApi.cancel(groupId, cancelId)
+      setPurchase(closed)
+      setItems([])
+      setToast('Закупка отменена')
+    } catch (err) {
+      setToast(err.message)
+    } finally {
+      setCancelId(null)
+      setCancelling(false)
+      notifyPurchaseChanged()
+    }
   }
 
   async function handleDelete(item) {
@@ -100,6 +130,33 @@ export default function ShoppingPage() {
               <ShareIcon />
             </button>
           </div>
+
+          {state === 'ready' && purchase && (
+            <section className="shop__status" aria-label="Статус закупки">
+              <div className="shop__status-row">
+                <div aria-live="polite">
+                  <small>{active ? 'Текущая закупка' : 'Последняя закупка'}</small>
+                  <strong>{statusLabels[purchase.status]}</strong>
+                </div>
+                {active && cancelId !== purchase.id && (
+                  <button type="button" className="btn btn--ghost" onClick={() => setCancelId(purchase.id)}>
+                    Отменить закупку
+                  </button>
+                )}
+              </div>
+              {active && cancelId === purchase.id && (
+                <>
+                  <p>Отменить закупку? Список очистится. Уже купленные продукты останутся в кладовой.</p>
+                  <div className="shop__status-row">
+                    <button type="button" className="btn btn--ghost" disabled={cancelling}
+                      onClick={() => setCancelId(null)}>Оставить список</button>
+                    <button type="button" className="btn btn--ghost" disabled={cancelling}
+                      onClick={handleCancel}>Да, отменить</button>
+                  </div>
+                </>
+              )}
+            </section>
+          )}
 
           <div className="shop__actions">
             <button

@@ -91,3 +91,16 @@ def checkout_purchase(
         shopping.checkout_purchase(session, group_id, payload)
     except ValueError as error:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(error)) from error
+
+
+@router.get("/groups/{group_id}/purchase/status", response_model=PurchaseHeaderOut | None)
+def purchase_status(group_id: int, session: Session = Depends(get_session)):
+    return shopping.purchase_state(session, group_id)
+
+
+@router.post("/groups/{group_id}/purchase/{purchase_id}/cancel", response_model=PurchaseHeaderOut)
+def cancel_purchase(group_id: int, purchase_id: int, session: Session = Depends(get_session)):
+    purchase = shopping.cancel_purchase(session, group_id, purchase_id)
+    if purchase is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Закупка уже закрыта или изменилась")
+    return purchase

@@ -47,6 +47,9 @@ def _product_statement():
     )
 
 
+ACTIVE = ("planned", "partial")
+
+
 def _open_purchase(
     session: Session, group_id: int, *, lock: bool = False
 ) -> UserGroupPurchase | None:
@@ -54,7 +57,7 @@ def _open_purchase(
         select(UserGroupPurchase)
         .where(
             UserGroupPurchase.id_user_group == group_id,
-            UserGroupPurchase.actual_date.is_(None),
+            UserGroupPurchase.status.in_(ACTIVE),
         )
         .order_by(UserGroupPurchase.id.desc())
         .limit(1)
@@ -144,6 +147,19 @@ def create_purchase(
     return get_purchase(session, group_id, item.id)
 
 
+def _has_pending(session: Session, purchase_id: int) -> bool:
+    session.flush()
+    return session.scalar(
+        select(UserGroupPurchaseProduct.id)
+        .where(
+            UserGroupPurchaseProduct.id_user_group_purchase == purchase_id,
+            UserGroupPurchaseProduct.is_deleted.is_not(True),
+            UserGroupPurchaseProduct.is_purchased.is_not(True),
+        )
+        .limit(1)
+    ) is not None
+
+
 def delete_purchase_product(session: Session, group_id: int, item_id: int) -> bool:
     purchase = _open_purchase(session, group_id, lock=True)
     if purchase is None:
@@ -156,6 +172,8 @@ def delete_purchase_product(session: Session, group_id: int, item_id: int) -> bo
         return False
 
     item.is_deleted = True
+    if not _has_pending(session, purchase.id):
+        purchase.plan_date = None
     session.commit()
     return True
 
@@ -166,12 +184,30 @@ def get_purchase_header(session: Session, group_id: int) -> UserGroupPurchase | 
         .where(
             UserGroupPurchase.id_user_group == group_id,
             UserGroupPurchase.plan_date.is_not(None),
-            UserGroupPurchase.actual_date.is_(None),
+            UserGroupPurchase.status.in_(ACTIVE),
         )
         .order_by(UserGroupPurchase.plan_date, UserGroupPurchase.id.desc())
         .limit(1)
     )
     return session.scalars(statement).first()
+
+
+def purchase_state(session: Session, group_id: int) -> UserGroupPurchase | None:
+    return session.scalar(
+        select(UserGroupPurchase)
+        .where(UserGroupPurchase.id_user_group == group_id)
+        .order_by(UserGroupPurchase.status.in_(ACTIVE).desc(), UserGroupPurchase.id.desc())
+        .limit(1)
+    )
+
+
+def cancel_purchase(session: Session, group_id: int, purchase_id: int) -> UserGroupPurchase | None:
+    purchase = _open_purchase(session, group_id, lock=True)
+    if purchase is None or purchase.id != purchase_id:
+        return None
+    purchase.status = "cancelled"
+    session.commit()
+    return purchase
 
 
 def set_plan_date(session: Session, group_id: int, plan_date: date) -> UserGroupPurchase:
@@ -244,16 +280,9 @@ def checkout_purchase(session: Session, group_id: int, payload: PurchaseCheckout
                 create_date_time=now,
             ))
 
-    session.flush()
-    pending = session.scalar(
-        select(UserGroupPurchaseProduct.id)
-        .where(
-            UserGroupPurchaseProduct.id_user_group_purchase == purchase.id,
-            UserGroupPurchaseProduct.is_deleted.is_not(True),
-            UserGroupPurchaseProduct.is_purchased.is_not(True),
-        )
-        .limit(1)
-    )
-    if pending is None:
+    if _has_pending(session, purchase.id):
+        purchase.status = "partial"
+    else:
+        purchase.status = "completed"
         purchase.actual_date = now
     session.commit()

@@ -7,7 +7,8 @@ SELECT id, count(*) AS duplicate_ids
 FROM user_group GROUP BY id HAVING count(*) > 1;
 
 SELECT id_user_group, count(*) AS open_lists
-FROM user_group_purchase WHERE actual_date IS NULL
+FROM user_group_purchase p WHERE actual_date IS NULL
+  AND (to_jsonb(p)->>'status') IS DISTINCT FROM 'cancelled'
 GROUP BY id_user_group HAVING count(*) > 1;
 
 WITH refs AS (

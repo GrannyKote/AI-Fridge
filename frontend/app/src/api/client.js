@@ -235,6 +235,8 @@ export const feedbackApi = {
 export const shoppingApi = {
   list: (groupId) => request(`/groups/${groupId}/purchases`),
   header: (groupId) => request(`/groups/${groupId}/purchase`),
+  status: (groupId) => request(`/groups/${groupId}/purchase/status`),
+  cancel: (groupId, id) => request(`/groups/${groupId}/purchase/${id}/cancel`, { method: 'POST' }),
   add: (groupId, payload) =>
     request(`/groups/${groupId}/purchases`, { method: 'POST', body: payload }),
   remove: (groupId, itemId) =>

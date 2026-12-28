@@ -22,7 +22,7 @@
 | UnitOfMeasurement | ' unit_of_measurement' | id, name |
 | StoragePlace | 'storage_place' | id, name |
 | UserGroupProduct | 'user_group_product' | id, id_user_group, id_product, product_name, id_unit_of_measurement, quantity, price, best_before, id_product_category, id_storage_place, is_deleted, is_consumed, is_wasted, is_over, first_reminder_shown, first_reminder_seen, second_reminder_shown, second_reminder_seen |
-| UserGroupPurchase | 'user_group_purchase' | id, id_user_group, plan_date, actual_date, create_date_time |
+| UserGroupPurchase | 'user_group_purchase' | id, id_user_group, status, plan_date, actual_date, create_date_time |
 | UserGroupPurchaseProduct | 'user_group_purchase_product' | id, id_user_group, id_product, product_name, id_unit_of_measurement, quantity, id_product_category, id_user_group_purchase, create_date_time, is_deleted, is_purchased |
 | UserGroupProductConsumption | 'user_group_product_consumption' | id, id_user_group_product, quantity, date_time |
 | UserGroupProductWaste | 'user_group_product_waste' | id, id_user_group_product, quantity, date_time |
@@ -36,6 +36,10 @@
 ## Ограничения PostgreSQL
 
 Ревизия 0019 задаёт вид группы, представление real_households, уникальность ID домохозяйства, один открытый список на группу и связи владельца. Это объекты Alembic, не все из них создаются через Base.metadata.create_all. Для интеграционных испытаний использовать миграции. См. [инструкцию](12_DATABASE_ROLLOUT.md).
+
+## PD-10.1: закупки (0025)
+
+В user_group_purchase поле status обязательно. У группы не больше одной активной закупки: planned (в том числе без даты) или partial (есть подтверждённые строки). Только completed имеет actual_date. Для cancelled факт завершения не создаётся, исходные строки и партии сохраняются. После закрытия следующая закупка получает новый ID.
 
 ## Фасовки (0024)
 

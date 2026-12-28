@@ -14,6 +14,34 @@
   justify-content: flex-end;
 }
 
+.shop__status {
+  margin-bottom: 16px;
+  padding: 12px;
+  background: var(--green-soft);
+  border-radius: var(--radius);
+}
+
+.shop__status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.shop__status small {
+  display: block;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+.shop__status .btn {
+  width: auto;
+  font-size: 13px;
+  min-height: 42px;
+  padding: 0 10px;
+}
+
 .shop__actions {
   display: flex;
   flex-direction: column;

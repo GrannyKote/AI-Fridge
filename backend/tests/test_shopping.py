@@ -56,7 +56,9 @@ class CheckoutTests(unittest.TestCase):
         return list(self.db.scalars(select(UserGroupProduct.quantity).order_by(UserGroupProduct.id)))
 
     def test_partial_then_retry_then_finish(self):
+        self.assertEqual(shopping.purchase_state(self.db, 1).status, "planned")
         self.checkout((1, 300))
+        self.assertEqual(shopping.purchase_state(self.db, 1).status, "partial")
         self.assertEqual(self.remaining(), {"Гречка": 300})
         self.assertEqual(shopping.get_purchase_header(self.db, 1).id, 1)
         with self.assertRaises(ValueError):
@@ -64,11 +66,14 @@ class CheckoutTests(unittest.TestCase):
         self.db.rollback()
         self.assertEqual(self.stock(), [300])
         self.checkout((2, 500))
+        self.assertEqual(shopping.purchase_state(self.db, 1).status, "completed")
+        self.assertIsNone(shopping.cancel_purchase(self.db, 1, 1))
         self.assertEqual(self.stock(), [300, 500])
         self.assertIsNone(shopping.get_purchase_header(self.db, 1))
 
     def test_short_quantity_keeps_only_difference(self):
         self.checkout((1, 125.5), (2, 300))
+        self.assertEqual(shopping.purchase_state(self.db, 1).status, "partial")
         self.assertEqual(self.remaining(), {"Рис": Decimal("174.5")})
         rest = shopping.list_purchases(self.db, 1)[0]
         self.assertNotEqual(rest["id"], 1)
@@ -81,6 +86,37 @@ class CheckoutTests(unittest.TestCase):
         self.checkout((1, 350))
         self.assertIsNone(shopping.get_purchase_header(self.db, 1))
         self.assertEqual(self.stock(), [350])
+
+    def test_delete_last_pending_after_partial_checkout(self):
+        self.checkout((1, 300))
+        self.assertTrue(shopping.delete_purchase_product(self.db, 1, 2))
+        self.db.expire_all()
+        self.assertEqual(self.remaining(), {})
+        self.assertIsNone(shopping.get_purchase_header(self.db, 1))
+        self.assertEqual(self.stock(), [300])
+
+    def test_delete_without_purchase_does_not_record_checkout(self):
+        self.assertTrue(shopping.delete_purchase_product(self.db, 1, 2))
+        self.assertEqual(shopping.get_purchase_header(self.db, 1).plan_date, date.today())
+        self.assertTrue(shopping.delete_purchase_product(self.db, 1, 1))
+        self.db.expire_all()
+        self.assertIsNone(shopping.get_purchase_header(self.db, 1))
+        self.assertIsNone(self.db.get(UserGroupPurchase, 1).actual_date)
+        self.assertEqual(self.stock(), [])
+
+    def test_cancel_partial_keeps_stock_and_blocks_retry(self):
+        self.checkout((1, 300))
+        self.assertIsNone(shopping.cancel_purchase(self.db, 2, 1))
+        self.assertIsNone(shopping.cancel_purchase(self.db, 1, 999))
+        self.assertEqual(shopping.cancel_purchase(self.db, 1, 1).status, "cancelled")
+        self.db.expire_all()
+        self.assertIsNone(shopping.purchase_state(self.db, 1).actual_date)
+        self.assertIsNone(shopping.get_purchase_header(self.db, 1))
+        self.assertEqual(self.remaining(), {})
+        with self.assertRaises(ValueError):
+            self.checkout((2, 300))
+        self.db.rollback()
+        self.assertEqual(self.stock(), [300])
 
     def test_invalid_batch_rolls_back(self):
         with self.assertRaises(ValueError):

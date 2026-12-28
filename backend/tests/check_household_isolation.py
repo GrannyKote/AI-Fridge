@@ -335,7 +335,7 @@ def check_schema():
               "user_group_product_waste", "user_group_purchase"]
 
     def snapshot():
-        return [sql(f"SELECT to_jsonb(t) - 'brand_id' - 'package_id' - 'package_count' "
+        return [sql(f"SELECT to_jsonb(t) - 'brand_id' - 'package_id' - 'package_count' - 'status' "
                     f"FROM {name} t ORDER BY id").all() for name in tables]
 
     def preflight():
@@ -359,12 +359,25 @@ def check_schema():
     command.upgrade(cfg, "head")
     preflight()
     assert sql("SELECT data_mode FROM user_group").scalar() == "legacy"
+    assert sql("SELECT status FROM user_group_purchase").scalar() == "planned"
+    rejects("UPDATE user_group_purchase SET status='completed' WHERE id=1")
+    rejects("UPDATE user_group_purchase SET status='other' WHERE id=1")
     assert sql("SELECT brand_id, package_id, package_count FROM user_group_product").all() == [(None, None, None)]
     assert snapshot() == original
     command.downgrade(cfg, "0018")
     assert snapshot() == original
+    sql("""INSERT INTO user_group_purchase (id_user_group,create_date_time,actual_date)
+           VALUES (1,now(),now())""")
+    sql("""INSERT INTO user_group_purchase_product
+           (id_user_group,id_user_group_purchase,id_product,product_name,
+            id_unit_of_measurement,quantity,id_product_category,create_date_time,is_purchased)
+           VALUES (1,1,1,'Рис',1,300,1,now(),true)""")
+    original = snapshot()
     command.upgrade(cfg, "head")
     assert snapshot() == original
+    assert sql("SELECT status FROM user_group_purchase ORDER BY id").scalars().all() == [
+        "partial", "completed"
+    ]
     assert sql("SELECT count(*) FROM real_households").scalar() == 0
     if settings.is_demo:
         assert sql("SELECT id,name,base_product_id,variant_id FROM product").all() == [(1,"Молоко 1%",None,None)]
@@ -452,6 +465,27 @@ def check_schema():
         check_family_aliases(client, group, headers, second, other, member, sql, snapshot)
         package_group, package_headers = register("packager")
         check_packages(client, package_group, package_headers, sql)
+        state = f"/api/groups/{package_group}/purchase/status"
+        assert client.get(state, headers=package_headers).json()["status"] == "completed"
+        assert client.get(path + "/purchase/status", headers=other).status_code == 403
+        active = client.get(path + "/purchase/status", headers=headers).json()
+        assert active["status"] == "planned"
+        cancel = path + f"/purchase/{active['id']}/cancel"
+        assert client.post(cancel, headers=other).status_code == 403
+        assert client.post(cancel, headers=headers).json()["status"] == "cancelled"
+        assert client.get(path + "/purchase", headers=headers).status_code == 404
+        assert plan(None) != active["id"]
+        assert client.post(cancel, headers=headers).status_code == 409
+        assert client.get(path + "/purchase/status", headers=headers).json()["status"] == "planned"
+        preflight()
+        try:
+            command.downgrade(cfg, "0024")
+        except RuntimeError as exc:
+            assert "отменённые закупки" in str(exc)
+        else:
+            raise AssertionError("Откат открыл бы отменённые закупки")
+        assert sql("SELECT version_num FROM alembic_version").scalar() == "0025"
+        print(schema, "purchase status / cancellation / stale request OK", flush=True)
     print(schema, "registration / access / parallel plan / seeds OK", flush=True)
     engine.dispose()
 

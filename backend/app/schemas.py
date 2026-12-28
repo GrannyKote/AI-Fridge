@@ -302,6 +302,7 @@ class PurchaseHeaderOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    status: Literal["planned", "partial", "completed", "cancelled"]
     plan_date: date | None = None
 
 

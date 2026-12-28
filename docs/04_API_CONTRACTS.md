@@ -6,6 +6,12 @@
 
 GET /api/units возвращает также base_unit и factor (для неизвестных мер оба null). Количество в базовой мере равно количеству, умноженному на factor. GET /api/products/search ищет буквальный префикс, точные совпадения идут первыми. Конфликт product_id с названием или категорией, неоднозначность без выбора и неверная единица при записи дают 422. В /usage одна категория может иметь несколько строк по разным мерам, а продукт дополнительно передаёт product_id.
 
+## PD-10.1: статусы (0025)
+
+GET /api/groups/{group_id}/purchase/status возвращает активную закупку, иначе последнюю по ID или null. Поля: id, plan_date, status (planned, partial, completed, cancelled). GET /purchase по-прежнему обслуживает баннер активного плана с датой. Подтверждение части количества даёт partial, подтверждение всех оставшихся строк даёт completed.
+
+POST /api/groups/{group_id}/purchase/{purchase_id}/cancel без тела отменяет только активную закупку этой группы. Ответ 200 с cancelled; устаревший ID или закрытая закупка дают 409, чужая группа 403. Повторное подтверждение отменённой строки не зачисляет товар. Отмена затрагивает весь список, а не партии кладовой.
+
 ## Ручной приход и факт покупки (0024)
 
 При добавлении партии и в элементе `items` при checkout можно передать `{"brand":"Зерно","package":{"kind":"bag","size":0.25,"unit":"кг","count":2}}` в дополнение к обязательным полям. Оба поля необязательны. Типы: `pack`, `bottle`, `carton`, `bag`, `jar`, `box`, `tray`, `can`.
@@ -72,6 +78,8 @@ GET /api/catalog/bases возвращает список баз с катего�
 | GET | /api/groups/{group_id}/purchase | shopping.py:63 | purchase_header |
 | PATCH | /api/groups/{group_id}/purchase/plan | shopping.py:72 | set_plan_date |
 | POST | /api/groups/{group_id}/purchase/checkout | shopping.py:81 | checkout_purchase |
+| GET | /api/groups/{group_id}/purchase/status | shopping.py:96 | purchase_status |
+| POST | /api/groups/{group_id}/purchase/{purchase_id}/cancel | shopping.py:101 | cancel_purchase |
 | POST | /api/feedback | feedback.py:12 | create_feedback |
 | GET | /api/news | news.py:22 | list_news |
 | POST | /api/news/{news_id}/seen | news.py:30 | mark_news_seen |
