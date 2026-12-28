@@ -591,8 +591,28 @@ def check_schema():
             assert "непустой журнал" in str(exc)
         else:
             raise AssertionError("Откат уничтожил бы журнал")
-        assert sql("SELECT version_num FROM alembic_version").scalar() == "0037"
+        assert sql("SELECT version_num FROM alembic_version").scalar() == "0038"
         url = f"/api/groups/{group}/meals"
+        library = client.get(url+"/catalog", headers=headers).json()
+        from app.routers.meals import Plan
+        for dish in library:
+            Plan(name=dish["name"], portions=4, base_portions=dish["base_portions"],
+                 planned_at="2027-01-01T12:00", ingredients=dish["ingredients"])
+        assert len(library) == 80 and sum(len(d["ingredients"]) for d in library) == 380
+        assert client.get(url+"/catalog", headers=other).status_code == 403
+        assert client.get(url+"/catalog").status_code in (401,403)
+        assert client.get(url+"/recipes", headers=headers).json() == []
+        pilaf = next(d for d in library if d["name"] == "Куриный плов")
+        trial = {k:pilaf[k] for k in ("name","base_portions","ingredients")}
+        trial.update(portions=4,planned_at="2031-04-03T18:00:00")
+        planned_dish = client.post(url, headers=headers, json=trial).json()
+        assert planned_dish["amounts"][0] == 360
+        trial["ingredients"][0]["amount"] = 140
+        changed = client.put(url+f"/{planned_dish['id']}?version=1",headers=headers,json=trial).json()
+        assert changed["amounts"][0] == 280 and changed["original"]["ingredients"][0]["amount"] == 180
+        original = client.get(url+"/catalog", headers=headers).json()
+        assert next(d for d in original if d["id"] == pilaf["id"])["ingredients"][0]["amount"] == 180
+        print(schema, "80 templates / 380 ingredients / private access / immutable portions OK", flush=True)
         meal = dict(name="Рис", portions=2, planned_at="2027-01-01T12:00:00",
                     ingredients=[dict(name="Рис", amount=150, unit="г"),
                                  dict(name="Соль", amount=None, unit="г")], base_portions=2)

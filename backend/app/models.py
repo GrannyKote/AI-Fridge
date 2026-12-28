@@ -304,6 +304,27 @@ class StockReview(Base):
     stock_snapshot: Mapped[str] = mapped_column(String(64))
 
 
+class DishTemplate(Base):
+    __tablename__ = "dish_template"
+    __table_args__ = (CheckConstraint("base_portions > 0"), {"schema": SCHEMA})
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    name: Mapped[str] = mapped_column(String(120), unique=True)
+    category: Mapped[str] = mapped_column(String(32))
+    base_portions: Mapped[int]
+
+
+class DishIngredient(Base):
+    __tablename__ = "dish_ingredient"
+    __table_args__ = (UniqueConstraint("dish_id","name"),
+        CheckConstraint("amount > 0 AND position > 0 AND unit IN ('г','мл','шт','кг','л')"),
+        {"schema": SCHEMA})
+    dish_id: Mapped[int] = mapped_column(ForeignKey(f"{SCHEMA}.dish_template.id"), primary_key=True)
+    position: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    amount: Mapped[Decimal] = mapped_column(Numeric(14,4))
+    unit: Mapped[str] = mapped_column(String(4))
+
+
 class Meal(Base):
     __tablename__ = "meal"
     __table_args__ = {"schema": SCHEMA}
