@@ -3,6 +3,8 @@ import { MinusIcon, PlusIcon } from './icons.jsx'
 import '../styles/pantry.css'
 
 import { presetsFor } from '../lib/portions.js'
+import { useState } from 'react'
+import { packageShare } from '../lib/packages.js'
 
 function sameAmount(raw, amount) {
   return Math.abs(parseAmount(raw) - amount) < 1e-9
@@ -46,6 +48,8 @@ export function QuantityPicker({
   const step = stepSize(available, product.unit)
   const ratio = available > 0 ? (safeAmount / available) * 100 : 0
   const presets = presetsFor(available, product.unit)
+  const [percent, setPercent] = useState('')
+  const share = packageShare(product.package, product.unit, percent, available)
 
   function setAmount(next) {
     const clamped = Math.min(Math.max(next, 0), available)
@@ -55,6 +59,17 @@ export function QuantityPicker({
   return (
     <div className="writeoff">
       <p className="writeoff__label">{label}</p>
+      {product.package && <div className="field">
+        <label>Доля одной упаковки, %
+          <input className="field__input" inputMode="decimal" placeholder="Например, 30"
+            value={percent} onChange={e => setPercent(e.target.value)} />
+        </label>
+        {percent && (share == null ?
+          <small>Проверьте процент, целое число штук и доступный остаток.</small> :
+          <button type="button" className="btn btn--ghost" onClick={() => {
+            onChange(String(share)); setPercent('')
+          }}>Подставить {share} {product.unit}</button>)}
+      </div>}
 
       <div className="writeoff__presets">
         {presets.map((preset) => (

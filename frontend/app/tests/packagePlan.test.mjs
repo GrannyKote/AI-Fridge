@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { suggestPackages } from '../src/lib/packages.js'
+import { suggestPackages, packageShare } from '../src/lib/packages.js'
 
 test('Дефицит 300 г, пачка 250 г, резерв отдельный от округления', () => {
   const pack = {size:'0,25', unit:'кг', count:1}
@@ -13,4 +13,12 @@ test('Дефицит 300 г, пачка 250 г, резерв отдельный 
 
 test('Дробный объём без лишней упаковки', () => {
   assert.equal(suggestPackages(0.1,{unit:'мл',size:100},'л','0,2').count,3)
+})
+test('Доля от одной упаковки не зависит от количества упаковок', () => {
+  const pack = {size:500, count:3, unit:'г'}
+  assert.equal(packageShare(pack,'г',30,1500),150)
+  assert.equal(packageShare(pack,'кг','12,5',1.5),0.0625)
+  assert.equal(packageShare(pack,'г',30,100),null)
+  assert.equal(packageShare(pack,'мл',30,1500),null)
+  assert.equal(packageShare({size:3,count:1,unit:'шт'},'шт',50,3),null)
 })

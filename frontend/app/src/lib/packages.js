@@ -46,3 +46,11 @@ export function suggestPackages(needed, pack, target, reserve = 0) {
   const surplus = Number((total - needed).toFixed(9))
   return {count, total, reserve:extra, surplus, rounding:Number((surplus - extra).toFixed(9))}
 }
+export function packageShare(pack, target, percent, available) {
+  const ratio = Number(String(percent).replace(',', '.'))
+  if (!pack || !Number.isFinite(ratio) || ratio <= 0 || ratio > 100) return null
+  const one = Number(packageTotal({...pack, count:1}, target))
+  const amount = Number((one * ratio / 100).toPrecision(14))
+  if (amount <= 0 || amount > available || (target === 'шт' && !Number.isInteger(amount))) return null
+  return amount
+}
