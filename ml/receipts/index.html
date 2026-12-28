@@ -41,6 +41,7 @@
       <div class="grid">
         <label>Снять чек на камеру<input id="photo" type="file" accept="image/*" capture="environment"></label>
         <label>Фото этикетки продукта (читаемый текст)<input id="label" type="file" accept="image/*"></label>
+        <label>Фото штрихкода (при первом сканировании впишите название и отметьте строку)<input id="barcode" type="file" accept="image/*"></label>
         <label>Выбрать фото или PDF<input id="file" type="file" accept="image/*,application/pdf,.pdf"></label>
         <label>Выбрать аудиофайл<input id="voice" type="file" accept="audio/*,.webm"></label>
       </div>
@@ -112,7 +113,7 @@
 <script>
   'use strict';
   const $ = id => document.getElementById(id);
-  const sources = {photo: 'Камера', file: 'Файл', voice: 'Голос', label: 'Этикетка'};
+  const sources = {photo: 'Камера', file: 'Файл', voice: 'Голос', label: 'Этикетка', barcode: 'Штрихкод'};
   const methods = {pdf_text: 'текст PDF, без OCR', manual: 'ручной ввод', asr: 'нет оценки слов', ocr: 'нет оценки OCR'};
   const micAvailable = Boolean(window.MediaRecorder && navigator.mediaDevices?.getUserMedia);
   let draft = null, busy = false, recorder = null, recorded = null;
@@ -285,7 +286,7 @@
     if (blob === recorded) recorded = null;
     await listDrafts();
   }
-  for (const [id, source] of Object.entries({photo: 'photo', file: 'file', voice: 'voice', label: 'label'})) {
+  for (const [id, source] of Object.entries({photo: 'photo', file: 'file', voice: 'voice', label: 'label', barcode: 'barcode'})) {
     $(id).onchange = () => {
       const blob = $(id).files[0];
       $(id).value = '';

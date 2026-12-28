@@ -3,7 +3,7 @@ const scales = {г:['г',1], кг:['г',1000], мл:['мл',1], л:['мл',1000]
 
 export function importReceipt(input, rows) {
   if (!input || !/^receipt_[a-f0-9]{32}$/.test(input.operation_id) ||
-      !['file','photo','voice','label'].includes(input.source) || !Array.isArray(input.items) ||
+      !['file','photo','voice','label','barcode'].includes(input.source) || !Array.isArray(input.items) ||
       !input.items.length || input.items.length > 500) throw new Error('Нужен подтверждённый JSON стенда, до 500 строк')
   const counts = new Map()
   const matches = new Map()

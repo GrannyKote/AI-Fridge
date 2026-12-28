@@ -24,7 +24,7 @@ def suffix(data: bytes, source: str) -> str:
         >>> suffix(b'%PDF-1.7', 'file')
         '.pdf'
     """
-    if source not in ("photo", "file", "voice", "label") or not data:
+    if source not in ("photo", "file", "voice", "label", "barcode") or not data:
         abort(400, "Выберите файл и способ ввода")
     if source == "voice":
         return ".audio"  # PyAV определяет контейнер по содержимому.
@@ -130,6 +130,13 @@ def create_app(db_path: Path | None = None):
                 app.logger.exception("Ошибка движка %s", source)
                 abort(503, "Не удалось выполнить распознавание. Проверьте файл, веса и журнал запуска.")
             with store.connection(path, write=True) as db:
+                if source == "barcode":
+                    for line in lines:
+                        known = db.execute("""SELECT l.final_name FROM line l JOIN draft d ON d.id=l.draft_id
+                            WHERE l.method='barcode' AND l.raw_text=? AND d.confirmed AND l.selected
+                            AND NOT l.deleted ORDER BY l.id DESC LIMIT 1""", (line["raw_text"],)).fetchone()
+                        if known:
+                            line["proposed_name"] = known[0]
                 draft_id = store.create_draft(db, source, version, MATCHER_VERSION, lines)
                 if source in ("file", "photo"):
                     shutil.copyfile(tmp.name, inbox / f"{draft_id}{ext}")

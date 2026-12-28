@@ -30,6 +30,31 @@ class ReviewTest(unittest.TestCase):
         draft = response.get_json()
         return f"/api/drafts/{draft['id']}", [r["id"] for r in draft["lines"]]
 
+    def test_barcode_roundtrip(self):
+        import cv2
+        import numpy as np
+        # EAN-13 4006381333931, паритет левой половины LGLLGG.
+        left = "0001101 0011001 0010011 0111101 0100011 0110001 0101111 0111011 0110111 0001011".split()
+        right = [i.translate(str.maketrans("01", "10")) for i in left]
+        bits = "0"*12 + "101" + "".join(
+            left[int(n)] if p=="L" else right[int(n)][::-1] for n,p in zip("006381","LGLLGG")
+        ) + "01010" + "".join(right[int(n)] for n in "333931") + "101" + "0"*12
+        image = np.tile(np.repeat([255-int(v)*255 for v in bits], 4), (144,1)).astype("uint8")
+        data = cv2.imencode(".png", image)[1].tobytes()
+        def scan():
+            return self.client.post("/api/drafts?source=barcode", data=data).json
+        first = scan()
+        row, = first["lines"]
+        self.assertEqual(row["raw_text"], "4006381333931")
+        self.assertFalse(row["selected"])
+        path = f"/api/drafts/{first['id']}"
+        self.client.patch(path + f"/lines/{row['id']}", json=dict(final_name="Рис", selected=True))
+        self.assertFalse(scan()["lines"][0]["selected"])
+        self.client.post(path + "/confirm")
+        repeat, = scan()["lines"]
+        self.assertEqual(repeat["proposed_name"], "Рис")
+        self.assertIsNone(repeat["quantity"])
+
     def test_label_corrections(self):
         with patch("recognize.prepare._gray", return_value=None), patch(
             "recognize._ocr", return_value=[("МОЛОКО 900 мл", [.98]), ("Рис 1 кг", [.95])]

@@ -383,6 +383,20 @@ def recognize(path: Path, source: str) -> tuple[str, list[dict]]:
         segments, _ = _whisper().transcribe(str(path), language="ru", word_timestamps=True)
         engine = f"faster-whisper/{version('faster-whisper')}:{_WHISPER_MODEL}-int8"
         rows = _voice(segments)
+    elif source == "barcode":
+        import cv2
+        import numpy as np
+        image = prepare._gray(path)
+        scanner = cv2.barcode_BarcodeDetector()
+        ok, codes, _, _ = scanner.detectAndDecodeWithType(image)
+        if not ok:
+            h, w = image.shape
+            corners = np.float32([[[0,h-1], [0,0], [w-1,0], [w-1,h-1]]])
+            _, codes, _ = scanner.decodeWithType(image, corners)
+        engine = f"opencv/{cv2.__version__}:barcode"
+        rows = [dict(raw_text=code, method="barcode", proposed_name=None,
+                     match_score=None, read_score=None, quantity=None, unit=None, price=None)
+                for code in dict.fromkeys(codes) if code and code.isdecimal()]
     elif source == "label":
         engine = f"easyocr/{version('easyocr')}:label"
         rows = []
