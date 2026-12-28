@@ -53,9 +53,9 @@ export function CheckoutDialog({ groupId, items, onClose, onDone, title = 'Ра�
   const [pending, setPending] = useState(false)
   const [receipt, setReceipt] = useState(null)
 
-  async function loadReceipt(event) {
-    const file = event.target.files?.[0]
-    event.target.value = ''
+  const [pasted, setPasted] = useState('')
+
+  async function loadReceipt(file) {
     if (!file || pending) return
     setPending(true)
     setFormError('')
@@ -64,6 +64,7 @@ export function CheckoutDialog({ groupId, items, onClose, onDone, title = 'Ра�
       const result = importReceipt(JSON.parse(await file.text()), toRows(items, places))
       setReceipt({key:result.key, count:result.count, issues:result.issues})
       setRows(result.rows)
+      setPasted('')
     } catch (e) {
       setFormError(e instanceof SyntaxError ? 'Не удалось прочитать JSON' : e.message)
       setRows(toRows(items, places).map(r => ({...r, checked:false})))
@@ -209,7 +210,16 @@ export function CheckoutDialog({ groupId, items, onClose, onDone, title = 'Ра�
             <summary>Сверить с чеком или голосовой заметкой</summary>
             <p>Выберите подтверждённый JSON локального стенда. Отметки и количества совпавших строк заменятся. Проверьте их перед зачислением.</p>
             <input aria-label="Подтверждённый JSON" type="file" accept=".json,application/json"
-              disabled={pending || !places.length} onChange={loadReceipt} />
+              disabled={pending || !places.length} onChange={event => {
+                loadReceipt(event.target.files?.[0])
+                event.target.value = ''
+              }} />
+            <label className="field">Или вставьте JSON со стенда
+              <textarea rows={3} value={pasted} maxLength={1048576} disabled={pending}
+                onChange={event => setPasted(event.target.value)} />
+            </label>
+            <button type="button" disabled={pending || !places.length || !pasted.trim()}
+              onClick={() => loadReceipt(new Blob([pasted]))}>Сверить строки</button>
             {receipt && <>
               <p role="status">Совпало: {receipt.count}. Требуют проверки: {receipt.issues.length}.</p>
               {receipt.issues.map((issue,i) => <p key={i}>{issue}</p>)}
