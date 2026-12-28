@@ -603,13 +603,14 @@ def check_schema():
             return client.post(path+"/purchases", headers=headers, json=body)
         assert add_planned(dict(planned, meal_source=dict(origin, versions={str(mid):2}))).status_code == 409
         saved = add_planned(planned)
-        assert saved.status_code == 201 and saved.json()["meal_source"] == origin, saved.text
+        snapshot_source = dict(origin, meals=[dict(id=mid, name=meal["name"], planned_at=meal["planned_at"])])
+        assert saved.status_code == 201 and saved.json()["meal_source"] == snapshot_source, saved.text
         assert add_planned(planned).status_code == 409
         assert add_planned(dict(planned, meal_source=None)).status_code == 201
         assert receive(saved.json()["id"], 100).status_code == 204
         lines = client.get(path+"/purchases", headers=headers).json()
         assert {r["quantity"] for r in lines} == {300,400}
-        assert next(r for r in lines if r["quantity"] == 300)["meal_source"] == origin
+        assert next(r for r in lines if r["quantity"] == 300)["meal_source"] == snapshot_source
         assert next(r for r in lines if r["quantity"] == 400)["meal_source"] is None
         print(schema, "meal origin / partial purchase / manual line OK", flush=True)
         cook = url+f"/{mid}/consume?version=1"

@@ -292,8 +292,18 @@ class PurchaseCreate(BaseModel):
     product_id: int | None = None
 
 
+class MealDeadline(BaseModel):
+    id: int
+    name: str
+    planned_at: datetime
+
+
+class SavedMealSource(MealSource):
+    meals: list[MealDeadline] = Field(default_factory=list)
+
+
 class PurchaseOut(ProductClassification):
-    meal_source: MealSource | None = None
+    meal_source: SavedMealSource | None = None
     id: int
     name: str
     quantity: float

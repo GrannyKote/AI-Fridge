@@ -254,6 +254,10 @@ export default function ShoppingPage() {
                     <span className="shop__name">{displayProductName(item.name)}</span>
                     <span className="shop__meta">{formatAmount(item)} · {item.meal_source
                       ? 'По плану: ' + item.meal_source.ingredient : 'Вручную'}</span>
+                    {item.meal_source?.meals?.map(meal =>
+                      <span className="shop__meta" key={meal.id}>
+                        {meal.name} · по плану на {meal.planned_at.slice(0,10).split('-').reverse().join('.')} в {meal.planned_at.slice(11,16)}
+                      </span>)}
                   </span>
                   <button
                     className="icon-btn icon-btn--danger"

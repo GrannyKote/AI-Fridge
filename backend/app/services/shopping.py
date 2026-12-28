@@ -168,8 +168,13 @@ def create_purchase(
             if (entry and normalized(entry["ingredient"]) == normalized(source.ingredient)
                     and entry["unit"] == source.unit and set(map(int, entry["versions"])).intersection(source.versions)):
                 raise OperationConflict("Ингредиент уже добавлен в список по этим блюдам")
+    snapshot = None
+    if source:
+        snapshot = source.model_dump(mode="json")
+        snapshot["meals"] = [dict(id=m.id, name=m.current["name"], planned_at=m.planned_at.isoformat())
+                             for m in meals]
     item = UserGroupPurchaseProduct(
-        meal_source=source.model_dump(mode="json") if source else None,
+        meal_source=snapshot,
         id_user_group=group_id,
         id_product=product.id,
         product_name=name,
