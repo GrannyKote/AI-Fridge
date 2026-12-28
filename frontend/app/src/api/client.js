@@ -129,6 +129,7 @@ export const authApi = {
 }
 
 export const pantryApi = {
+  undo: (g, id) => request('/groups/' + g + '/stock-actions/' + id + '/undo', {method:'POST'}),
   history: (g, before) => request('/groups/' + g + '/stock-actions' + (before ? '?before=' + before : '')),
   bases: () => request('/catalog/bases'),
   previewReceipt: (groupId, text) =>

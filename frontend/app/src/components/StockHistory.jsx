@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { pantryApi } from '../api/client.js'
+import { notifyPurchaseChanged } from '../lib/purchaseEvents.js'
 import '../styles/meals.css'
 
 const labels = {
@@ -14,6 +15,21 @@ export function StockHistory({ groupId, products }) {
   const [more, setMore] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  const [pending, setPending] = useState(null)
+  const [failed, setFailed] = useState(null)
+  async function undo(row) {
+    const warning = row.kind === 'purchase' ? ' Закупка останется в истории, список не откроется заново.' : ''
+    if (!window.confirm('Отменить операцию «' + labels[row.kind] + '» для ' +
+      row.lines.map(l => l.name + ' ' + l.amount + ' ' + l.unit).join(', ') + '?' + warning)) return
+    setPending(row.id)
+    setFailed(null)
+    try {
+      const updated = await pantryApi.undo(groupId, row.id)
+      setRows(prev => prev.map(a => a.id === updated.id ? updated : a))
+      notifyPurchaseChanged()
+    } catch (e) { setFailed({id:row.id, message:e.message}) }
+    finally { setPending(null) }
+  }
   useEffect(() => { setBefore(null) }, [products])
   useEffect(() => {
     if (!open) return
@@ -39,6 +55,11 @@ export function StockHistory({ groupId, products }) {
       {row.lines.map(line => <p key={line.lot}>{line.name}: {line.previous != null && line.previous + ' → '}
         {line.amount} {line.unit}</p>)}
       {row.undone_at && <small>Отменено: {new Date(row.undone_at).toLocaleString('ru-RU')}</small>}
+      {!row.undone_at && ['purchase','manual','consumption','meal','waste'].includes(row.kind) &&
+        <button disabled={pending !== null} onClick={() => undo(row)}>
+          {pending === row.id ? 'Отмена…' : 'Отменить операцию'}
+        </button>}
+      {failed?.id === row.id && <p role="alert">{failed.message}</p>}
     </article>)}
     {more && <button disabled={loading} onClick={() => setBefore(rows.at(-1).id)}>Показать ещё</button>}
   </details>

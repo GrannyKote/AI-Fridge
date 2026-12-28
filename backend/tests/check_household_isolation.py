@@ -640,6 +640,36 @@ def check_schema():
         assert all(a["group_id"] == group and a["created_at"] for a in actions)
         assert client.get(journal+"?before="+str(actions[0]["id"]), headers=headers).json()[0] == actions[1]
         print(schema, "stock history / cycles / access OK", flush=True)
+        def undo(a, auth=headers):
+            return client.post(journal+f"/{a['id']}/undo", headers=auth)
+        assert undo(actions[0], other).status_code == 403
+        reverted = undo(actions[0])
+        assert reverted.status_code == 200, reverted.text
+        assert undo(actions[0]).status_code == 409
+        assert balance() == initial
+        assert not day("2027-01-01")[0]["cooked"]
+        assert client.get(journal, headers=headers).json()[0]["undone_at"]
+        last_purchase = next(a for a in actions if a["kind"] == "purchase")
+        assert undo(last_purchase).status_code == 200
+        assert balance() == initial - float(last_purchase["lines"][0]["amount"])
+        product = client.post(path+"/products", headers=headers, json=dict(
+            name="Тест отмены", category="Крупы и макароны", quantity=300, unit_id=gram,
+            storage_place_id=1, best_before="2099-01-01")).json()
+        def latest():
+            return client.get(journal, headers=headers).json()[0]
+        addition = latest()
+        for suffix, body in [("consumption", {"quantity":300}),
+                             ("waste", {"quantity":125, "reason":"spoiled"})]:
+            response = client.post(path+f"/products/{product['id']}/"+suffix, headers=headers, json=body)
+            assert response.status_code == 201, response.text
+            assert undo(addition).status_code == 409
+            action = latest()
+            with ThreadPoolExecutor(2) as pool:
+                assert sorted(pool.map(lambda _:undo(action).status_code, range(2))) == [200,409]
+            restored = client.get(path+"/products", headers=headers).json()
+            assert next(r for r in restored if r["id"] == product["id"])["remaining"] == 300
+        assert undo(addition).status_code == 200
+        print(schema, "undo meal / purchase / consumption / waste / concurrent retry OK", flush=True)
         print(schema, "meal calendar / stale edits / isolation OK", flush=True)
         print(schema, "purchase status / cancellation / stale request OK", flush=True)
     print(schema, "registration / access / parallel plan / seeds OK", flush=True)

@@ -50,6 +50,7 @@ def _fetch(session: Session, model, group_id: int, since: datetime):
         .where(
             UserGroupProduct.id_user_group == group_id,
             model.date_time >= since,
+            model.undone_at.is_(None),
         )
     )
 

@@ -72,7 +72,7 @@ def _written_off(model) -> Decimal:
     """Сколько уже списано по строке кладовой: съедено или выброшено."""
     return (
         select(func.coalesce(func.sum(model.quantity), 0))
-        .where(model.id_user_group_product == UserGroupProduct.id)
+        .where(model.id_user_group_product == UserGroupProduct.id, model.undone_at.is_(None))
         .scalar_subquery()
     )
 
@@ -606,7 +606,7 @@ def mark_reminders_seen(session: Session, group_id: int) -> None:
 
 def _total_of(session: Session, model, item_id: int) -> Decimal:
     statement = select(func.coalesce(func.sum(model.quantity), 0)).where(
-        model.id_user_group_product == item_id
+        model.id_user_group_product == item_id, model.undone_at.is_(None)
     )
     return session.scalar(statement)
 
@@ -617,14 +617,9 @@ def _update_flags(session: Session, item_id: int) -> None:
     consumed = _total_of(session, UserGroupProductConsumption, item_id)
     wasted = _total_of(session, UserGroupProductWaste, item_id)
 
-    if consumed + wasted >= item.quantity:
-        item.is_over = True
-
-    if consumed >= item.quantity:
-        item.is_consumed = True
-
-    if wasted >= item.quantity:
-        item.is_wasted = True
+    item.is_over = consumed + wasted >= item.quantity
+    item.is_consumed = consumed >= item.quantity
+    item.is_wasted = wasted >= item.quantity
 
 
 def _checked_amount(available, quantity: float | None) -> Decimal:
@@ -643,6 +638,9 @@ def _checked_amount(available, quantity: float | None) -> Decimal:
 
 def _write_off_lot(session: Session, group_id: int, item_id: int, quantity: float, model):
     """Списывает количество с первой строки лота, затем со следующих."""
+    session.execute(select(UserGroupProduct.id).where(
+        UserGroupProduct.id_user_group == group_id, UserGroupProduct.is_deleted.is_not(True),
+        UserGroupProduct.is_over.is_not(True)).order_by(UserGroupProduct.id).with_for_update()).all()
     seed = get_product(session, group_id, item_id)
 
     if seed is None:

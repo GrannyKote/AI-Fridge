@@ -124,6 +124,18 @@ def stock_actions(group_id: int, before: int | None = None, session: Session = D
     return ledger.history(session, group_id, before)
 
 
+@group_router.post("/groups/{group_id}/stock-actions/{action_id}/undo")
+def undo_action(group_id: int, action_id: int, session: Session = Depends(get_session)):
+    try:
+        row = ledger.undo(session, group_id, action_id)
+    except ValueError as error:
+        session.rollback()
+        raise HTTPException(409, str(error)) from error
+    if not row:
+        raise HTTPException(404, "Операция не найдена")
+    return row
+
+
 @group_router.get("/groups/{group_id}/products", response_model=list[PantryItemOut])
 def products(group_id: int, session: Session = Depends(get_session)) -> list[PantryItemOut]:
     return [_to_item(row) for row in pantry.merge_lots(pantry.list_products(session, group_id))]
