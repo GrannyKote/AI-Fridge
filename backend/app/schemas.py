@@ -322,6 +322,7 @@ class CheckoutItem(BaseModel):
 
 
 class PurchaseCheckout(BaseModel):
+    operation_id: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9_-]{1,80}$")
     items: list[CheckoutItem] = Field(min_length=1)
 
 

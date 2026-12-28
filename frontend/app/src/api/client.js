@@ -257,5 +257,7 @@ export const shoppingApi = {
       body: { plan_date: planDate },
     }),
   checkout: (groupId, items) =>
-    request(`/groups/${groupId}/purchase/checkout`, { method: 'POST', body: { items } }),
+    request(`/groups/${groupId}/purchase/checkout`, {
+      method: 'POST', body: { items, operation_id: 'checkout_' + Math.min(...items.map(item => item.id)) },
+    }),
 }

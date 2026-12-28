@@ -89,6 +89,8 @@ def checkout_purchase(
 ) -> None:
     try:
         shopping.checkout_purchase(session, group_id, payload)
+    except shopping.OperationConflict as error:
+        raise HTTPException(409, str(error)) from error
     except ValueError as error:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(error)) from error
 

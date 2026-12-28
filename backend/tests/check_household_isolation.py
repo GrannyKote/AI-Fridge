@@ -360,6 +360,14 @@ def check_schema():
     preflight()
     assert sql("SELECT data_mode FROM user_group").scalar() == "legacy"
     assert sql("SELECT status FROM user_group_purchase").scalar() == "planned"
+    sql("UPDATE user_group_purchase SET status='cancelled' WHERE id=1")
+    try:
+        command.downgrade(cfg, "0024")
+    except RuntimeError as exc:
+        assert "отменённые закупки" in str(exc)
+    else:
+        raise AssertionError("Откат открыл бы отменённые закупки")
+    sql("UPDATE user_group_purchase SET status='planned' WHERE id=1")
     rejects("UPDATE user_group_purchase SET status='completed' WHERE id=1")
     rejects("UPDATE user_group_purchase SET status='other' WHERE id=1")
     assert sql("SELECT brand_id, package_id, package_count FROM user_group_product").all() == [(None, None, None)]
@@ -532,10 +540,10 @@ def check_schema():
         try:
             command.downgrade(cfg, "0024")
         except RuntimeError as exc:
-            assert "отменённые закупки" in str(exc)
+            assert "непустой журнал" in str(exc)
         else:
-            raise AssertionError("Откат открыл бы отменённые закупки")
-        assert sql("SELECT version_num FROM alembic_version").scalar() == "0025"
+            raise AssertionError("Откат уничтожил бы журнал")
+        assert sql("SELECT version_num FROM alembic_version").scalar() == "0026"
         print(schema, "purchase status / cancellation / stale request OK", flush=True)
     print(schema, "registration / access / parallel plan / seeds OK", flush=True)
     engine.dispose()

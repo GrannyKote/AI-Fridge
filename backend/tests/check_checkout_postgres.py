@@ -20,6 +20,12 @@ from app.routers import shopping
 
 class ConcurrentCheckout(test_shopping.CheckoutTests):
     def test_same_request_twice(self):
+        self._race(None, [204, 422])
+
+    def test_lost_response(self):
+        self._race("checkout_1", [204, 204])
+
+    def _race(self, key, expected):
         self.db.add_all([
             UserGroup(id=1, name="Тест"),
             UserGroupUser(id_user=1, id_user_group=1),
@@ -39,14 +45,19 @@ class ConcurrentCheckout(test_shopping.CheckoutTests):
         def submit(_):
             with TestClient(app) as client:
                 barrier.wait(timeout=10)
-                return client.post("/api/groups/1/purchase/checkout", json={"items": [{
+                return client.post("/api/groups/1/purchase/checkout", json={"operation_id": key, "items": [{
                     "id": 1, "quantity": 125.5, "storage_place_id": 1,
                     "best_before": "2027-01-01",
                 }]}).status_code
 
         with ThreadPoolExecutor(2) as pool:
-            self.assertEqual(sorted(pool.map(submit, range(2))), [204, 422])
+            self.assertEqual(sorted(pool.map(submit, range(2))), expected)
         with TestClient(app) as client:
+            if key:
+                changed = {"operation_id": key, "items": [{
+                    "id": 1, "quantity": 100, "storage_place_id": 1, "best_before": "2027-01-01",
+                }]}
+                self.assertEqual(client.post("/api/groups/1/purchase/checkout", json=changed).status_code, 409)
             response = client.get("/api/groups/1/purchases")
             self.assertEqual(response.status_code, 200)
             self.assertEqual(

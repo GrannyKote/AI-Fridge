@@ -1,6 +1,9 @@
 """Список покупок группы."""
 
-from datetime import date, datetime
+import hashlib
+import os
+from uuid import uuid4
+from datetime import date, datetime, timezone
 from decimal import Decimal
 
 from sqlalchemy import select
@@ -9,6 +12,7 @@ from sqlalchemy.orm import Session
 from ..models import (
     Product,
     ProductCategory,
+    PurchaseEvent,
     StoragePlace,
     UnitOfMeasurement,
     UserGroup,
@@ -253,7 +257,33 @@ def set_plan_date(session: Session, group_id: int, plan_date: date) -> UserGroup
     return purchase
 
 
+class OperationConflict(ValueError):
+    pass
+
+
+def _event(session, purchase, kind, operation_id, fingerprint=None, source="manual"):
+    session.add(PurchaseEvent(
+        household_id=purchase.id_user_group, cycle_id=purchase.id, kind=kind,
+        operation_id=operation_id, fingerprint=fingerprint, source=source,
+        server_time=datetime.now(timezone.utc), build=os.getenv("APP_BUILD", "local")[:80],
+    ))
+
+
 def checkout_purchase(session: Session, group_id: int, payload: PurchaseCheckout) -> None:
+    operation = payload.operation_id or str(uuid4())
+    digest = hashlib.sha256(payload.model_dump_json().encode()).hexdigest()
+    if payload.operation_id:
+        # Блокировка группы сохраняется даже после закрытия последнего списка.
+        _lock_group(session, group_id)
+        prior = session.scalar(select(PurchaseEvent).where(
+            PurchaseEvent.household_id == group_id,
+            PurchaseEvent.operation_id == operation,
+            PurchaseEvent.kind == "purchase_recorded",
+        ))
+        if prior:
+            if prior.fingerprint != digest:
+                raise OperationConflict("Это подтверждение уже использовано с другими данными")
+            return
     # Сериализуем подтверждения одного списка до чтения признака is_purchased.
     purchase = _open_purchase(session, group_id, lock=True)
     if purchase is None:
@@ -320,4 +350,5 @@ def checkout_purchase(session: Session, group_id: int, payload: PurchaseCheckout
     else:
         purchase.status = "completed"
         purchase.actual_date = now
+    _event(session, purchase, "purchase_recorded", operation, digest)
     session.commit()

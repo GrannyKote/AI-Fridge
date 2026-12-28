@@ -287,6 +287,23 @@ class UserGroupPurchase(Base):
     create_date_time: Mapped[datetime] = mapped_column(DateTime, nullable=False)
 
 
+class PurchaseEvent(Base):
+    __tablename__ = "purchase_event"
+    __table_args__ = (
+        UniqueConstraint("household_id", "operation_id", "kind"),
+        {"schema": SCHEMA},
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    household_id: Mapped[int]
+    cycle_id: Mapped[int]
+    kind: Mapped[str] = mapped_column(String(40))
+    operation_id: Mapped[str] = mapped_column(String(80))
+    fingerprint: Mapped[str | None] = mapped_column(String(64))
+    server_time: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    source: Mapped[str] = mapped_column(String(32))
+    build: Mapped[str] = mapped_column(String(80))
+
+
 class UserGroupPurchaseProduct(Base):
     __tablename__ = "user_group_purchase_product"
     __table_args__ = {"schema": SCHEMA}
