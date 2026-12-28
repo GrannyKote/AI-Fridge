@@ -91,6 +91,7 @@ def _ensure_open_purchase(
     )
     session.add(purchase)
     session.flush()
+    _event(session, purchase, "purchase_started", f"start_{purchase.id}")
     return purchase
 
 
@@ -151,6 +152,11 @@ def create_purchase(
         id_user_group_purchase=purchase.id,
         create_date_time=now,
     )
+    # Заголовок заблокирован. Удалённые и купленные строки тоже учитываются.
+    if session.scalar(select(UserGroupPurchaseProduct.id).where(
+        UserGroupPurchaseProduct.id_user_group_purchase == purchase.id
+    ).limit(1)) is None:
+        _event(session, purchase, "first_line_added", f"list_{purchase.id}")
     session.add(item)
     session.commit()
 
@@ -216,6 +222,7 @@ def cancel_purchase(session: Session, group_id: int, purchase_id: int) -> UserGr
     if purchase is None or purchase.id != purchase_id:
         return None
     purchase.status = "cancelled"
+    _event(session, purchase, "purchase_cancelled", f"cancel_{purchase.id}")
     session.commit()
     return purchase
 
@@ -240,11 +247,15 @@ def finish_purchase(session: Session, group_id: int, purchase_id: int,
         return None
     purchase.status = "completed"
     purchase.actual_date = datetime.now()
+    _event(session, purchase, "purchase_closed", f"finish_{purchase.id}",
+           source="next" if start_new else "finish")
     if start_new:
         # Освободить уникальный индекс активного списка до INSERT, без промежуточного commit.
         session.flush()
         purchase = UserGroupPurchase(id_user_group=group_id, create_date_time=purchase.actual_date)
         session.add(purchase)
+        session.flush()
+        _event(session, purchase, "purchase_started", f"start_{purchase.id}", source="next")
     session.commit()
     return purchase
 
@@ -351,4 +362,6 @@ def checkout_purchase(session: Session, group_id: int, payload: PurchaseCheckout
         purchase.status = "completed"
         purchase.actual_date = now
     _event(session, purchase, "purchase_recorded", operation, digest)
+    if purchase.status == "completed":
+        _event(session, purchase, "purchase_closed", operation, source="checkout")
     session.commit()

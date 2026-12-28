@@ -531,6 +531,16 @@ def check_schema():
         assert sorted(r.status_code for r in responses) == [201, 409]
         new = next(r.json() for r in responses if r.status_code == 201)
         assert new["id"] != cycle and new["status"] == "planned" and new["plan_date"] is None
+        def events(cid):
+            return sql(f"SELECT kind FROM purchase_event WHERE household_id={group} "
+                       f"AND cycle_id={cid} ORDER BY id").scalars().all()
+        assert events(active["id"])[-1] == "purchase_cancelled"
+        assert events(current) == ["purchase_started", "first_line_added",
+                                   "purchase_recorded", "purchase_closed"]
+        assert events(cycle) == ["purchase_started", "first_line_added",
+                                 "purchase_recorded", "purchase_recorded", "purchase_closed"]
+        assert events(new["id"]) == ["purchase_started"]
+        print(schema, "purchase events / cancellation / deduplication OK", flush=True)
         assert client.post(path + "/purchases", headers=headers, json=data).status_code == 422
         assert receive(last["id"], 150).status_code == 422
         assert client.get(path + "/purchases", headers=headers).json() == []

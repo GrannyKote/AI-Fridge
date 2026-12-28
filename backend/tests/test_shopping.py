@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.database import Base
 from app.models import (
-    SCHEMA, Product, ProductCategory, StoragePlace, UnitOfMeasurement,
+    SCHEMA, Product, ProductCategory, StoragePlace, UnitOfMeasurement, PurchaseEvent,
     UserGroup, UserGroupProduct, UserGroupPurchase, UserGroupPurchaseProduct,
 )
 from app.schemas import PurchaseCheckout
@@ -69,6 +69,8 @@ class CheckoutTests(unittest.TestCase):
         self.assertEqual(shopping.purchase_state(self.db, 1).status, "completed")
         self.assertIsNone(shopping.cancel_purchase(self.db, 1, 1))
         self.assertEqual(self.stock(), [300, 500])
+        self.assertEqual(list(self.db.scalars(select(PurchaseEvent.kind).order_by(PurchaseEvent.id))),
+                         ["purchase_recorded", "purchase_recorded", "purchase_closed"])
         self.assertIsNone(shopping.get_purchase_header(self.db, 1))
 
     def test_short_quantity_keeps_only_difference(self):
