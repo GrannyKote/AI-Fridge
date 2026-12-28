@@ -6,6 +6,10 @@
 
 GET /api/units возвращает также base_unit и factor (для неизвестных мер оба null). Количество в базовой мере равно количеству, умноженному на factor. GET /api/products/search ищет буквальный префикс, точные совпадения идут первыми. Конфликт product_id с названием или категорией, неоднозначность без выбора и неверная единица при записи дают 422. В /usage одна категория может иметь несколько строк по разным мерам, а продукт дополнительно передаёт product_id.
 
+## PD-10.3: границы закупки
+
+Докупка вызывает checkout по оставшимся ID и не создаёт новый цикл. POST /api/groups/{group_id}/purchase/{purchase_id}/next принимает {"pending_ids":[42]} для текущей partial. В одной транзакции старая закупка становится completed, новая получает другой id, status planned и plan_date null. Ответ 201. Неприобретённые строки сохраняются в исходной закупке без зачисления или переноса. Устаревший список, повтор или неподходящий статус: 409; чужая группа: 403. POST /purchases допускает purchase_id: добавление по старому номеру отклоняется с 422.
+
 ## PD-10.2: ручное завершение
 
 POST /api/groups/{group_id}/purchase/{purchase_id}/finish принимает {"pending_ids":[42,43]} со всеми ID оставшихся строк. Если строки уже удалены, передать пустой массив. Только для partial. Ответ 200: статус completed, зафиксирована дата завершения. Новых партий нет. При несовпадении списка, повторе или устаревшем ID возвращается 409, нужно обновить список. Для чужой группы 403.
@@ -85,6 +89,7 @@ GET /api/catalog/bases возвращает список баз с катего�
 | GET | /api/groups/{group_id}/purchase/status | shopping.py:96 | purchase_status |
 | POST | /api/groups/{group_id}/purchase/{purchase_id}/cancel | shopping.py:101 | cancel_purchase |
 | POST | /api/groups/{group_id}/purchase/{purchase_id}/finish | shopping.py:109 | finish_purchase |
+| POST | /api/groups/{group_id}/purchase/{purchase_id}/next | shopping.py:118 | next_purchase |
 | POST | /api/feedback | feedback.py:12 | create_feedback |
 | GET | /api/news | news.py:22 | list_news |
 | POST | /api/news/{news_id}/seen | news.py:30 | mark_news_seen |

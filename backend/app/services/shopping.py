@@ -67,12 +67,16 @@ def _open_purchase(
     return session.scalars(statement).first()
 
 
-def _ensure_open_purchase(
-    session: Session, group_id: int, created_at: datetime
-) -> UserGroupPurchase:
+def _lock_group(session: Session, group_id: int) -> None:
     # Если списка ещё нет, блокировать можно только строку домохозяйства.
     if session.scalar(select(UserGroup.id).where(UserGroup.id == group_id).with_for_update()) is None:
         raise ValueError("Группа не найдена")
+
+
+def _ensure_open_purchase(
+    session: Session, group_id: int, created_at: datetime
+) -> UserGroupPurchase:
+    _lock_group(session, group_id)
     purchase = _open_purchase(session, group_id, lock=True)
     if purchase is not None:
         return purchase
@@ -130,6 +134,8 @@ def create_purchase(
     )
     now = datetime.now()
     purchase = _ensure_open_purchase(session, group_id, now)
+    if payload.purchase_id is not None and purchase.id != payload.purchase_id:
+        raise ValueError("Закупка изменилась. Обновите список перед добавлением товара.")
 
     item = UserGroupPurchaseProduct(
         id_user_group=group_id,
@@ -211,7 +217,9 @@ def cancel_purchase(session: Session, group_id: int, purchase_id: int) -> UserGr
 
 
 def finish_purchase(session: Session, group_id: int, purchase_id: int,
-                    pending_ids: list[int]) -> UserGroupPurchase | None:
+                    pending_ids: list[int], *, start_new: bool = False) -> UserGroupPurchase | None:
+    if start_new:
+        _lock_group(session, group_id)
     purchase = _open_purchase(session, group_id, lock=True)
     if purchase is None or purchase.id != purchase_id or purchase.status != "partial":
         return None
@@ -228,6 +236,11 @@ def finish_purchase(session: Session, group_id: int, purchase_id: int,
         return None
     purchase.status = "completed"
     purchase.actual_date = datetime.now()
+    if start_new:
+        # Освободить уникальный индекс активного списка до INSERT, без промежуточного commit.
+        session.flush()
+        purchase = UserGroupPurchase(id_user_group=group_id, create_date_time=purchase.actual_date)
+        session.add(purchase)
     session.commit()
     return purchase
 

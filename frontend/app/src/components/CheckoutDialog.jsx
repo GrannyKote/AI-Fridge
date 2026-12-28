@@ -44,7 +44,7 @@ function toRows(items, places) {
   }))
 }
 
-export function CheckoutDialog({ groupId, items, onClose, onDone }) {
+export function CheckoutDialog({ groupId, items, onClose, onDone, title = 'Рассчитать покупки' }) {
   const [places, setPlaces] = useState([])
   const [rows, setRows] = useState(() => toRows(items, []))
   const [formError, setFormError] = useState('')
@@ -177,7 +177,7 @@ export function CheckoutDialog({ groupId, items, onClose, onDone }) {
             <ArrowLeftIcon />
           </button>
           <h2 className="add__title" id="checkout-title">
-            Рассчитать покупки
+            {title}
           </h2>
         </header>
 

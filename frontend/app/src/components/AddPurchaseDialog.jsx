@@ -16,7 +16,7 @@ const EMPTY_FORM = {
   quantity: '1',
 }
 
-export function AddPurchaseDialog({ groupId, categories, onClose, onCreated }) {
+export function AddPurchaseDialog({ groupId, purchaseId, categories, onClose, onCreated }) {
   const { bases, aliases } = useCatalog(groupId)
   const [form, setForm] = useState(EMPTY_FORM)
   const [units, setUnits] = useState([])
@@ -126,6 +126,7 @@ export function AddPurchaseDialog({ groupId, categories, onClose, onCreated }) {
     setPending(true)
     try {
       const created = await shoppingApi.add(groupId, {
+        purchase_id: purchaseId,
         name: displayProductName(form.name),
         category: form.category,
         unit_id: Number(form.unitId),

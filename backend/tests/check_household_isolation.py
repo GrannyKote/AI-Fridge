@@ -495,6 +495,39 @@ def check_schema():
         assert client.get(path + "/purchases", headers=headers).json() == []
         assert plan(None) != current
         assert client.post(finish, headers=headers, json=body).status_code == 409
+        cycle = plan(None)
+        next_url = path + f"/purchase/{cycle}/next"
+        assert client.post(next_url, headers=other, json=body).status_code == 403
+        assert client.post(next_url, headers=headers, json={"pending_ids": []}).status_code == 409
+        data = dict(name="Рис", category="Крупы и макароны", quantity=400, unit_id=gram,
+                    purchase_id=cycle)
+        row = client.post(path + "/purchases", headers=headers, json=data).json()
+        def receive(row_id, quantity):
+            return client.post(path + "/purchase/checkout", headers=headers,
+                               json={"items": [dict(item, id=row_id, quantity=quantity)]})
+
+        assert receive(row["id"], 150).status_code == 204
+        rest, = client.get(path + "/purchases", headers=headers).json()
+        assert receive(rest["id"], 100).status_code == 204
+        assert client.get(path + "/purchase/status", headers=headers).json()["id"] == cycle
+        assert client.post(next_url, headers=headers, json={"pending_ids": [rest["id"]]}).status_code == 409
+        last, = client.get(path + "/purchases", headers=headers).json()
+        assert last["quantity"] == 150
+        before = client.get(path + "/products", headers=headers).json()
+
+        def start_next(_):
+            return client.post(next_url, headers=headers, json={"pending_ids": [last["id"]]})
+
+        with ThreadPoolExecutor(2) as pool:
+            responses = list(pool.map(start_next, range(2)))
+        assert sorted(r.status_code for r in responses) == [201, 409]
+        new = next(r.json() for r in responses if r.status_code == 201)
+        assert new["id"] != cycle and new["status"] == "planned" and new["plan_date"] is None
+        assert client.post(path + "/purchases", headers=headers, json=data).status_code == 422
+        assert receive(last["id"], 150).status_code == 422
+        assert client.get(path + "/purchases", headers=headers).json() == []
+        assert client.get(path + "/products", headers=headers).json() == before
+        print(schema, "top-up / concurrent next cycle / stale list OK", flush=True)
         preflight()
         try:
             command.downgrade(cfg, "0024")

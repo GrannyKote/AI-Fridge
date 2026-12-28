@@ -3,6 +3,7 @@ import { pantryApi, shoppingApi } from '../api/client.js'
 import { useAuth } from '../auth/useAuth.js'
 import { AddPurchaseDialog } from '../components/AddPurchaseDialog.jsx'
 import { AppHeader } from '../components/AppHeader.jsx'
+import { CheckoutDialog } from '../components/CheckoutDialog.jsx'
 import { PantryDock } from '../components/PantryDock.jsx'
 import { PlanPurchaseDialog } from '../components/PlanPurchaseDialog.jsx'
 import { BagIcon, CalendarIcon, ShareIcon, SparkIcon, TrashIcon } from '../components/icons.jsx'
@@ -29,6 +30,8 @@ export default function ShoppingPage() {
   const [closing, setClosing] = useState(false)
   const confirming = confirmation && confirmation.id === purchase?.id
   const finishing = confirmation?.action === 'finish'
+  const startingNew = confirmation?.action === 'next'
+  const [topUp, setTopUp] = useState(null)
   const active = purchase?.status === 'planned' || purchase?.status === 'partial'
   const [categories, setCategories] = useState([])
   const [state, setState] = useState('loading')
@@ -85,12 +88,11 @@ export default function ShoppingPage() {
     if (!active || !confirming || closing) return
     setClosing(true)
     try {
-      const closed = finishing
-        ? await shoppingApi.finish(groupId, purchase.id, confirmation.items.map((item) => item.id))
-        : await shoppingApi.cancel(groupId, purchase.id)
-      setPurchase(closed)
+      const action = startingNew ? shoppingApi.next : finishing ? shoppingApi.finish : shoppingApi.cancel
+      const result = await action(groupId, purchase.id, confirmation.items?.map((item) => item.id))
+      setPurchase(result)
       setItems([])
-      setToast(finishing ? 'Закупка завершена' : 'Закупка отменена')
+      setToast(startingNew ? 'Создана новая закупка' : finishing ? 'Закупка завершена' : 'Закупка отменена')
     } catch (err) {
       setToast(err.message)
     } finally {
@@ -139,14 +141,26 @@ export default function ShoppingPage() {
             <section className="shop__status" aria-label="Статус закупки">
               <div className="shop__status-row">
                 <div aria-live="polite">
-                  <small>{active ? 'Текущая закупка' : 'Последняя закупка'}</small>
+                  <small>{active ? 'Текущая закупка' : 'Последняя закупка'} №{purchase.id}</small>
                   <strong>{statusLabels[purchase.status]}</strong>
                 </div>
               </div>
+              {purchase.status === 'partial' && !confirming && (
+                <div className="shop__status-row">
+                  {items.length > 0 && (
+                    <button type="button" className="btn btn--primary" disabled={!!deletingId}
+                      onClick={() => setTopUp(items)}>Докупить</button>
+                  )}
+                  <button type="button" className="btn btn--ghost" disabled={!!deletingId}
+                    onClick={() => setConfirmation({ action: 'next', id: purchase.id, items })}>
+                    Новая закупка
+                  </button>
+                </div>
+              )}
               {active && !confirming && (
                 <div className="shop__status-row">
                   {purchase.status === 'partial' && (
-                    <button type="button" className="btn btn--primary" disabled={!!deletingId}
+                    <button type="button" className="btn btn--ghost" disabled={!!deletingId}
                       onClick={() => setConfirmation({ action: 'finish', id: purchase.id, items })}>
                       Завершить закупку
                     </button>
@@ -159,9 +173,11 @@ export default function ShoppingPage() {
               )}
               {active && confirming && (
                 <>
-                  {finishing ? (
+                  {finishing || startingNew ? (
                     <>
-                      <p>Завершить закупку? Купленные продукты останутся в кладовой.</p>
+                      <p>{startingNew
+                        ? 'Завершить текущую закупку и открыть пустой список без даты? Купленные продукты останутся в кладовой.'
+                        : 'Завершить закупку? Купленные продукты останутся в кладовой.'}</p>
                       {confirmation.items.length > 0 && (
                         <>
                           <p>Эти позиции уйдут из списка без зачисления в кладовую:</p>
@@ -180,7 +196,7 @@ export default function ShoppingPage() {
                     <button type="button" className="btn btn--ghost" disabled={closing}
                       onClick={() => setConfirmation(null)}>Оставить список</button>
                     <button type="button" className="btn btn--ghost" disabled={closing}
-                      onClick={handleClose}>{finishing ? 'Да, завершить' : 'Да, отменить'}</button>
+                      onClick={handleClose}>{startingNew ? 'Начать новую' : finishing ? 'Да, завершить' : 'Да, отменить'}</button>
                   </div>
                 </>
               )}
@@ -262,9 +278,24 @@ export default function ShoppingPage() {
 
       <PantryDock />
 
+      {topUp && (
+        <CheckoutDialog
+          title="Докупить по текущему списку"
+          groupId={groupId}
+          items={topUp}
+          onClose={() => setTopUp(null)}
+          onDone={() => {
+            setTopUp(null)
+            setToast('Докупка добавлена в кладовую')
+            notifyPurchaseChanged()
+          }}
+        />
+      )}
+
       {addOpen && (
         <AddPurchaseDialog
           groupId={groupId}
+          purchaseId={active ? purchase.id : undefined}
           categories={categories}
           onClose={() => setAddOpen(false)}
           onCreated={handleCreated}

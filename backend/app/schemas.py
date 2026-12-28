@@ -277,6 +277,7 @@ class WasteCreate(BaseModel):
 
 
 class PurchaseCreate(BaseModel):
+    purchase_id: int | None = Field(default=None, gt=0)
     name: str = Field(min_length=1, max_length=512)
     category: str = Field(min_length=1, max_length=512)
     unit_id: int

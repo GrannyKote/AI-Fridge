@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.database import Base
 from app.models import (
     SCHEMA, Product, ProductCategory, StoragePlace, UnitOfMeasurement,
-    UserGroupProduct, UserGroupPurchase, UserGroupPurchaseProduct,
+    UserGroup, UserGroupProduct, UserGroupPurchase, UserGroupPurchaseProduct,
 )
 from app.schemas import PurchaseCheckout
 from app.services import shopping
@@ -30,7 +30,7 @@ class CheckoutTests(unittest.TestCase):
             UnitOfMeasurement(id=1, name="г"),
             ProductCategory(id=1, name="Крупы"),
             StoragePlace(id=1, name="Шкаф"),
-            UserGroupPurchase(id=1, id_user_group=1, plan_date=date.today(), create_date_time=now),
+            UserGroupPurchase(id_user_group=1, plan_date=date.today(), create_date_time=now),
         ])
         for key, name in [(1, "Рис"), (2, "Гречка")]:
             self.db.add(Product(id=key, name=name, id_product_category=1))
@@ -138,6 +138,33 @@ class CheckoutTests(unittest.TestCase):
         shopping.delete_purchase_product(self.db, 1, 2)
         self.assertIsNone(shopping.finish_purchase(self.db, 1, 1, [2]))
         self.assertEqual(shopping.finish_purchase(self.db, 1, 1, []).status, "completed")
+        self.assertEqual(self.stock(), [300])
+
+    def test_top_up_uses_one_cycle(self):
+        self.checkout((1, 150), (2, 300))
+        rest, = shopping.list_purchases(self.db, 1)
+        self.checkout((rest["id"], 150))
+        purchases = self.db.scalars(select(UserGroupPurchase)).all()
+        self.assertEqual([(p.id, p.status) for p in purchases], [(1, "completed")])
+        self.assertEqual(self.stock(), [150, 300, 150])
+
+    def test_new_cycle_keeps_old_remainder_out_of_stock_and_list(self):
+        self.db.add(UserGroup(id=1, name="Семья"))
+        self.db.commit()
+        self.checkout((1, 300))
+        self.assertIsNone(shopping.finish_purchase(self.db, 1, 1, [], start_new=True))
+        self.assertEqual(self.remaining(), {"Гречка": 300})
+        new = shopping.finish_purchase(self.db, 1, 1, [2], start_new=True)
+        self.assertNotEqual(new.id, 1)
+        self.assertEqual(new.status, "planned")
+        self.assertIsNone(new.plan_date)
+        self.assertEqual(self.db.get(UserGroupPurchase, 1).status, "completed")
+        self.assertFalse(self.db.get(UserGroupPurchaseProduct, 2).is_purchased)
+        self.assertIsNone(shopping.finish_purchase(self.db, 1, 1, [2], start_new=True))
+        with self.assertRaises(ValueError):
+            self.checkout((2, 300))
+        self.db.rollback()
+        self.assertEqual(self.remaining(), {})
         self.assertEqual(self.stock(), [300])
 
     def test_invalid_batch_rolls_back(self):

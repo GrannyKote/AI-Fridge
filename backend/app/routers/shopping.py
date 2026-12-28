@@ -113,3 +113,13 @@ def finish_purchase(group_id: int, purchase_id: int, payload: PurchaseFinish,
     if purchase is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Закупка изменилась. Проверьте список ещё раз.")
     return purchase
+
+
+@router.post("/groups/{group_id}/purchase/{purchase_id}/next", response_model=PurchaseHeaderOut,
+             status_code=status.HTTP_201_CREATED)
+def next_purchase(group_id: int, purchase_id: int, payload: PurchaseFinish,
+                  session: Session = Depends(get_session)):
+    purchase = shopping.finish_purchase(session, group_id, purchase_id, payload.pending_ids, start_new=True)
+    if purchase is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Закупка изменилась. Проверьте список ещё раз.")
+    return purchase
