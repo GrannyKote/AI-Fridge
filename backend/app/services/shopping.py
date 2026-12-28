@@ -16,6 +16,7 @@ from ..models import (
     Meal,
     StoragePlace,
     UnitOfMeasurement,
+    User,
     UserGroup,
     UserGroupProduct,
     UserGroupPurchase,
@@ -31,6 +32,7 @@ def _product_statement():
         select(
             UserGroupPurchaseProduct.id,
             UserGroupPurchaseProduct.meal_source,
+            User.login.label("author"),
             UserGroupPurchaseProduct.product_name,
             Product.base_product_id,
             Product.variant_id,
@@ -42,6 +44,7 @@ def _product_statement():
             Product.expires_in,
         )
         .outerjoin(Product, Product.id == UserGroupPurchaseProduct.id_product)
+        .outerjoin(User, User.id == UserGroupPurchaseProduct.author_id)
         .outerjoin(
             ProductCategory,
             ProductCategory.id == UserGroupPurchaseProduct.id_product_category,
@@ -174,6 +177,7 @@ def create_purchase(
         snapshot["meals"] = [dict(id=m.id, name=m.current["name"], planned_at=m.planned_at.isoformat())
                              for m in meals]
     item = UserGroupPurchaseProduct(
+        author_id=user_id,
         meal_source=snapshot,
         id_user_group=group_id,
         id_product=product.id,
@@ -381,6 +385,7 @@ def checkout_purchase(session: Session, group_id: int, payload: PurchaseCheckout
         # У остатка новый ID: повтор исходного запроса не зачислит его второй раз.
         if actual < row.quantity:
             session.add(UserGroupPurchaseProduct(
+                author_id=row.author_id,
                 meal_source=row.meal_source,
                 id_user_group=group_id,
                 id_user_group_purchase=purchase.id,

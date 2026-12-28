@@ -310,6 +310,7 @@ class SavedMealSource(MealSource):
 
 
 class PurchaseOut(ProductClassification):
+    author: str | None = None
     meal_source: SavedMealSource | None = None
     id: int
     name: str
