@@ -46,6 +46,10 @@
         <label>Выбрать аудиофайл<input id="voice" type="file" accept="audio/*,.webm"></label>
       </div>
       <button id="record">Записать с микрофона</button>
+      <label>Фото рецепта<input id="recipe" type="file" accept="image/*"></label>
+      <label id="recipeBlock" hidden>Скопируйте текст в «План блюд» → «Разобрать рецепт»
+        <textarea id="recipeText" rows="8" style="width:100%"></textarea>
+      </label>
       <button id="resend" hidden>Повторить отправку записи</button>
     </fieldset>
     <button id="stop" hidden>Остановить и распознать</button>
@@ -280,6 +284,18 @@
     }
     $('open').disabled = !items.length;
   }
+  $('recipe').onchange = () => {
+    const file = $('recipe').files[0];
+    $('recipe').value = '';
+    $('recipeBlock').hidden = true;
+    $('recipeText').value = '';
+    if (file) action('Читаем рецепт…', async () => {
+      const result = await api('/api/recipe-text', 'POST', file, file.type);
+      if (!result.text.trim()) throw new Error('Текст не найден. Введите состав вручную.');
+      $('recipeText').value = result.text;
+      $('recipeBlock').hidden = false;
+    });
+  };
   async function upload(source, blob) {
     const detail = await api('/api/drafts?source=' + source, 'POST', blob, blob.type || 'application/octet-stream');
     render(detail);

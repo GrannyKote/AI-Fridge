@@ -100,6 +100,23 @@ def create_app(db_path: Path | None = None):
         response.headers["Cache-Control"] = "no-store"
         return response
 
+    @app.post("/api/recipe-text")
+    def recipe_text():
+        from recognize import _ocr
+        from prepare import _gray
+        data = request.get_data()
+        with NamedTemporaryFile(dir=path.parent, suffix=suffix(data, "photo")) as tmp:
+            tmp.write(data)
+            tmp.flush()
+            try:
+                with engine_lock:
+                    rows = _ocr(_gray(Path(tmp.name)))
+            except (ValueError, OSError):
+                abort(422, "Не удалось прочитать фото рецепта")
+            except Exception:
+                abort(503, "OCR недоступен. Введите ингредиенты вручную")
+        return {"text": "\n".join(text for text, _ in rows)}
+
     @app.get("/api/drafts")
     def drafts():
         """Перечислить доступные разборы от нового к старому."""

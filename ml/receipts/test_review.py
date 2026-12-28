@@ -30,6 +30,15 @@ class ReviewTest(unittest.TestCase):
         draft = response.get_json()
         return f"/api/drafts/{draft['id']}", [r["id"] for r in draft["lines"]]
 
+    def test_recipe_separate_from_purchases(self):
+        with patch("prepare._gray"), patch("recognize._ocr", return_value=[
+            ("На 4 порции", [.8]), ("Рис 300 г", [.9])
+        ]):
+            result = self.client.post("/api/recipe-text", data=b"\xff\xd8\xfffixture")
+        self.assertEqual(result.json, {"text":"На 4 порции\nРис 300 г"})
+        self.assertEqual(self.client.get("/api/drafts").json, [])
+        self.assertEqual(self.client.post("/api/recipe-text", data=b"bad").status_code, 415)
+
     def test_barcode_roundtrip(self):
         import cv2
         import numpy as np
