@@ -146,6 +146,10 @@ export default function ShoppingPage() {
                   <small>{active ? 'Текущая закупка' : 'Последняя закупка'} №{purchase.id}</small>
                   <strong>{statusLabels[purchase.status]}</strong>
                 </div>
+                {purchase.status === 'planned' && items.length > 0 && !confirming && (
+                  <button type="button" className="btn btn--primary" disabled={!!deletingId}
+                    onClick={() => setTopUp(items)}>Подтвердить покупки</button>
+                )}
               </div>
               {purchase.status === 'partial' && !confirming && (
                 <div className="shop__status-row">
@@ -294,13 +298,13 @@ export default function ShoppingPage() {
 
       {topUp && (
         <CheckoutDialog
-          title="Докупить по текущему списку"
+          title={purchase?.status === 'partial' ? 'Докупить по текущему списку' : 'Подтвердить покупки'}
           groupId={groupId}
           items={topUp}
           onClose={() => setTopUp(null)}
           onDone={() => {
             setTopUp(null)
-            setToast('Докупка добавлена в кладовую')
+            setToast(purchase?.status === 'partial' ? 'Докупка добавлена в кладовую' : 'Покупки добавлены в кладовую')
             notifyPurchaseChanged()
           }}
         />

@@ -1,0 +1,8 @@
+{
+  "operation_id": "receipt_11111111111111111111111111111111",
+  "source": "file",
+  "items": [
+    {"line_id": 1, "name": "Рис", "quantity": 0.3, "unit": "кг", "price": 42},
+    {"line_id": 2, "name": "Чай", "quantity": 1, "unit": "шт", "price": 100}
+  ]
+}
