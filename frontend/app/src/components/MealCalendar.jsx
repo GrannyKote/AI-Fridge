@@ -3,7 +3,50 @@ import { mealsApi } from '../api/client.js'
 import { mealNeeds } from '../lib/mealNeeds.js'
 import '../styles/meals.css'
 
-function Needs({ rows }) {
+function StockCheck({ groupId, group, history, onSaved }) {
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function save(event) {
+    event.preventDefault()
+    const form = event.currentTarget
+    const values = new FormData(form)
+    const state = event.nativeEvent.submitter?.value || 'confirmed'
+    const number = values.get('amount')
+    if (state === 'confirmed' && !number) { setError('Укажите количество или ноль'); return }
+    setBusy(true)
+    setError('')
+    try {
+      const saved = await mealsApi.review(groupId, {name:group.name, unit:group.unit, state,
+        amount:state === 'confirmed' ? Number(number) : null,
+        best_before:state === 'confirmed' && Number(number) > 0 ? values.get('date') || null : null})
+      onSaved(saved)
+      form.reset()
+    } catch (e) { setError(e.message) }
+    finally { setBusy(false) }
+  }
+  function label(r) {
+    if (!r) return 'Остаток не проверен'
+    if (r.state === 'unknown') return 'Остаток неизвестен'
+    if (r.state === 'stale') return 'Остаток устарел'
+    return (r.changed ? 'Данные изменились, было: ' : 'Подтверждено: ') +
+      r.amount + ' ' + r.unit + (r.best_before ? ' до ' + r.best_before : '')
+  }
+  return <details>
+    <summary>{label(history[0])} · Сверить</summary>
+    <form onSubmit={save}>
+      <small>Для расчёта, без изменения кладовой. Если продукта нет, укажите 0.</small>
+      <label>В наличии, {group.unit}<input type="number" name="amount" min="0" step="any" /></label>
+      <label>Годен до<input type="date" name="date" /></label>
+      <button disabled={busy} value="confirmed">Подтвердить</button>
+      <button disabled={busy} value="unknown" formNoValidate>Не знаю</button>
+      <button disabled={busy} value="stale" formNoValidate>Устарело</button>
+      {error && <p role="alert">{error}</p>}
+    </form>
+    {history.map(r => <small key={r.id}>{new Date(r.checked_at).toLocaleString('ru-RU')} · {label(r)}</small>)}
+  </details>
+}
+
+function Needs({ rows, groupId, reviews, onSaved }) {
   const { needs, incomplete } = mealNeeds(rows)
   const show = (n, u) => n == null ? 'уточните количество' :
     n.toLocaleString('ru-RU', {maximumFractionDigits:6}) + ' ' + u
@@ -15,6 +58,8 @@ function Needs({ rows }) {
       <p>{g.name}: {show(g.total,g.unit)}</p>
       {g.incompatible && <small>Разные единицы: уточните пересчёт</small>}
       {g.parts.map((p,n) => <small key={n}>{p.meal} · {p.date.split('-').reverse().join('.')} · {show(p.amount,g.unit)}</small>)}
+      <StockCheck groupId={groupId} group={g} onSaved={onSaved}
+        history={reviews.filter(r => r.unit === g.unit && r.name.trim().replace(/\s+/g,' ').toLowerCase() === g.key)} />
     </div>)}
   </article>
 }
@@ -36,6 +81,7 @@ export function MealCalendar({ groupId }) {
   const [draft, setDraft] = useState(null)
   const [rows, setRows] = useState(null)
   const [recipes, setRecipes] = useState([])
+  const [reviews, setReviews] = useState([])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [revision, refresh] = useState(0)
@@ -43,8 +89,9 @@ export function MealCalendar({ groupId }) {
   useEffect(() => {
     if (!open || !start || !end || start > end) return
     let active = true
-    Promise.all([mealsApi.list(groupId, start, end), mealsApi.recipes(groupId)]).then(([data, saved]) => {
-      if (active) { setRows(data); setRecipes(saved) }
+    Promise.all([mealsApi.list(groupId, start, end), mealsApi.recipes(groupId),
+      mealsApi.reviews(groupId)]).then(([data, saved, checks]) => {
+      if (active) { setRows(data); setRecipes(saved); setReviews(checks) }
     }).catch(e => { if (active) setError(e.message) })
     return () => { active = false }
   }, [open, groupId, start, end, revision])
@@ -132,7 +179,8 @@ export function MealCalendar({ groupId }) {
       <button disabled={busy || !start || !end || start > end}
         onClick={() => setDraft({name:'', planned_at:start+'T18:00', portions:2})}>Добавить блюдо</button>
       {rows?.length === 0 && <p>На эти дни блюд пока нет</p>}
-      {rows && <Needs rows={rows} />}
+      {rows && <Needs rows={rows} groupId={groupId} reviews={reviews}
+        onSaved={r => setReviews(prev => [r, ...prev])} />}
       {rows?.map(row => <article key={row.id}>
         <strong>{row.name}{row.cancelled && ' · Отменено'}</strong>
         <p>{describe(row)}</p>

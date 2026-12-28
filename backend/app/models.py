@@ -288,6 +288,16 @@ class UserGroupPurchase(Base):
     create_date_time: Mapped[datetime] = mapped_column(DateTime, nullable=False)
 
 
+class StockReview(Base):
+    __tablename__ = "stock_review"
+    __table_args__ = {"schema": SCHEMA}
+    id: Mapped[int] = mapped_column(primary_key=True)
+    group_id: Mapped[int] = mapped_column(ForeignKey(f"{SCHEMA}.user_group.id"))
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    detail: Mapped[dict] = mapped_column(JSON)
+    stock_snapshot: Mapped[str] = mapped_column(String(64))
+
+
 class Meal(Base):
     __tablename__ = "meal"
     __table_args__ = {"schema": SCHEMA}

@@ -1,5 +1,7 @@
 """Календарное время задаётся в местном времени семьи."""
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timezone
+from hashlib import sha256
+import json
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, NaiveDatetime, model_validator
 from typing import Literal
@@ -8,10 +10,61 @@ from sqlalchemy.orm import Session
 
 from ..database import get_session
 from ..dependencies import require_group_member
-from ..models import Meal
+from ..models import Meal, StockReview
+from ..services import pantry
 
 router = APIRouter(prefix="/api/groups/{group_id}/meals", tags=["meals"],
                    dependencies=[Depends(require_group_member)])
+
+
+class Review(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    name: str = Field(min_length=1, max_length=120)
+    unit: Literal["г", "мл", "шт"]
+    state: Literal["confirmed", "unknown", "stale"]
+    amount: float | None = Field(default=None, ge=0, le=1e12, allow_inf_nan=False)
+    best_before: date | None = None
+
+    @model_validator(mode="after")
+    def consistent(self):
+        if (self.amount is not None) != (self.state == "confirmed"):
+            raise ValueError("Количество нужно только для подтверждённого остатка")
+        if not self.amount and self.best_before:
+            raise ValueError("Укажите срок только при наличии запаса")
+        return self
+
+
+def stock_index(session, group_id):
+    result = {}
+    for r in pantry.list_products(session, group_id):
+        key = " ".join(r["product_name"].lower().split())
+        result.setdefault(key, []).append((r["id"], r["unit"], str(r["remaining"]),
+                                            str(r["best_before"]), r["id_product"]))
+    return {k: sha256(json.dumps(v).encode()).hexdigest() for k, v in result.items()}
+
+
+def review_view(row, index):
+    key = " ".join(row.detail["name"].lower().split())
+    return dict(id=row.id, checked_at=row.checked_at, **row.detail,
+                changed=row.stock_snapshot != index.get(key, ""))
+
+
+@router.get("/reviews")
+def reviews(group_id: int, session: Session = Depends(get_session)):
+    index = stock_index(session, group_id)
+    return [review_view(r, index) for r in session.scalars(select(StockReview).where(
+        StockReview.group_id == group_id).order_by(StockReview.id.desc()))]
+
+
+@router.post("/reviews", status_code=201)
+def review(group_id: int, body: Review, session: Session = Depends(get_session)):
+    index = stock_index(session, group_id)
+    key = " ".join(body.name.lower().split())
+    row = StockReview(group_id=group_id, checked_at=datetime.now(timezone.utc),
+                      detail=body.model_dump(mode="json"), stock_snapshot=index.get(key, ""))
+    session.add(row)
+    session.commit()
+    return review_view(row, index)
 
 
 class Ingredient(BaseModel):
