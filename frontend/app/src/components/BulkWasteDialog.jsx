@@ -34,6 +34,7 @@ export function BulkWasteDialog({ groupId, products, onClose, onDone }) {
         await pantryApi.wasteProduct(groupId, product.id, {
           reason,
           quantity: spoiled ? remaining : null,
+          expected: spoiled ? remaining : undefined,
         })
       }
       onDone(products.length, reason)

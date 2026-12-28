@@ -46,6 +46,7 @@ export function WasteDialog({ groupId, product, onClose, onWasted }) {
       const updated = await pantryApi.wasteProduct(groupId, product.id, {
         reason,
         quantity: spoiled ? parseAmount(quantity) : null,
+        expected: spoiled ? available : undefined,
       })
       onWasted(updated, reason)
     } catch (wasteError) {

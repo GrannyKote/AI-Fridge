@@ -56,7 +56,9 @@ export function StockHistory({ groupId, products }) {
       {row.lines.map(line => <p key={line.lot}>{line.name}: {line.previous != null && line.previous + ' → '}
         {line.amount == null ? 'нужно сверить' : line.amount + ' ' + line.unit}
         {line.replaced && ' · вместо «' + line.replaced + '»'}
-        {line.unplanned && ' · вне плана'}</p>)}
+        {line.unplanned && ' · вне плана'}
+        {line.conflict && ' · конфликт остатков'}
+        {line.actor && ' · ' + line.actor}</p>)}
       {row.undone_at && <small>Отменено: {new Date(row.undone_at).toLocaleString('ru-RU')}</small>}
       {!row.undone_at && ['purchase','manual','consumption','meal','waste'].includes(row.kind) &&
         <button disabled={pending !== null} onClick={() => undo(row)}>

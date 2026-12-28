@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..database import get_session
-from ..models import HouseholdAlias
+from ..models import HouseholdAlias, User
 from ..dependencies import current_user_id, require_group_member
 from ..schemas import (
     BaseProductOut,
@@ -227,10 +227,14 @@ def consume_product(
     group_id: int,
     item_id: int,
     payload: ConsumptionCreate,
+    user_id: int = Depends(current_user_id),
     session: Session = Depends(get_session),
 ) -> PantryItemOut:
     try:
-        updated = pantry.consume_product(session, group_id, item_id, payload.quantity)
+        updated = pantry.consume_product(session, group_id, item_id, payload.quantity,
+                                         payload.expected, session.get(User, user_id).login)
+    except pantry.StockConflict as error:
+        raise HTTPException(409, str(error)) from error
     except ValueError as error:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(error)) from error
 
@@ -258,12 +262,16 @@ def waste_product(
     group_id: int,
     item_id: int,
     payload: WasteCreate,
+    user_id: int = Depends(current_user_id),
     session: Session = Depends(get_session),
 ) -> PantryItemOut:
     try:
         updated = pantry.waste_product(
-            session, group_id, item_id, payload.reason, payload.quantity
+            session, group_id, item_id, payload.reason, payload.quantity,
+            payload.expected, session.get(User, user_id).login
         )
+    except pantry.StockConflict as error:
+        raise HTTPException(409, str(error)) from error
     except ValueError as error:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(error)) from error
 

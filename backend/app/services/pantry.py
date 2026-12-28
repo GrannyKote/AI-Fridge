@@ -667,7 +667,12 @@ def _checked_amount(available, quantity: float | None) -> Decimal:
     return amount
 
 
-def _write_off_lot(session: Session, group_id: int, item_id: int, quantity: float, model):
+class StockConflict(Exception):
+    pass
+
+
+def _write_off_lot(session: Session, group_id: int, item_id: int, quantity: float, model,
+                   expected=None, actor=None):
     """Списывает количество с первой строки лота, затем со следующих."""
     session.execute(select(UserGroupProduct.id).where(
         UserGroupProduct.id_user_group == group_id, UserGroupProduct.is_deleted.is_not(True),
@@ -678,12 +683,22 @@ def _write_off_lot(session: Session, group_id: int, item_id: int, quantity: floa
         return None
 
     lot = _open_lot(session, group_id, seed)
+    if expected is not None and (not lot or seed["is_deleted"]):
+        raise StockConflict("Партия закончилась или удалена. Обновите кладовую")
     if any(r["needs_review"] for r in lot):
         raise ValueError("Сначала сверьте остаток")
-    amount = _checked_amount(
-        sum((Decimal(row["remaining"]) for row in lot), Decimal(0)),
-        quantity,
-    )
+    available = sum((Decimal(row["remaining"]) for row in lot), Decimal(0))
+    if expected is not None and float(available) != expected:
+        lines = []
+        for row in lot:
+            session.get(UserGroupProduct, row["id"]).needs_review = True
+            lines.append(dict(lot=row["id"], previous=str(row["remaining"]),
+                              amount=None, conflict=True, actor=actor))
+        ledger.record(session, group_id, "unknown", lines)
+        session.commit()
+        raise StockConflict(f"Остаток изменился: сейчас {available} {seed['unit']}. "
+                            "Повторного списания нет. Обновите кладовую и сверьте остаток")
+    amount = _checked_amount(available, quantity)
 
     left = amount
     now = datetime.now()
@@ -699,7 +714,7 @@ def _write_off_lot(session: Session, group_id: int, item_id: int, quantity: floa
         entry = model(id_user_group_product=row["id"], quantity=take, date_time=now)
         session.add(entry)
         session.flush()
-        actions.append(dict(lot=row["id"], id=entry.id, amount=str(take)))
+        actions.append(dict(lot=row["id"], id=entry.id, amount=str(take), actor=actor))
         _update_flags(session, row["id"])
         left -= take
 
@@ -708,10 +723,11 @@ def _write_off_lot(session: Session, group_id: int, item_id: int, quantity: floa
     return _lot_result(session, group_id, seed)
 
 
-def consume_product(session: Session, group_id: int, item_id: int, quantity: float):
+def consume_product(session: Session, group_id: int, item_id: int, quantity: float,
+                    expected=None, actor=None):
     """Записывает потребление и закрывает строку, если продукт закончился."""
     return _write_off_lot(
-        session, group_id, item_id, quantity, UserGroupProductConsumption
+        session, group_id, item_id, quantity, UserGroupProductConsumption, expected, actor
     )
 
 
@@ -721,6 +737,7 @@ def waste_product(
     item_id: int,
     reason: str,
     quantity: float | None,
+    expected=None, actor=None,
 ):
     """Списывает испорченный продукт или помечает строку ошибочной."""
     row = get_product(session, group_id, item_id)
@@ -737,4 +754,4 @@ def waste_product(
         session.commit()
         return get_product(session, group_id, item_id)
 
-    return _write_off_lot(session, group_id, item_id, quantity, UserGroupProductWaste)
+    return _write_off_lot(session, group_id, item_id, quantity, UserGroupProductWaste, expected, actor)

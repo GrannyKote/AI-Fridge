@@ -27,7 +27,7 @@ export function BulkConsumeDialog({ groupId, products, onClose, onDone }) {
     try {
       for (const product of products) {
         const remaining = Number(product.remaining ?? product.quantity)
-        await pantryApi.consumeProduct(groupId, product.id, remaining)
+        await pantryApi.consumeProduct(groupId, product.id, remaining, remaining)
       }
       onDone(products.length)
     } catch (consumeError) {

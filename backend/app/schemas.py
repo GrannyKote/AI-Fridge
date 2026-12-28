@@ -237,6 +237,7 @@ class LotReview(BaseModel):
 
 
 class ConsumptionCreate(BaseModel):
+    expected: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     quantity: float = Field(gt=0)
 
 
@@ -278,6 +279,7 @@ class UsageStatsOut(BaseModel):
 
 
 class WasteCreate(BaseModel):
+    expected: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     # spoiled — продукт испортился, mistake — запись добавлена ошибочно.
     reason: Literal["spoiled", "mistake"]
     quantity: float | None = Field(default=None, gt=0)

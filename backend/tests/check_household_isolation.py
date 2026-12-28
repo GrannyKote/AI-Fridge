@@ -748,6 +748,29 @@ def check_schema():
             json=dict(remaining=0, expected=250, expected_review=False)).status_code == 200
         assert not any(p["id"] == test_lot["id"] for p in client.get(path+"/products", headers=headers).json())
         print(schema, "unknown / correction / zero without fake consumption OK", flush=True)
+        shared = client.post(path+"/products", headers=headers, json=dict(
+            name="Общая крупа", category="Крупы и макароны", quantity=400, unit_id=gram,
+            storage_place_id=1, best_before="2099-01-01")).json()
+        shared_url = path+f"/products/{shared['id']}"
+        def take(auth):
+            return client.post(shared_url+"/consumption", headers=auth,
+                               json=dict(quantity=100, expected=400)).status_code
+        with ThreadPoolExecutor(2) as pool:
+            assert sorted(pool.map(take, [headers, member])) == [201,409]
+        actions = client.get(journal, headers=headers).json()[:2]
+        assert [a["kind"] for a in actions] == ["unknown","consumption"]
+        assert actions[0]["lines"][0]["conflict"]
+        assert {a["lines"][0]["actor"] for a in actions} == {"relative","demo"}
+        def check_shared():
+            return next(p for p in client.get(path+"/products", headers=member).json()
+                        if p["id"] == shared["id"])
+        assert check_shared()["remaining"] == 300 and check_shared()["needs_review"]
+        assert client.post(shared_url+"/review", headers=member, json=dict(
+            remaining=300, expected=300, expected_review=True)).status_code == 200
+        assert client.post(shared_url+"/waste", headers=headers, json=dict(
+            reason="spoiled", quantity=50, expected=400)).status_code == 409
+        assert check_shared()["remaining"] == 300 and check_shared()["needs_review"]
+        print(schema, "shared stock conflict / review / stale waste OK", flush=True)
         schedule = url + f"/recipes/{created.json()['id']}/schedule"
         batch = dict(dates=["2027-02-01","2027-02-03"], at="18:30", portions=4)
         def assign(payload):

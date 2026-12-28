@@ -159,10 +159,10 @@ export const pantryApi = {
     request(`/groups/${groupId}/products/${itemId}`, { method: 'PATCH', body: payload }),
   moveProducts: (groupId, payload) =>
     request(`/groups/${groupId}/products/move`, { method: 'POST', body: payload }),
-  consumeProduct: (groupId, itemId, quantity) =>
+  consumeProduct: (groupId, itemId, quantity, expected) =>
     request(`/groups/${groupId}/products/${itemId}/consumption`, {
       method: 'POST',
-      body: { quantity },
+      body: { quantity, expected },
     }),
   wasteProduct: (groupId, itemId, payload) =>
     request(`/groups/${groupId}/products/${itemId}/waste`, {

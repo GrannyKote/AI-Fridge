@@ -60,7 +60,7 @@ export function ConsumeDialog({ groupId, product, onClose, onConsumed }) {
 
     setPending(true)
     try {
-      const updated = await pantryApi.consumeProduct(groupId, product.id, parseAmount(quantity))
+      const updated = await pantryApi.consumeProduct(groupId, product.id, parseAmount(quantity), available)
       onConsumed(updated)
     } catch (consumeError) {
       setFormError(consumeError.message)
