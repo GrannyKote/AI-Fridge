@@ -261,3 +261,11 @@ export const shoppingApi = {
       method: 'POST', body: { items, operation_id: 'checkout_' + Math.min(...items.map(item => item.id)) },
     }),
 }
+export const mealsApi = {
+  list: (g, start, end) => request('/groups/' + g + '/meals?start=' + start + '&end=' + end),
+  save: (g, row, body) => request('/groups/' + g + '/meals' +
+    (row.id ? '/' + row.id + '?version=' + row.version : ''),
+    { method: row.id ? 'PUT' : 'POST', body }),
+  cancel: (g, row) => request('/groups/' + g + '/meals/' + row.id +
+    '/cancel?version=' + row.version, { method: 'POST' }),
+}

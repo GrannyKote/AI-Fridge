@@ -1,0 +1,10 @@
+.meals { padding: 14px; margin: 12px 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); overflow-wrap: anywhere }
+.meals summary { cursor: pointer; font-weight: 650 }
+.meals article { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 14px }
+.meals p, .meals small { display: block; margin: 6px 0; color: var(--muted) }
+.meals-range { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px }
+.meals label { display: block; margin: 12px 0 6px; font-size: 14px }
+.meals input, .meals button, .meals select { color: var(--text); background: var(--surface-2); border: 0; border-radius: 10px; padding: 10px; min-height: 42px; margin: 4px 4px 0 0 }
+.meals input, .meals select { display: block; width: 100%; min-width: 0; box-sizing: border-box; font-size: 16px }
+.meals button:first-of-type { background: var(--green-soft) }
+.meals button:disabled { opacity: .55 }

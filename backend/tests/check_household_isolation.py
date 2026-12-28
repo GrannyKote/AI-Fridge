@@ -296,7 +296,7 @@ def check_schema():
 
     from app.config import settings
     from app.database import engine
-    from app.routers import admin, auth, pantry, shopping
+    from app.routers import admin, auth, meals, pantry, shopping
     import seed_consumption
     import seed_demo
 
@@ -396,7 +396,7 @@ def check_schema():
     print(schema, "migration / rollback / constraints OK", flush=True)
 
     app = FastAPI()
-    for module in (auth, pantry, shopping, admin):
+    for module in (auth, pantry, shopping, admin, meals):
         app.include_router(module.router)
     with TestClient(app) as client:
         def register(login):
@@ -553,7 +553,26 @@ def check_schema():
             assert "непустой журнал" in str(exc)
         else:
             raise AssertionError("Откат уничтожил бы журнал")
-        assert sql("SELECT version_num FROM alembic_version").scalar() == "0026"
+        assert sql("SELECT version_num FROM alembic_version").scalar() == "0027"
+        url = f"/api/groups/{group}/meals"
+        meal = dict(name="Рис", portions=2, planned_at="2027-01-01T12:00:00")
+        assert client.post(url, headers=headers, json=dict(meal, portions=0)).status_code == 422
+        created = client.post(url, headers=headers, json=meal)
+        assert created.status_code == 201, created.text
+        edit = url + f"/{created.json()['id']}"
+        change = dict(meal, portions=4, planned_at="2027-01-02T13:00:00")
+        assert client.put(edit+"?version=1", headers=other, json=change).status_code == 403
+        assert client.put(edit.replace(f"/{group}/", f"/{second}/")+"?version=1",
+                          headers=other, json=change).status_code == 404
+        updated = client.put(edit+"?version=1", headers=headers, json=change).json()
+        assert updated["original"] == meal and updated["portions"] == 4
+        assert client.put(edit+"?version=1", headers=headers, json=meal).status_code == 409
+        def day(d):
+            return client.get(url+f"?start={d}&end={d}", headers=headers).json()
+        assert day("2027-01-01") == [] and day("2027-01-02") == [updated]
+        assert client.post(edit+"/cancel?version=2", headers=headers).json()["cancelled"]
+        assert day("2027-01-02")[0]["original"] == meal
+        print(schema, "meal calendar / stale edits / isolation OK", flush=True)
         print(schema, "purchase status / cancellation / stale request OK", flush=True)
     print(schema, "registration / access / parallel plan / seeds OK", flush=True)
     engine.dispose()

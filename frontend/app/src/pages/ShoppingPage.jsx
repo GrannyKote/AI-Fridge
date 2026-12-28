@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { pantryApi, shoppingApi } from '../api/client.js'
 import { useAuth } from '../auth/useAuth.js'
 import { AddPurchaseDialog } from '../components/AddPurchaseDialog.jsx'
+import { MealCalendar } from '../components/MealCalendar.jsx'
 import { AppHeader } from '../components/AppHeader.jsx'
 import { CheckoutDialog } from '../components/CheckoutDialog.jsx'
 import { PantryDock } from '../components/PantryDock.jsx'
@@ -126,6 +127,7 @@ export default function ShoppingPage() {
         <AppHeader onToast={setToast} />
 
         <main className="content">
+          {groupId && <MealCalendar key={groupId} groupId={groupId} />}
           <div className="shop__toolbar">
             <button
               className="icon-btn icon-btn--round"

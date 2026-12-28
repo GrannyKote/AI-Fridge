@@ -9,6 +9,7 @@ from sqlalchemy import (
     ForeignKey,
     ForeignKeyConstraint,
     Integer,
+    JSON,
     LargeBinary,
     Numeric,
     SmallInteger,
@@ -285,6 +286,18 @@ class UserGroupPurchase(Base):
     status: Mapped[str] = mapped_column(String(16), server_default="planned", nullable=False)
     actual_date: Mapped[datetime | None] = mapped_column(DateTime)
     create_date_time: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+
+class Meal(Base):
+    __tablename__ = "meal"
+    __table_args__ = {"schema": SCHEMA}
+    id: Mapped[int] = mapped_column(primary_key=True)
+    group_id: Mapped[int] = mapped_column(ForeignKey(f"{SCHEMA}.user_group.id"))
+    planned_at: Mapped[datetime]
+    original: Mapped[dict] = mapped_column(JSON)
+    current: Mapped[dict] = mapped_column(JSON)
+    version: Mapped[int]
+    cancelled: Mapped[bool]
 
 
 class PurchaseEvent(Base):
