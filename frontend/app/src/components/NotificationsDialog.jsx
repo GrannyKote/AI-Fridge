@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useRef } from 'react'
-import { displayProductName, statusOf } from '../lib/pantry.js'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { daysUntil, displayProductName, formatNumber, statusOf } from '../lib/pantry.js'
+import { mealsApi } from '../api/client.js'
+import { recipeIdeas } from '../lib/mealNeeds.js'
 import { ClockIcon, WarningIcon } from './icons.jsx'
 import '../styles/dialog.css'
 
@@ -8,8 +10,16 @@ const GROUPS = [
   { key: 'soon', title: 'Скоро испортится', icon: <ClockIcon /> },
 ]
 
-export function NotificationsDialog({ products = [], onClose, onGo, onViewed }) {
+export function NotificationsDialog({ groupId, products = [], onClose, onGo, onViewed }) {
   const viewed = useRef(false)
+  const [recipes, setRecipes] = useState([])
+  useEffect(() => {
+    if (!groupId || !products.some(p => statusOf(p) === 'soon')) return
+    let active = true
+    mealsApi.recipes(groupId).then(rows => { if (active) setRecipes(rows) })
+      .catch(() => { if (active) setRecipes(null) })
+    return () => { active = false }
+  }, [groupId, products])
 
   useEffect(() => {
     function handleKeyDown(event) {
@@ -33,7 +43,8 @@ export function NotificationsDialog({ products = [], onClose, onGo, onViewed }) 
     () =>
       GROUPS.map((group) => ({
         ...group,
-        items: products.filter((product) => statusOf(product) === group.key),
+        items: products.filter((product) => statusOf(product) === group.key)
+          .sort((a,b) => a.best_before.localeCompare(b.best_before)),
       })).filter((group) => group.items.length > 0),
     [products],
   )
@@ -60,7 +71,14 @@ export function NotificationsDialog({ products = [], onClose, onGo, onViewed }) 
                 <ul className="notifications__list">
                   {group.items.map((product) => (
                     <li className="notifications__item" key={product.id}>
-                      {displayProductName(product.name)}
+                      <strong>{displayProductName(product.name)}</strong> · до {product.best_before.split('-').reverse().join('.')}
+                      <div>{product.needs_review ? 'Уточните остаток' :
+                        formatNumber(product.remaining) + ' ' + product.unit}</div>
+                      {group.key === 'soon' && recipeIdeas(product, recipes || [], daysUntil(product.best_before))
+                        .map(idea => <div key={idea.id}>
+                          {idea.name} · на {idea.portions} порц. нужно {formatNumber(idea.need)} {product.unit}
+                          {!idea.enough && ' (этой партии недостаточно)'}
+                        </div>)}
                     </li>
                   ))}
                 </ul>
@@ -70,8 +88,9 @@ export function NotificationsDialog({ products = [], onClose, onGo, onViewed }) 
         </div>
 
         <button className="btn btn--primary" type="button" onClick={onGo}>
-          Перейти
+          Перейти в кладовую
         </button>
+        {recipes === null && <p role="status">Не удалось загрузить рецепты</p>}
       </div>
     </div>
   )

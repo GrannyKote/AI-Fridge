@@ -381,6 +381,7 @@ export function mergeMatchingProducts(items) {
 
     return {
       ...sorted[0],
+      needs_review: sorted.some(item => item.needs_review),
       quantity: sorted.reduce((sum, item) => sum + Number(item.quantity), 0),
       remaining: sorted.reduce((sum, item) => sum + Number(item.remaining ?? item.quantity), 0),
       price: sumPrices(sorted),

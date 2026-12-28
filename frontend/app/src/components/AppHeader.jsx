@@ -148,6 +148,8 @@ export function AppHeader({ onToast }) {
 
       {notificationsOpen && (
         <NotificationsDialog
+          key={groupId}
+          groupId={groupId}
           products={dialogProducts}
           onClose={() => setNotificationsOpen(false)}
           onViewed={markRemindersSeen}

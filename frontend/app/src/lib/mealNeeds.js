@@ -1,5 +1,18 @@
 const scales = { 'г':['г',1], 'кг':['г',1000], 'мл':['мл',1], 'л':['мл',1000], 'шт':['шт',1] }
 
+export function recipeIdeas(product, recipes, days) {
+  const unit = scales[product.unit]
+  if (!unit || !(days >= 0) || product.needs_review || !(product.remaining > 0)) return []
+  const name = product.name.trim().toLowerCase()
+  return recipes.flatMap(recipe => {
+    const parts = recipe.ingredients?.filter(i => i.name.trim().toLowerCase() === name)
+    if (!parts?.length || parts.some(i => !(i.amount > 0) || scales[i.unit]?.[0] !== unit[0])) return []
+    const need = parts.reduce((sum,i) => sum + i.amount * scales[i.unit][1],0)
+    return [{name:recipe.name, id:recipe.meal_id, need:Number((need / unit[1]).toPrecision(12)),
+      portions:recipe.base_portions || recipe.portions, enough:product.remaining * unit[1] >= need}]
+  }).sort((a,b) => Number(b.enough) - Number(a.enough)).slice(0,3)
+}
+
 export function mealNeeds(rows) {
   const groups = new Map()
   const dimensions = new Map()
