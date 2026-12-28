@@ -166,7 +166,7 @@ export default function ShoppingPage() {
   }
 
   return (
-    <div className="pantry pantry--shop">
+    <div className="pantry pantry--list pantry--shop">
       <div className="pantry__app">
         <AppHeader onToast={setToast} />
 
@@ -300,6 +300,9 @@ export default function ShoppingPage() {
               <CalendarIcon />
               Запланировать день покупок
             </button>
+            <button className="btn btn--primary" type="button" onClick={() => setAddOpen(true)}>
+              Добавить в список
+            </button>
           </div>
 
           {state === 'loading' && <p className="pantry__message">Загружаем список...</p>}
@@ -357,14 +360,6 @@ export default function ShoppingPage() {
             </ul>
           )}
         </main>
-      </div>
-
-      <div className="composer">
-        <div className="composer__inner">
-          <button className="btn btn--primary" type="button" onClick={() => setAddOpen(true)}>
-            Добавить в список
-          </button>
-        </div>
       </div>
 
       <PantryDock />

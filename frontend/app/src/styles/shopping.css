@@ -2,7 +2,6 @@
 .pantry--shop .pantry__app {
   display: flex;
   flex-direction: column;
-  min-height: 100dvh;
 }
 
 .pantry--shop .content {
@@ -156,26 +155,6 @@
 .shop__meta {
   color: var(--muted);
   font-size: 12px;
-}
-
-/* ---------- Кнопка добавления ---------- */
-
-.composer {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: calc(var(--dock-h) + 14px + env(safe-area-inset-bottom));
-  z-index: 28;
-  display: flex;
-  justify-content: center;
-  padding: 0 var(--gutter);
-  pointer-events: none;
-}
-
-.composer__inner {
-  width: 100%;
-  max-width: calc(var(--app-max) - var(--gutter) * 2);
-  pointer-events: auto;
 }
 
 /* ---------- Планировщик покупок ---------- */

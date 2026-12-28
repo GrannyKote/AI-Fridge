@@ -12,7 +12,7 @@ import { PantryDock } from '../components/PantryDock.jsx'
 import { ProductCard } from '../components/ProductCard.jsx'
 import { BulkWasteDialog } from '../components/BulkWasteDialog.jsx'
 import { WasteDialog } from '../components/WasteDialog.jsx'
-import { CheckIcon, ClockIcon, SearchIcon, WarningIcon } from '../components/icons.jsx'
+import { CheckIcon, ClockIcon, PlusIcon, SearchIcon, WarningIcon } from '../components/icons.jsx'
 import {
   addPantryItem,
   displayProductName,
@@ -344,7 +344,7 @@ export default function PantryPage() {
   }
 
   return (
-    <div className="pantry">
+    <div className="pantry pantry--list">
       <div className="pantry__app">
         <AppHeader onToast={setToast} />
 
@@ -375,6 +375,10 @@ export default function PantryPage() {
               autoComplete="off"
               aria-label="Поиск продукта"
             />
+            <button className="btn btn--primary search__add" type="button"
+              aria-label="Добавить продукт" onClick={() => setAddOpen(true)}>
+              <PlusIcon />
+            </button>
           </form>
 
           {state === 'ready' && !products.length &&
@@ -442,9 +446,19 @@ export default function PantryPage() {
           </div>
 
           {selectedIds.size > 0 && (
-            <p className="selection-hint" role="status">
-              Выбрано: {selectedIds.size}. Нажмите место хранения, чтобы перенести.
-            </p>
+            <div className="selection">
+              <p className="selection-hint" role="status">
+                Выбрано: {selectedIds.size}. Нажмите место хранения, чтобы перенести.
+              </p>
+              {multiSelected && (
+                <div className="selection__actions">
+                  <button className="btn btn--ghost" type="button" onClick={startBulkConsume}
+                    aria-label={`Употребить выбранные, ${selectedIds.size}`}>Употребить</button>
+                  <button className="btn btn--ghost" type="button" onClick={startBulkWaste}
+                    aria-label={`Списать выбранные, ${selectedIds.size}`}>Списать</button>
+                </div>
+              )}
+            </div>
           )}
 
           {state === 'loading' && <p className="pantry__message">Загружаем кладовую...</p>}
@@ -504,18 +518,7 @@ export default function PantryPage() {
         </main>
       </div>
 
-      <PantryDock
-        onAdd={() => setAddOpen(true)}
-        bulkActions={
-          multiSelected
-            ? {
-                count: selectedIds.size,
-                onConsume: startBulkConsume,
-                onWaste: startBulkWaste,
-              }
-            : null
-        }
-      />
+      <PantryDock />
 
       {addOpen && (
         <AddProductDialog
