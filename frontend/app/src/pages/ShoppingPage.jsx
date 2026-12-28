@@ -28,6 +28,8 @@ export default function ShoppingPage() {
 
   const [items, setItems] = useState([])
   const [purchase, setPurchase] = useState(null)
+  const [versions, setVersions] = useState([])
+  const [saving, setSaving] = useState(false)
   const [confirmation, setConfirmation] = useState(null)
   const [closing, setClosing] = useState(false)
   const confirming = confirmation && confirmation.id === purchase?.id
@@ -56,12 +58,14 @@ export default function ShoppingPage() {
       }
 
       try {
-        const [purchaseList, categoryList, current] = await Promise.all([
+        const [purchaseList, categoryList, current, history] = await Promise.all([
           shoppingApi.list(groupId),
           pantryApi.categories(),
           shoppingApi.status(groupId),
+          shoppingApi.versions(groupId).catch(() => null),
         ])
         setPurchase(current)
+        setVersions(history)
         setItems(purchaseList)
         setCategories(categoryList)
         setState('ready')
@@ -110,6 +114,19 @@ export default function ShoppingPage() {
       link.click()
       setTimeout(() => URL.revokeObjectURL(link.href),1000)
     } catch (e) { setToast(e.message) }
+  }
+
+  async function versionAction(version) {
+    if (saving || !purchase) return
+    if (!window.confirm(version ? 'Перенести количества как ручной список без старых дат и блюд? Кладовая не изменится.' :
+      'Утвердить текущие позиции и количества для семьи?')) return
+    setSaving(true)
+    try {
+      if (version) await shoppingApi.repeat(groupId,purchase.id,version.id)
+      else await shoppingApi.approve(groupId,purchase.id,items.map(r => r.id))
+      setToast(version ? 'Список перенесён. Проверьте запасы.' : 'Версия сохранена для семьи')
+    } catch (e) { setToast(e.message) }
+    finally { setSaving(false); notifyPurchaseChanged() }
   }
 
   async function handleClose() {
@@ -179,6 +196,23 @@ export default function ShoppingPage() {
                     onClick={() => setTopUp(items)}>Подтвердить покупки</button>
                 )}
               </div>
+              {active && items.length > 0 && !confirming && <button className="btn btn--ghost"
+                type="button" disabled={saving} onClick={() => versionAction(null)}>Утвердить список</button>}
+              {versions === null && <p role="alert">Не удалось загрузить версии списка</p>}
+              {!!versions?.length && <details className="meals">
+                <summary>Утверждённые списки · {versions.length}</summary>
+                {versions.map(v => <article key={v.id}>
+                  <strong>Закупка №{v.purchase_id} · версия {v.id}</strong>
+                  <small>{v.author} · {new Date(v.approved_at).toLocaleString('ru-RU')}</small>
+                  {v.purchase_id === purchase.id && active &&
+                    <p>{v.items.length === items.length && v.items.every((r,i) => r.id === items[i].id)
+                      ? 'Соответствует текущему списку' : 'После утверждения список изменился'}</p>}
+                  {v.items.map(r => <p key={r.id}>{r.name}: {formatAmount(r)}
+                    {r.source && ' · по плану: '+r.source.ingredient}</p>)}
+                  {!items.length && purchase.status !== 'partial' && <button type="button" disabled={saving}
+                    onClick={() => versionAction(v)}>Использовать снова</button>}
+                </article>)}
+              </details>}
               {purchase.status === 'partial' && !confirming && (
                 <div className="shop__status-row">
                   {items.length > 0 && (

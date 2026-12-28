@@ -110,6 +110,29 @@ def checkout_purchase(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(error)) from error
 
 
+@router.get("/groups/{group_id}/purchase/versions")
+def list_versions(group_id: int, session: Session = Depends(get_session)):
+    return shopping.versions(session,group_id)
+
+
+@router.post("/groups/{group_id}/purchase/{purchase_id}/approve")
+def approve(group_id: int, purchase_id: int, payload: PurchaseFinish,
+            session: Session = Depends(get_session), user_id: int = Depends(current_user_id)):
+    result = shopping.approve(session,group_id,purchase_id,payload.pending_ids,user_id)
+    if not result:
+        raise HTTPException(409,"Состав списка изменился. Проверьте позиции.")
+    return result
+
+
+@router.post("/groups/{group_id}/purchase/{purchase_id}/repeat/{version_id}", response_model=PurchaseHeaderOut)
+def repeat(group_id: int, purchase_id: int, version_id: int,
+           session: Session = Depends(get_session), user_id: int = Depends(current_user_id)):
+    result = shopping.repeat_list(session,group_id,version_id,purchase_id,user_id)
+    if not result:
+        raise HTTPException(409,"Нужна новая закупка без ранее добавленных строк.")
+    return result
+
+
 @router.get("/groups/{group_id}/purchase/status", response_model=PurchaseHeaderOut | None)
 def purchase_status(group_id: int, session: Session = Depends(get_session)):
     return shopping.purchase_state(session, group_id)

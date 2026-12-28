@@ -318,6 +318,17 @@ class Meal(Base):
     cancelled: Mapped[bool]
 
 
+class ListVersion(Base):
+    __tablename__ = "list_version"
+    __table_args__ = {"schema": SCHEMA}
+    id: Mapped[int] = mapped_column(primary_key=True)
+    group_id: Mapped[int]
+    purchase_id: Mapped[int]
+    approved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    author: Mapped[str] = mapped_column(String(256))
+    items: Mapped[list] = mapped_column(JSON)
+
+
 class PurchaseEvent(Base):
     __tablename__ = "purchase_event"
     __table_args__ = (

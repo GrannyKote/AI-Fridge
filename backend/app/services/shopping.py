@@ -13,6 +13,7 @@ from ..models import (
     Product,
     ProductCategory,
     PurchaseEvent,
+    ListVersion,
     Meal,
     StoragePlace,
     UnitOfMeasurement,
@@ -198,6 +199,59 @@ def create_purchase(
     session.commit()
 
     return get_purchase(session, group_id, item.id)
+
+
+def versions(session, group_id):
+    return session.scalars(select(ListVersion).where(ListVersion.group_id == group_id)
+                           .order_by(ListVersion.id.desc()).limit(10)).all()
+
+
+def approve(session, group_id, purchase_id, pending_ids, user_id):
+    purchase = _open_purchase(session, group_id, lock=True)
+    if not purchase or purchase.id != purchase_id or not pending_ids:
+        return None
+    rows = list_purchases(session, group_id)
+    if [r["id"] for r in rows] != sorted(pending_ids):
+        return None
+    items = [dict(id=r["id"], name=r["product_name"], unit=r["unit"],
+                  quantity=str(r["quantity"]), source=r["meal_source"]) for r in rows]
+    latest = versions(session, group_id)
+    if latest and latest[0].purchase_id == purchase_id and latest[0].items == items:
+        return latest[0]
+    snapshot = ListVersion(group_id=group_id, purchase_id=purchase_id, items=items,
+        approved_at=datetime.now(timezone.utc), author=session.get(User,user_id).login)
+    session.add(snapshot)
+    session.commit()
+    return snapshot
+
+
+def repeat_list(session, group_id, version_id, expected, user_id):
+    _lock_group(session, group_id)
+    version = session.scalar(select(ListVersion).where(
+        ListVersion.group_id == group_id, ListVersion.id == version_id))
+    current = purchase_state(session, group_id)
+    if not version or not current or current.id != expected or current.status == "partial":
+        return None
+    purchase = _ensure_open_purchase(session, group_id, datetime.now())
+    if session.scalar(select(UserGroupPurchaseProduct.id).where(
+            UserGroupPurchaseProduct.id_user_group_purchase == purchase.id).limit(1)):
+        return None
+    originals = session.scalars(select(UserGroupPurchaseProduct).where(
+        UserGroupPurchaseProduct.id_user_group == group_id,
+        UserGroupPurchaseProduct.id_user_group_purchase == version.purchase_id,
+        UserGroupPurchaseProduct.id.in_([i["id"] for i in version.items])
+    ).order_by(UserGroupPurchaseProduct.id)).all()
+    if not originals or len(originals) != len(version.items):
+        return None
+    for old, saved in zip(originals, version.items, strict=True):
+        session.add(UserGroupPurchaseProduct(
+            id_user_group=group_id, id_user_group_purchase=purchase.id, author_id=user_id,
+            id_product=old.id_product, product_name=saved["name"], quantity=Decimal(saved["quantity"]),
+            id_unit_of_measurement=old.id_unit_of_measurement,
+            id_product_category=old.id_product_category, create_date_time=datetime.now()))
+    _event(session, purchase, "first_line_added", f"list_{purchase.id}", source="repeat")
+    session.commit()
+    return purchase
 
 
 def _has_pending(session: Session, purchase_id: int) -> bool:

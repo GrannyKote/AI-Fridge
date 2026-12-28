@@ -591,7 +591,7 @@ def check_schema():
             assert "непустой журнал" in str(exc)
         else:
             raise AssertionError("Откат уничтожил бы журнал")
-        assert sql("SELECT version_num FROM alembic_version").scalar() == "0036"
+        assert sql("SELECT version_num FROM alembic_version").scalar() == "0037"
         url = f"/api/groups/{group}/meals"
         meal = dict(name="Рис", portions=2, planned_at="2027-01-01T12:00:00",
                     ingredients=[dict(name="Рис", amount=150, unit="г"),
@@ -755,6 +755,24 @@ def check_schema():
             planned_meal, = day(d)
             assert planned_meal["amounts"] == [300, None]
         print(schema, "batch scheduling / conflict / atomicity OK", flush=True)
+        def approve(ids):
+            return client.post(path+f"/purchase/{new['id']}/approve",headers=headers,json={"pending_ids":ids})
+        ids = [r["id"] for r in client.get(path+"/purchases",headers=headers).json()]
+        assert approve(ids[:-1]).status_code == 409
+        snapshot_id = approve(ids).json()["id"]
+        assert approve(ids).json()["id"] == snapshot_id
+        assert client.get(path+"/purchase/versions",headers=other).status_code == 403
+        version, = client.get(path+"/purchase/versions",headers=member).json()
+        assert version["author"] == "demo"
+        stock_before = client.get(path+"/products",headers=headers).json()
+        assert client.post(path+f"/purchase/{new['id']}/finish",headers=headers,json={"pending_ids":ids}).status_code == 200
+        repeat_url = path+f"/purchase/{new['id']}/repeat/{snapshot_id}"
+        with ThreadPoolExecutor(2) as pool:
+            assert sorted(pool.map(lambda _:client.post(repeat_url,headers=member).status_code,range(2))) == [200,409]
+        copies = client.get(path+"/purchases",headers=headers).json()
+        assert len(copies) == len(ids) and all(r["id"] not in ids and not r["meal_source"] for r in copies)
+        assert client.get(path+"/products",headers=headers).json() == stock_before
+        print(schema,"approved snapshot / concurrent repeat / stock unchanged OK",flush=True)
         if not settings.is_demo:
             with patch.object(settings, "commercial_access", True):
                 account = dict(login="TrialMember", password=secrets.token_urlsafe(16))

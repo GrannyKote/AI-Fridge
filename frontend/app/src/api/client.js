@@ -239,6 +239,10 @@ export const feedbackApi = {
 }
 
 export const shoppingApi = {
+  versions: g => request('/groups/'+g+'/purchase/versions'),
+  approve: (g,id,ids) => request('/groups/'+g+'/purchase/'+id+'/approve',
+    {method:'POST',body:{pending_ids:ids}}),
+  repeat: (g,id,v) => request('/groups/'+g+'/purchase/'+id+'/repeat/'+v,{method:'POST'}),
   revise: (groupId, id, quantity) => request('/groups/' + groupId + '/purchases/' + id,
     {method:'PATCH', body:{quantity}}),
   list: (groupId) => request(`/groups/${groupId}/purchases`),
