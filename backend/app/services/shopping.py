@@ -396,7 +396,10 @@ def _event(session, purchase, kind, operation_id, fingerprint=None, source="manu
 
 def checkout_purchase(session: Session, group_id: int, payload: PurchaseCheckout) -> None:
     operation = payload.operation_id or str(uuid4())
-    digest = hashlib.sha256(payload.model_dump_json().encode()).hexdigest()
+    # Старые подтверждения без новых признаков сохраняют прежний отпечаток.
+    legacy = all(not i.unplanned and i.replacement_id is None for i in payload.items)
+    omit = {"items":{"__all__":{"unplanned","replacement_id"}}} if legacy else None
+    digest = hashlib.sha256(payload.model_dump_json(exclude=omit).encode()).hexdigest()
     if payload.operation_id:
         # Блокировка группы сохраняется даже после закрытия последнего списка.
         _lock_group(session, group_id)
@@ -439,14 +442,31 @@ def checkout_purchase(session: Session, group_id: int, payload: PurchaseCheckout
         unit = session.get(UnitOfMeasurement, row.id_unit_of_measurement)
         if unit is None:
             raise ValueError("Не найдена единица позиции покупки")
-        actual, details = packages.received(session, row.id_product, unit.name, item)
+        product_id, product_name = row.id_product, row.product_name
+        if item.unplanned and (row.meal_source or item.replacement_id):
+            raise ValueError("Внеплановый товар добавьте отдельной ручной строкой")
+        if item.replacement_id:
+            original = session.get(Product, row.id_product)
+            substitute = session.get(Product, item.replacement_id)
+            if (not original or not substitute or substitute.id == row.id_product or
+                    substitute.id_product_category != row.id_product_category or
+                    (original.base_product_id and original.base_product_id != substitute.base_product_id)):
+                raise ValueError("Замена не соответствует исходному продукту")
+            if substitute.id_unit_of_measurement:
+                from .units import convert
+                target = session.get(UnitOfMeasurement, substitute.id_unit_of_measurement)
+                if not target:
+                    raise ValueError("Неизвестная единица замены")
+                convert(Decimal(1), target.name, unit.name)
+            product_id, product_name = substitute.id, substitute.name
+        actual, details = packages.received(session, product_id, unit.name, item)
         if actual is None:
             raise ValueError("Укажите купленное количество или фасовку")
         lot = UserGroupProduct(
                 **details,
                 id_user_group=group_id,
-                id_product=row.id_product,
-                product_name=catalog.capitalized_name(row.product_name),
+                id_product=product_id,
+                product_name=catalog.capitalized_name(product_name),
                 id_unit_of_measurement=row.id_unit_of_measurement,
                 quantity=actual,
                 price=money(item.price),
@@ -457,7 +477,8 @@ def checkout_purchase(session: Session, group_id: int, payload: PurchaseCheckout
         session.add(lot)
         session.flush()
         ledger.record(session, group_id, "purchase", [
-            dict(lot=lot.id, amount=str(actual), line=row.id)
+            dict(lot=lot.id, amount=str(actual), line=row.id, unplanned=item.unplanned,
+                 replaced=row.product_name if item.replacement_id else None)
         ], cycle_id=purchase.id)
         row.is_purchased = True
         # У остатка новый ID: повтор исходного запроса не зачислит его второй раз.

@@ -38,6 +38,9 @@ function toRows(items, places) {
     unit: item.unit ?? '',
     quantity: formatNumber(item.quantity),
     needed: Number(item.quantity),
+    categoryId:item.category_id,
+    baseId:item.base_product_id,
+    fromMeal:!!item.meal_source,
     price: '',
     // Справочник знает срок хранения — предлагаем срок годности сами.
     bestBefore: defaultBestBeforeOf(item),
@@ -115,6 +118,21 @@ export function CheckoutDialog({ groupId, items, onClose, onDone, title = 'Ра�
     setRows((current) => current.map((row) => (row.id === id ? { ...row, ...patch } : row)))
   }
 
+  async function findReplacement(row) {
+    const query = window.prompt('Что куплено вместо «' + row.name + '»? Введите название для поиска.')
+    if (!query?.trim()) return
+    setPending(true)
+    setFormError('')
+    try {
+      const found = await pantryApi.searchProducts(query.trim())
+      const options = found.filter(p => p.category_id === row.categoryId && p.name !== row.name &&
+        (!row.baseId || p.base_product_id === row.baseId))
+      if (!options.length) setFormError('Подходящей замены нет. Снимите отметку и добавьте товар отдельной строкой.')
+      patchRow(row.id,{options})
+    } catch (e) { setFormError(e.message) }
+    finally { setPending(false) }
+  }
+
   function validate() {
     const selected = rows.filter((row) => row.checked)
 
@@ -176,6 +194,8 @@ export function CheckoutDialog({ groupId, items, onClose, onDone, title = 'Ра�
           .filter((row) => row.checked)
           .map((row) => ({
             id: row.id,
+            replacement_id: row.replacement?.id || null,
+            unplanned: !!row.unplanned,
             quantity: row.pack ? null : Number(String(row.quantity).replace(',', '.')),
             brand: row.brand?.trim() || null,
             package: packagePayload(row.pack),
@@ -249,6 +269,20 @@ export function CheckoutDialog({ groupId, items, onClose, onDone, title = 'Ра�
                 </button>
                 <h3 className="checkout-card__name">{displayProductName(row.name)}</h3>
               </div>
+              {row.checked ? <div>
+                {!row.fromMeal && !row.replacement && <label><input type="checkbox"
+                  checked={!!row.unplanned} onChange={e => patchRow(row.id,{unplanned:e.target.checked,options:[]})} />
+                  Внеплановая покупка</label>}
+                {!row.unplanned && !row.replacement && <button type="button" disabled={pending}
+                  onClick={() => findReplacement(row)}>Купил замену</button>}
+                {row.options?.map(p => <button type="button" key={p.id} onClick={() => {
+                  if (window.confirm('Зачесть «'+p.name+'» вместо «'+row.name+'» в тех же единицах?'))
+                    patchRow(row.id,{replacement:p,options:[],pack:null,brand:'',bestBefore:'',price:''})
+                }}>{p.name}</button>)}
+                {row.replacement && <p>Вместо исходного товара: {row.replacement.name}. Проверьте количество и срок.
+                  <button type="button" onClick={() => patchRow(row.id,{replacement:null,bestBefore:'',pack:null,brand:'',price:''})}>Отменить замену</button>
+                </p>}
+              </div> : <p>Не куплено. Позиция останется в списке.</p>}
 
               <div className="dialog__row">
                 <div className={`field${row.errors.quantity ? ' field--invalid' : ''}`}>

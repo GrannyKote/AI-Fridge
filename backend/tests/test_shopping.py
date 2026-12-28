@@ -55,6 +55,29 @@ class CheckoutTests(unittest.TestCase):
     def stock(self):
         return list(self.db.scalars(select(UserGroupProduct.quantity).order_by(UserGroupProduct.id)))
 
+    def test_replacement_and_extra(self):
+        from app.models import StockAction
+        self.db.add(Product(id=3, name="Рис длиннозёрный", id_product_category=1))
+        self.db.commit()
+        common = dict(storage_place_id=1, best_before=date.today())
+        shopping.checkout_purchase(self.db, 1, PurchaseCheckout(items=[
+            dict(common,id=1,quantity=200,replacement_id=3),
+            dict(common,id=2,quantity=300,unplanned=True)]))
+        self.assertEqual(self.remaining(), {"Рис":100})
+        replaced, extra = self.db.scalars(select(StockAction).order_by(StockAction.id)).all()
+        self.assertEqual(replaced.lines[0]["name"], "Рис длиннозёрный")
+        self.assertEqual(replaced.lines[0]["replaced"], "Рис")
+        self.assertTrue(extra.lines[0]["unplanned"])
+
+    def test_wrong_replacement_unit(self):
+        self.db.add(UnitOfMeasurement(id=2,name="мл"))
+        self.db.add(Product(id=3,name="Жидкость",id_product_category=1,id_unit_of_measurement=2))
+        self.db.commit()
+        with self.assertRaises(ValueError):
+            shopping.checkout_purchase(self.db, 1, PurchaseCheckout(items=[
+                dict(id=1,quantity=100,replacement_id=3,storage_place_id=1,best_before=date.today())]))
+        self.assertEqual(self.stock(),[])
+
     def test_partial_then_retry_then_finish(self):
         self.assertEqual(shopping.purchase_state(self.db, 1).status, "planned")
         self.checkout((1, 300))
