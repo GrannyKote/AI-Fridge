@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { entries, entryVariant, trackEntry } from '../lib/entryExperiment.js'
 import { AuthLayout } from '../components/AuthLayout.jsx'
 import { FormAlert } from '../components/FormAlert.jsx'
 import { TextField } from '../components/TextField.jsx'
@@ -14,6 +15,7 @@ import {
 
 export default function RegisterPage() {
   const { signUp } = useAuth()
+  const variant = entryVariant(useLocation().search)
   const navigate = useNavigate()
 
   const [login, setLogin] = useState('')
@@ -45,7 +47,8 @@ export default function RegisterPage() {
     setPending(true)
     try {
       const account = await signUp(login, password)
-      navigate(account.is_admin ? '/admin/news' : '/', { replace: true })
+      trackEntry(variant,'registered')
+      navigate(account.is_admin ? '/admin/news' : variant === 'plan' ? '/shopping' : '/', { replace: true })
     } catch (error) {
       setFormError(error.message)
     } finally {
@@ -56,8 +59,8 @@ export default function RegisterPage() {
   return (
     <AuthLayout
       title="Регистрация"
-      subtitle="Создайте аккаунт, чтобы следить за продуктами"
-      backTo="/login"
+      subtitle={entries[variant]?.subtitle || 'Создайте аккаунт, чтобы следить за продуктами'}
+      backTo={variant ? '/start?variant='+variant : '/login'}
     >
       <form className="form" onSubmit={handleSubmit} noValidate>
         <TextField

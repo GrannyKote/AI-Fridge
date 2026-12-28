@@ -1,4 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { EntryPage } from './pages/EntryPage.jsx'
 import { AuthProvider } from './auth/AuthProvider.jsx'
 import { useAuth } from './auth/useAuth.js'
 import { ThemeProvider } from './theme/ThemeProvider.jsx'
@@ -55,6 +56,7 @@ export default function App() {
       <AuthProvider>
         <BrowserRouter>
           <Routes>
+            <Route path="/start" element={<RequireGuest><EntryPage /></RequireGuest>} />
             <Route
               path="/"
               element={

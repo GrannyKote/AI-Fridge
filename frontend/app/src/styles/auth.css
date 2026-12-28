@@ -1,3 +1,12 @@
+.entry-example {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 20px;
+  line-height: 1.5;
+}
+.entry-example small { color: var(--muted); }
+
 .auth {
   display: flex;
   justify-content: center;
