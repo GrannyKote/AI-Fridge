@@ -724,6 +724,21 @@ def check_schema():
             json=dict(remaining=0, expected=250, expected_review=False)).status_code == 200
         assert not any(p["id"] == test_lot["id"] for p in client.get(path+"/products", headers=headers).json())
         print(schema, "unknown / correction / zero without fake consumption OK", flush=True)
+        schedule = url + f"/recipes/{created.json()['id']}/schedule"
+        batch = dict(dates=["2027-02-01","2027-02-03"], at="18:30", portions=4)
+        def assign(payload):
+            return client.post(schedule, headers=headers, json=payload)
+        assert client.post(schedule, headers=other, json=batch).status_code == 403
+        assert assign(dict(batch, dates=[])).status_code == 422
+        assert assign(dict(batch, dates=["2027-02-01"]*2)).status_code == 422
+        with ThreadPoolExecutor(2) as pool:
+            assert sorted(pool.map(lambda _: assign(batch).status_code, range(2))) == [201,409]
+        assert assign(dict(batch, dates=["2027-02-03","2027-02-04"])).status_code == 409
+        assert day("2027-02-04") == [] and day("2027-02-02") == []
+        for d in batch["dates"]:
+            planned_meal, = day(d)
+            assert planned_meal["amounts"] == [300, None]
+        print(schema, "batch scheduling / conflict / atomicity OK", flush=True)
         sql("""UPDATE "user" SET is_admin=true WHERE login='second'""")
         check_admin(client, headers, other)
         print(schema, "meal calendar / stale edits / isolation OK", flush=True)

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { mealsApi } from '../api/client.js'
+import { RecipeSchedule } from './RecipeSchedule.jsx'
 import { mealNeeds, shortage, purchaseDraft } from '../lib/mealNeeds.js'
 import { notifyPurchaseChanged, usePurchaseChanged } from '../lib/purchaseEvents.js'
 import '../styles/meals.css'
@@ -215,6 +216,8 @@ export function MealCalendar({ groupId, onAdd }) {
     </form> : <>
       <button disabled={busy || !start || !end || start > end}
         onClick={() => setDraft({name:'', planned_at:start+'T18:00', portions:2})}>Добавить блюдо</button>
+      {!!recipes.length && start && end && start <= end && <RecipeSchedule groupId={groupId}
+        key={start + end} recipes={recipes} start={start} end={end} onSaved={() => refresh(v => v + 1)} />}
       {rows?.length === 0 && <p>На эти дни блюд пока нет</p>}
       {rows && <Needs rows={rows} groupId={groupId} reviews={reviews} onAdd={onAdd}
         onSaved={r => setReviews(prev => [r, ...prev])} />}

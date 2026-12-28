@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from ..database import get_session
 from ..dependencies import require_group_member
 from decimal import Decimal
-from ..models import Meal, StockReview, UserGroupProduct, UserGroupProductConsumption
+from ..models import Meal, StockReview, UserGroup, UserGroupProduct, UserGroupProductConsumption
 from ..services import ledger, pantry, units
 
 router = APIRouter(prefix="/api/groups/{group_id}/meals", tags=["meals"],
@@ -110,6 +110,37 @@ def recipes(group_id: int, session: Session = Depends(get_session)):
     rows = session.execute(select(Meal.id, Meal.recipe).where(
         Meal.group_id == group_id, Meal.recipe.is_not(None)).order_by(Meal.id.desc()))
     return [dict(meal_id=key, **recipe) for key, recipe in rows if recipe]
+
+
+class Schedule(BaseModel):
+    dates: list[date] = Field(min_length=1, max_length=31)
+    at: time
+    portions: int = Field(strict=True, gt=0, le=1000)
+
+
+@router.post("/recipes/{recipe_id}/schedule", status_code=201)
+def schedule(group_id: int, recipe_id: int, body: Schedule, session: Session = Depends(get_session)):
+    if body.at.tzinfo or body.at.second or body.at.microsecond or len(set(body.dates)) != len(body.dates):
+        raise HTTPException(422, "Укажите разные дни и местное время с точностью до минут")
+    session.scalar(select(UserGroup.id).where(UserGroup.id == group_id).with_for_update())
+    source = session.scalar(select(Meal).where(Meal.id == recipe_id, Meal.group_id == group_id))
+    if not source or not source.recipe:
+        raise HTTPException(404, "Рецепт не найден")
+    times = [datetime.combine(d, body.at) for d in sorted(body.dates)]
+    existing = session.scalars(select(Meal).where(
+        Meal.group_id == group_id, Meal.cancelled.is_(False), Meal.planned_at.in_(times)))
+    conflicts = [m.planned_at.strftime("%d.%m.%Y") for m in existing
+                 if m.current["name"].casefold() == source.recipe["name"].casefold()]
+    if conflicts:
+        raise HTTPException(409, "Блюдо уже есть в плане: " + ", ".join(conflicts))
+    rows = []
+    for when in times:
+        data = dict(source.recipe, planned_at=when.isoformat(), portions=body.portions)
+        rows.append(Meal(group_id=group_id, planned_at=when, original=data, current=data,
+                         version=1, cancelled=False))
+    session.add_all(rows)
+    session.commit()
+    return [view(row) for row in rows]
 
 
 @router.get("")
