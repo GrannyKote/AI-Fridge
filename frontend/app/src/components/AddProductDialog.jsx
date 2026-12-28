@@ -14,6 +14,8 @@ import {
 import { DateInput } from './DateInput.jsx'
 import { FormAlert } from './FormAlert.jsx'
 import { ReceiptLine } from './ReceiptLine.jsx'
+import { PackageFields } from './PackageFields.jsx'
+import { packageLabel, packagePayload, receiptPackage } from '../lib/packages.js'
 import { SuggestInput } from './SuggestInput.jsx'
 import { PLACE_ICONS } from '../lib/placeIcons.jsx'
 import {
@@ -122,6 +124,7 @@ function formFromProduct(product, units, places) {
 
   return {
     name: displayProductName(product.name),
+    brand: product.brand ?? '',
     productId: product.product_id ?? null,
     category: product.category ?? '',
     unitId: String(product.unit_id ?? unitIdOf(units)),
@@ -412,7 +415,9 @@ export function AddProductDialog({
         name: displayProductName(form.name),
         category: form.category,
         unit_id: Number(form.unitId),
-        quantity: Number(form.quantity.replace(',', '.')),
+        quantity: form.pack ? null : Number(form.quantity.replace(',', '.')),
+        ...(!isEdit && { brand: form.brand?.trim() || null, package: packagePayload(form.pack) }),
+        ...(isEdit && form.brand.trim() !== (editProduct.brand ?? '') && { brand: form.brand.trim() || null }),
         price: form.price.trim() === '' ? null : Number(form.price.replace(',', '.')),
         best_before: form.bestBefore,
         // Без явного выбора места сервер берёт product.id_storage_place или эвристику.
@@ -480,6 +485,7 @@ export function AddProductDialog({
             setBestBeforeTouched(false)
             setPlaceTouched(false)
             setForm({ ...EMPTY_FORM, name: item.name, category: item.category,
+              pack: unit && amount ? receiptPackage(amount) : null,
               unitId: unit ? String(unit.id) : '', quantity: unit ? String(amount.quantity) : '',
               placeId: placeIdOf(places, item.name, item.category) })
             setErrors({})
@@ -495,7 +501,7 @@ export function AddProductDialog({
               if (!isEdit) {
                 setPlaceTouched(false)
                 setBestBeforeTouched(false)
-                setAmountTouched(false)
+                setAmountTouched(Boolean(form.pack))
               }
               update({ name: value, productId: null })
               clearError('name')
@@ -523,7 +529,7 @@ export function AddProductDialog({
                 )
               }
 
-              Object.assign(patch, applyCatalogAmount({}, product, units, amountTouched))
+              Object.assign(patch, applyCatalogAmount({}, product, units, amountTouched || Boolean(form.pack)))
 
               update(patch)
               clearError('name')
@@ -569,11 +575,12 @@ export function AddProductDialog({
           <div className="dialog__row">
             <div className={`field${errors.quantity ? ' field--invalid' : ''}`}>
               <label className="field__label" htmlFor="quantity">
-                Количество
+                {form.pack ? 'Всего' : isEdit ? 'Остаток' : 'Количество'}
               </label>
               <div className="field__control">
                 <input
                   id="quantity"
+                  readOnly={Boolean(form.pack)}
                   className="field__input"
                   type="text"
                   inputMode="decimal"
@@ -595,6 +602,7 @@ export function AddProductDialog({
               <div className="field__control">
                 <select
                   id="unit"
+                  disabled={Boolean(form.pack)}
                   className="field__input field__select"
                   value={form.unitId}
                   onChange={(event) => {
@@ -617,6 +625,22 @@ export function AddProductDialog({
               {errors.unitId && <p className="field__error">{errors.unitId}</p>}
             </div>
           </div>
+
+          {!isEdit ? (
+            <PackageFields unit={units.find((item) => String(item.id) === form.unitId)?.name}
+              brand={form.brand} pack={form.pack} onChange={(patch) => {
+                if ('pack' in patch) setAmountTouched(true)
+                update(patch)
+                clearError('quantity')
+              }} />
+          ) : (
+            <label className="field">
+              <span className="field__label">Бренд</span>
+              <input className="field__input" maxLength={128} value={form.brand}
+                placeholder="Необязательно" onChange={(e) => update({ brand: e.target.value })} />
+              {editProduct.package && <small>При добавлении: {packageLabel(editProduct.package)}</small>}
+            </label>
+          )}
 
           <div className={`field${errors.price ? ' field--invalid' : ''}`}>
             <label className="field__label" htmlFor="price">

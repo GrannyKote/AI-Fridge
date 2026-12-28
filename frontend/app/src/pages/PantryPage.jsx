@@ -126,7 +126,8 @@ export default function PantryPage() {
       const matchesPlace =
         activePlace === 'all' || product.storage_place_id === activePlace
       return (
-        matchesCategory && matchesPlace && product.name.toLowerCase().includes(normalized)
+        matchesCategory && matchesPlace &&
+        [product.name, product.brand].some((value) => value?.toLowerCase().includes(normalized))
       )
     })
   }, [products, query, activeCategory, activePlace])

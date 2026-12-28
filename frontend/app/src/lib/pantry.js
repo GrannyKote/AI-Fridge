@@ -327,6 +327,7 @@ export function categoryView(name, id = 0) {
 
 function lotKey(item) {
   return [
+    item.package || item.brand ? item.id : '',
     item.product_id ?? '',
     String(item.name ?? '').trim().toLowerCase(),
     item.best_before ?? '',

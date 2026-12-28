@@ -3,6 +3,8 @@ import { pantryApi, shoppingApi } from '../api/client.js'
 import { defaultBestBeforeOf, displayProductName, formatNumber } from '../lib/pantry.js'
 import { DateInput } from './DateInput.jsx'
 import { FormAlert } from './FormAlert.jsx'
+import { PackageFields } from './PackageFields.jsx'
+import { packagePayload } from '../lib/packages.js'
 import { ArrowLeftIcon, CheckIcon } from './icons.jsx'
 import '../styles/dialog.css'
 import '../styles/shopping.css'
@@ -148,7 +150,9 @@ export function CheckoutDialog({ groupId, items, onClose, onDone }) {
           .filter((row) => row.checked)
           .map((row) => ({
             id: row.id,
-            quantity: Number(String(row.quantity).replace(',', '.')),
+            quantity: row.pack ? null : Number(String(row.quantity).replace(',', '.')),
+            brand: row.brand?.trim() || null,
+            package: packagePayload(row.pack),
             price:
               String(row.price).trim() === ''
                 ? null
@@ -200,7 +204,7 @@ export function CheckoutDialog({ groupId, items, onClose, onDone }) {
               <div className="dialog__row">
                 <div className={`field${row.errors.quantity ? ' field--invalid' : ''}`}>
                   <label className="field__label" htmlFor={`qty-${row.id}`}>
-                    Количество
+                    {row.pack ? 'Всего' : 'Количество'}
                   </label>
                   <div className="field__control">
                     <input
@@ -209,6 +213,7 @@ export function CheckoutDialog({ groupId, items, onClose, onDone }) {
                       type="text"
                       inputMode="decimal"
                       value={row.quantity}
+                      readOnly={Boolean(row.pack)}
                       disabled={!row.checked}
                       onChange={(event) =>
                         patchRow(row.id, {
@@ -243,6 +248,8 @@ export function CheckoutDialog({ groupId, items, onClose, onDone }) {
                 </div>
               </div>
 
+              <PackageFields unit={row.unit} brand={row.brand} pack={row.pack} disabled={!row.checked}
+                onChange={(patch) => patchRow(row.id, { ...patch, errors: { ...row.errors, quantity: '' } })} />
               <div className="dialog__row">
                 <div className={`field${row.errors.placeId ? ' field--invalid' : ''}`}>
                   <label className="field__label" htmlFor={`place-${row.id}`}>

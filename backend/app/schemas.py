@@ -167,7 +167,25 @@ class ProductSuggestionOut(ProductClassification):
     quantity: float | None = None
 
 
+class PackageInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["pack", "bottle", "carton", "bag", "jar", "box", "tray", "can"] = "pack"
+    size: Decimal = Field(gt=0, le=999999999, decimal_places=6)
+    unit: str = Field(min_length=1, max_length=32)
+    count: int = Field(gt=0, le=100000, strict=True)
+
+
+class PackageOut(BaseModel):
+    id: int
+    kind: str
+    size: float
+    unit: str
+    count: int
+
+
 class PantryItemOut(ProductClassification):
+    brand: str | None = None
+    package: PackageOut | None = None
     id: int
     product_id: int | None = None
     name: str
@@ -195,6 +213,8 @@ class PantryItemOut(ProductClassification):
 
 
 class PantryItemCreate(BaseModel):
+    brand: str | None = Field(default=None, max_length=128)
+    package: PackageInput | None = None
     name: str = Field(min_length=1, max_length=512)
     category: str = Field(min_length=1, max_length=512)
     unit_id: int | None = None
@@ -287,7 +307,9 @@ class PurchaseHeaderOut(BaseModel):
 
 class CheckoutItem(BaseModel):
     id: int
-    quantity: float = Field(gt=0)
+    brand: str | None = Field(default=None, max_length=128)
+    package: PackageInput | None = None
+    quantity: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     price: float | None = Field(default=None, ge=0)
     best_before: date
     storage_place_id: int

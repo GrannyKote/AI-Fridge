@@ -1,4 +1,5 @@
 import { TrashIcon, UtensilsIcon } from './icons.jsx'
+import { packageLabel } from '../lib/packages.js'
 import {
   badgeTextOf,
   categoryView,
@@ -45,6 +46,9 @@ export function ProductCard({
         >
           {name}
         </button>
+        {(product.brand || product.package) && (
+          <p className="card__place">{[product.brand, packageLabel(product.package)].filter(Boolean).join(' · ')}</p>
+        )}
         {subtitle && <p className="card__place">{subtitle}</p>}
         <p className="card__meta">
           <span>{formatAmount(product)}</span>

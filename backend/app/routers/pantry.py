@@ -34,6 +34,10 @@ router = APIRouter(prefix="/api", tags=["pantry"])
 
 def _to_item(row) -> PantryItemOut:
     return PantryItemOut(
+        brand=row["brand"],
+        package=None if row["package_id"] is None else dict(
+            id=row["package_id"], kind=row["package_kind"], count=row["package_count"],
+            size=row["package_size"], unit=row["package_unit"]),
         base_product_id=row["base_product_id"],
         variant_id=row["variant_id"],
         id=row["id"],

@@ -206,9 +206,44 @@ class StoragePlace(Base):
     name: Mapped[str] = mapped_column(String, nullable=False)
 
 
+class Brand(Base):
+    __tablename__ = "brand"
+    __table_args__ = {"schema": SCHEMA}
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(128))
+    name_key: Mapped[str] = mapped_column(String(256), unique=True)
+
+
+class ProductPackage(Base):
+    __tablename__ = "product_package"
+    __table_args__ = (
+        UniqueConstraint("id_product", "kind", "size", "unit"),
+        UniqueConstraint("id", "id_product"),
+        CheckConstraint("size > 0 AND unit IN ('г','мл','шт')"),
+        {"schema": SCHEMA},
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    id_product: Mapped[int] = mapped_column(ForeignKey(f"{SCHEMA}.product.id"))
+    kind: Mapped[str] = mapped_column(String(24))
+    size: Mapped[Decimal] = mapped_column(Numeric(18, 6))
+    unit: Mapped[str] = mapped_column(String(4))
+
+
 class UserGroupProduct(Base):
     __tablename__ = "user_group_product"
-    __table_args__ = {"schema": SCHEMA}
+    __table_args__ = (
+        ForeignKeyConstraint(["package_id", "id_product"],
+                             [f"{SCHEMA}.product_package.id", f"{SCHEMA}.product_package.id_product"]),
+        CheckConstraint("(package_id IS NULL AND package_count IS NULL) OR "
+                        "(package_id IS NOT NULL AND package_count IS NOT NULL AND package_count > 0)"),
+        {"schema": SCHEMA},
+    )
+
+    brand_id: Mapped[int | None] = mapped_column(ForeignKey(f"{SCHEMA}.brand.id"))
+    package_id: Mapped[int | None] = mapped_column(Integer)
+    package_count: Mapped[int | None] = mapped_column(Integer)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     id_user_group: Mapped[int] = mapped_column(Integer, nullable=False)

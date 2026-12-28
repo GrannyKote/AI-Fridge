@@ -17,7 +17,7 @@ from ..models import (
     UserGroupPurchaseProduct,
 )
 from ..schemas import PurchaseCheckout, PurchaseCreate
-from . import catalog
+from . import catalog, packages
 from .pantry import money
 
 
@@ -210,9 +210,15 @@ def checkout_purchase(session: Session, group_id: int, payload: PurchaseCheckout
         if place is None:
             raise ValueError("Место хранения не найдено")
 
-        actual = Decimal(str(item.quantity))
+        unit = session.get(UnitOfMeasurement, row.id_unit_of_measurement)
+        if unit is None:
+            raise ValueError("Не найдена единица позиции покупки")
+        actual, details = packages.received(session, row.id_product, unit.name, item)
+        if actual is None:
+            raise ValueError("Укажите купленное количество или фасовку")
         session.add(
             UserGroupProduct(
+                **details,
                 id_user_group=group_id,
                 id_product=row.id_product,
                 product_name=catalog.capitalized_name(row.product_name),

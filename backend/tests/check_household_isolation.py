@@ -240,6 +240,52 @@ def check_family_aliases(client, first, a, second, b, member, sql, snapshot):
     print("family alias / member / isolation / concurrent writes / stale changes / reset OK", flush=True)
 
 
+def check_packages(client, group, headers, sql):
+    path = f"/api/groups/{group}"
+    units = {r["name"]: r["id"] for r in client.get("/api/units").json()}
+    expiry = "2099-02-04"
+    bottle = dict(kind="bottle", count=2, size=930, unit="мл")
+    milk = dict(name="Молоко 3,2%", category="Молочные", unit_id=units["мл"],
+                best_before=expiry, brand="  Марка   А ", package=bottle)
+
+    def post(**patch):
+        return client.post(path + "/products", headers=headers, json={**milk, **patch})
+
+    first = post()
+    assert first.status_code == 201, first.text
+    item = first.json()
+    assert item["quantity"] == 1860 and item["brand"] == "Марка А"
+    second = post(brand="марка а", package=dict(bottle, size=0.93, unit="л")).json()
+    assert second["package"]["id"] == item["package"]["id"]
+    assert second["brand"] == item["brand"]
+    assert post(brand="Марка Б").status_code == 201
+    assert post(package=dict(bottle, kind="carton", size=900)).status_code == 201
+    assert sql("SELECT count(*) FROM brand").scalar() == 2
+    assert sql("SELECT count(*) FROM product_package").scalar() == 2
+    assert len(client.get(path + "/products", headers=headers).json()) == 4
+    for bad in [dict(count=0), dict(count=1.5), dict(size=0), dict(unit="г"), dict(unit="уп")]:
+        assert post(package={**bottle, **bad}).status_code == 422
+    assert post(quantity=930).status_code == 422
+    assert post(unit_id=units["шт"], package=dict(bottle, size=1.5, unit="шт")).status_code == 422
+    used = client.post(path + f"/products/{item['id']}/consumption", headers=headers,
+                       json={"quantity": 500}).json()
+    assert used["remaining"] == 1360 and used["package"] == item["package"]
+    stock, = client.get(path + "/base-stock", headers=headers).json()
+    assert stock["quantity"] == 1860 * 3 + 1800 - 500
+    line = client.post(path + "/purchases", headers=headers, json=dict(
+        name="Рис басмати", category="Крупы и макароны", quantity=300, unit_id=units["г"])).json()
+    pack = dict(count=2, kind="bag", unit="кг", size=0.25)
+    checkout = dict(id=line["id"], brand="Зерно", package=pack, storage_place_id=1, best_before=expiry)
+    url = path + "/purchase/checkout"
+    assert client.post(url, headers=headers, json={"items": [dict(checkout, quantity=300)]}).status_code == 422
+    assert client.post(url, headers=headers, json={"items": [checkout]}).status_code == 204
+    assert client.post(url, headers=headers, json={"items": [checkout]}).status_code == 422
+    rice, = [r for r in client.get(path + "/products", headers=headers).json() if r["brand"] == "Зерно"]
+    assert rice["quantity"] == 500 and rice["package"]["size"] == 250
+    assert client.get(path + "/purchases", headers=headers).json() == []
+    print("packages / brands / conversion / consumption / actual purchase / retry OK", flush=True)
+
+
 def check_schema():
     from alembic import command
     from alembic.config import Config
@@ -289,7 +335,8 @@ def check_schema():
               "user_group_product_waste", "user_group_purchase"]
 
     def snapshot():
-        return [sql(f"SELECT * FROM {name} ORDER BY id").all() for name in tables]
+        return [sql(f"SELECT to_jsonb(t) - 'brand_id' - 'package_id' - 'package_count' "
+                    f"FROM {name} t ORDER BY id").all() for name in tables]
 
     def preflight():
         query = Path("check_households.sql").read_text().replace("diplom_all", schema)
@@ -312,6 +359,7 @@ def check_schema():
     command.upgrade(cfg, "head")
     preflight()
     assert sql("SELECT data_mode FROM user_group").scalar() == "legacy"
+    assert sql("SELECT brand_id, package_id, package_count FROM user_group_product").all() == [(None, None, None)]
     assert snapshot() == original
     command.downgrade(cfg, "0018")
     assert snapshot() == original
@@ -378,6 +426,11 @@ def check_schema():
                 else:
                     assert allowed
 
+        def real_records():
+            return [sql(f"SELECT * FROM diplom_all.{table} ORDER BY id").all()
+                    for table in ("product", "user_group_product", "brand", "product_package")]
+
+        real_before = real_records()
         for module in (seed_demo, seed_consumption):
             run_seed(module, settings.is_demo)
             after = snapshot()
@@ -388,8 +441,7 @@ def check_schema():
             assert len(client.get(path + "/products", headers=headers).json()) == 20
             assert sql("SELECT count(*) FROM user_group_product_consumption").scalar() > 1
             assert sql("SELECT count(*) FROM real_households").scalar() == 0
-            assert sql("SELECT count(*) FROM diplom_all.product").scalar() == 0
-            assert sql("SELECT count(*) FROM diplom_all.user_group_product").scalar() == 1
+            assert real_records() == real_before
             check_catalog(client, second, other, sql)
             check_hierarchy(client, second, other, headers, sql, rejects)
             check_receipts(client, other, headers, sql, snapshot)
@@ -398,6 +450,8 @@ def check_schema():
             assert set(sql("SELECT id FROM real_households").scalars()) == {group, second}
         _, member = register("relative")
         check_family_aliases(client, group, headers, second, other, member, sql, snapshot)
+        package_group, package_headers = register("packager")
+        check_packages(client, package_group, package_headers, sql)
     print(schema, "registration / access / parallel plan / seeds OK", flush=True)
     engine.dispose()
 

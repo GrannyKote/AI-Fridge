@@ -6,6 +6,8 @@ from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
 from ..models import (
+    Brand,
+    ProductPackage,
     Product,
     ProductAlias,
     ProductCategory,
@@ -16,7 +18,7 @@ from ..models import (
     UserGroupProductWaste,
 )
 from ..schemas import PantryItemCreate
-from . import catalog, receipt_names, storage, units
+from . import catalog, packages, receipt_names, storage, units
 
 
 def list_categories(session: Session) -> Sequence[ProductCategory]:
@@ -89,6 +91,12 @@ def _products_statement():
             Product.base_product_id,
             Product.variant_id,
             UserGroupProduct.product_name,
+            Brand.name.label("brand"),
+            UserGroupProduct.package_id,
+            UserGroupProduct.package_count,
+            ProductPackage.kind.label("package_kind"),
+            ProductPackage.size.label("package_size"),
+            ProductPackage.unit.label("package_unit"),
             UserGroupProduct.quantity,
             UserGroupProduct.price,
             UserGroupProduct.best_before,
@@ -112,6 +120,8 @@ def _products_statement():
             UserGroupProduct.second_reminder_seen,
         )
         .outerjoin(Product, Product.id == UserGroupProduct.id_product)
+        .outerjoin(Brand, Brand.id == UserGroupProduct.brand_id)
+        .outerjoin(ProductPackage, ProductPackage.id == UserGroupProduct.package_id)
         .outerjoin(
             ProductCategory,
             ProductCategory.id == UserGroupProduct.id_product_category,
@@ -201,6 +211,7 @@ def move_storage_places(
 def _lot_key(row) -> tuple:
     """Одинаковые для UI позиции: имя, продукт, срок, единица и место."""
     return (
+        row["id"] if row.get("package_id") or row.get("brand") else None,
         row["id_product"],
         str(row["product_name"] or "").strip().lower(),
         row["best_before"],
@@ -256,7 +267,7 @@ def resolve_unit_and_quantity(
     *,
     product: Product | None,
     unit_id: int | None,
-    quantity: float | None,
+    quantity: float | Decimal | None,
 ) -> tuple[UnitOfMeasurement, Decimal]:
     """Явные unit_id/quantity из запроса или значения по умолчанию из справочника product."""
     resolved_unit_id = unit_id
@@ -296,14 +307,22 @@ def create_pantry_item(
     product, category = catalog.ensure_product(
         session, name, payload.category, payload.product_id, user_id=user_id
     )
+    target = None
+    if payload.package:
+        target_id = payload.unit_id if payload.unit_id is not None else product.id_unit_of_measurement
+        target = session.get(UnitOfMeasurement, target_id) if target_id is not None else None
+        if target is None:
+            raise ValueError("Укажите единицу общего количества")
+    total, details = packages.received(session, product.id, target.name if target else None, payload)
     unit, quantity = resolve_unit_and_quantity(
         session,
         product=product,
         unit_id=payload.unit_id,
-        quantity=payload.quantity,
+        quantity=total,
     )
 
     item = UserGroupProduct(
+        **details,
         id_user_group=group_id,
         id_product=product.id,
         product_name=name,
@@ -380,12 +399,22 @@ def update_pantry_item(
     new_name = catalog.capitalized_name(payload.name)
 
     if _names_differ(seed["product_name"], new_name):
+        if seed["package_id"]:
+            raise ValueError("Для другого товара создайте отдельную партию")
+        if seed["brand"] and "brand" not in payload.model_fields_set:
+            payload = payload.model_copy(update={"brand": seed["brand"]})
         _mark_lot_mistake(session, group_id, lot)
         return create_pantry_item(session, group_id, payload, user_id)
 
     product, category = catalog.ensure_product(
         session, new_name, payload.category, payload.product_id, user_id=user_id
     )
+    if payload.package is not None:
+        raise ValueError("При правке укажите остаток, а не новую фасовку")
+    if seed["package_id"] and product.id != seed["id_product"]:
+        raise ValueError("Нельзя перенести фасовку на другой товар")
+    if "brand" in payload.model_fields_set and len(lot) > 1:
+        raise ValueError("Уточните бренд для отдельной партии")
     unit, new_remaining = resolve_unit_and_quantity(
         session,
         product=product,
@@ -411,6 +440,8 @@ def update_pantry_item(
         record = session.get(UserGroupProduct, row["id"])
         record.id_product = product.id
         record.product_name = new_name
+        if "brand" in payload.model_fields_set:
+            record.brand_id = packages.brand_id(session, payload.brand)
         if unit.id != seed["id_unit_of_measurement"]:
             record.quantity = row["remaining"]
         record.id_unit_of_measurement = unit.id

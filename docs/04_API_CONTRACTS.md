@@ -6,6 +6,12 @@
 
 GET /api/units возвращает также base_unit и factor (для неизвестных мер оба null). Количество в базовой мере равно количеству, умноженному на factor. GET /api/products/search ищет буквальный префикс, точные совпадения идут первыми. Конфликт product_id с названием или категорией, неоднозначность без выбора и неверная единица при записи дают 422. В /usage одна категория может иметь несколько строк по разным мерам, а продукт дополнительно передаёт product_id.
 
+## Ручной приход и факт покупки (0024)
+
+При добавлении партии и в элементе `items` при checkout можно передать `{"brand":"Зерно","package":{"kind":"bag","size":0.25,"unit":"кг","count":2}}` в дополнение к обязательным полям. Оба поля необязательны. Типы: `pack`, `bottle`, `carton`, `bag`, `jar`, `box`, `tray`, `can`.
+
+`count` целое положительное. Факт вычисляется из фасовки в единице партии. Несовместимые меры или расхождение с явным `quantity` дают 422. При плане 300 г в примере зачисляется 500 г, план не переписывается. Checkout возвращает 204, повтор той же строки даёт 422. В выдаче партий `brand` и `package` допускают null; упаковка содержит также `id`, размер возвращается в г, мл или шт.
+
 ## Семейные подтверждения (0023)
 
 Префикс /api/groups/{group_id}/catalog. Все маршруты проверяют членство (401/403). POST receipt-preview принимает text, возвращает household_alias_id при точном семейном совпадении. Если правила нет, применяется словарь 0022. Глобальный предпросмотр не показывает частные правила.
@@ -34,32 +40,32 @@ GET /api/catalog/bases возвращает список баз с катего�
 |---|---|---|---|
 | POST | /api/auth/register | auth.py:30 | register |
 | POST | /api/auth/login | auth.py:49 | login |
-| POST | /api/groups/{group_id}/catalog/receipt-preview | pantry.py:250 | group_receipt_preview |
-| GET | /api/groups/{group_id}/catalog/aliases | pantry.py:255 | group_aliases |
-| PUT | /api/groups/{group_id}/catalog/aliases | pantry.py:262 | confirm_alias |
-| DELETE | /api/groups/{group_id}/catalog/aliases/{alias_id} | pantry.py:273 | forget_alias |
-| POST | /api/catalog/receipt-preview | pantry.py:283 | receipt_preview |
+| POST | /api/groups/{group_id}/catalog/receipt-preview | pantry.py:254 | group_receipt_preview |
+| GET | /api/groups/{group_id}/catalog/aliases | pantry.py:259 | group_aliases |
+| PUT | /api/groups/{group_id}/catalog/aliases | pantry.py:266 | confirm_alias |
+| DELETE | /api/groups/{group_id}/catalog/aliases/{alias_id} | pantry.py:277 | forget_alias |
+| POST | /api/catalog/receipt-preview | pantry.py:287 | receipt_preview |
 | GET | /api/admin/catalog/aliases | admin.py:230 | aliases |
 | POST | /api/admin/catalog/aliases | admin.py:235 | add_alias |
 | DELETE | /api/admin/catalog/aliases/{alias_id} | admin.py:244 | delete_alias |
-| GET | /api/catalog/bases | pantry.py:84 | base_products |
-| GET | /api/groups/{group_id}/base-stock | pantry.py:245 | base_stock |
+| GET | /api/catalog/bases | pantry.py:88 | base_products |
+| GET | /api/groups/{group_id}/base-stock | pantry.py:249 | base_stock |
 | POST | /api/admin/catalog/bases | admin.py:34 | create_base |
 | POST | /api/admin/catalog/bases/{base_id}/variants | admin.py:43 | create_variant |
 | PUT | /api/admin/products/{product_id}/classification | admin.py:52 | set_classification |
-| GET | /api/categories | pantry.py:65 | categories |
-| GET | /api/units | pantry.py:70 | units |
-| GET | /api/places | pantry.py:79 | places |
-| GET | /api/products/search | pantry.py:89 | search_products |
-| GET | /api/groups/{group_id}/products | pantry.py:118 | products |
-| GET | /api/groups/{group_id}/reminders | pantry.py:123 | reminders |
-| POST | /api/groups/{group_id}/reminders/seen | pantry.py:128 | reminders_seen |
-| POST | /api/groups/{group_id}/products | pantry.py:133 | add_product |
-| PATCH | /api/groups/{group_id}/products/{item_id} | pantry.py:152 | update_product |
-| POST | /api/groups/{group_id}/products/move | pantry.py:171 | move_products |
-| POST | /api/groups/{group_id}/products/{item_id}/consumption | pantry.py:190 | consume_product |
-| GET | /api/groups/{group_id}/usage | pantry.py:212 | usage_stats |
-| POST | /api/groups/{group_id}/products/{item_id}/waste | pantry.py:221 | waste_product |
+| GET | /api/categories | pantry.py:69 | categories |
+| GET | /api/units | pantry.py:74 | units |
+| GET | /api/places | pantry.py:83 | places |
+| GET | /api/products/search | pantry.py:93 | search_products |
+| GET | /api/groups/{group_id}/products | pantry.py:122 | products |
+| GET | /api/groups/{group_id}/reminders | pantry.py:127 | reminders |
+| POST | /api/groups/{group_id}/reminders/seen | pantry.py:132 | reminders_seen |
+| POST | /api/groups/{group_id}/products | pantry.py:137 | add_product |
+| PATCH | /api/groups/{group_id}/products/{item_id} | pantry.py:156 | update_product |
+| POST | /api/groups/{group_id}/products/move | pantry.py:175 | move_products |
+| POST | /api/groups/{group_id}/products/{item_id}/consumption | pantry.py:194 | consume_product |
+| GET | /api/groups/{group_id}/usage | pantry.py:216 | usage_stats |
+| POST | /api/groups/{group_id}/products/{item_id}/waste | pantry.py:225 | waste_product |
 | GET | /api/groups/{group_id}/purchases | shopping.py:26 | purchases |
 | POST | /api/groups/{group_id}/purchases | shopping.py:31 | add_purchase |
 | DELETE | /api/groups/{group_id}/purchases/{item_id} | shopping.py:50 | delete_purchase |
