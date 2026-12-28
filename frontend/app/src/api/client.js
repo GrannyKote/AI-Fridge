@@ -237,6 +237,11 @@ export const shoppingApi = {
   header: (groupId) => request(`/groups/${groupId}/purchase`),
   status: (groupId) => request(`/groups/${groupId}/purchase/status`),
   cancel: (groupId, id) => request(`/groups/${groupId}/purchase/${id}/cancel`, { method: 'POST' }),
+  finish: (groupId, id, pendingIds) =>
+    request(`/groups/${groupId}/purchase/${id}/finish`, {
+      method: 'POST',
+      body: { pending_ids: pendingIds },
+    }),
   add: (groupId, payload) =>
     request(`/groups/${groupId}/purchases`, { method: 'POST', body: payload }),
   remove: (groupId, itemId) =>

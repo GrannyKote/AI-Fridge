@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 
 from ..database import get_session
 from ..dependencies import current_user_id, require_group_member
-from ..schemas import PlanDateUpdate, PurchaseCheckout, PurchaseCreate, PurchaseHeaderOut, PurchaseOut
+from ..schemas import PlanDateUpdate, PurchaseCheckout, PurchaseCreate, PurchaseFinish, PurchaseHeaderOut, PurchaseOut
 from ..services import catalog, shopping
 
 router = APIRouter(prefix="/api", tags=["shopping"], dependencies=[Depends(require_group_member)])
@@ -103,4 +103,13 @@ def cancel_purchase(group_id: int, purchase_id: int, session: Session = Depends(
     purchase = shopping.cancel_purchase(session, group_id, purchase_id)
     if purchase is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Закупка уже закрыта или изменилась")
+    return purchase
+
+
+@router.post("/groups/{group_id}/purchase/{purchase_id}/finish", response_model=PurchaseHeaderOut)
+def finish_purchase(group_id: int, purchase_id: int, payload: PurchaseFinish,
+                    session: Session = Depends(get_session)):
+    purchase = shopping.finish_purchase(session, group_id, purchase_id, payload.pending_ids)
+    if purchase is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Закупка изменилась. Проверьте список ещё раз.")
     return purchase

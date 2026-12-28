@@ -306,6 +306,10 @@ class PurchaseHeaderOut(BaseModel):
     plan_date: date | None = None
 
 
+class PurchaseFinish(BaseModel):
+    pending_ids: list[int]
+
+
 class CheckoutItem(BaseModel):
     id: int
     brand: str | None = Field(default=None, max_length=128)

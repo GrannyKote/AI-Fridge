@@ -210,6 +210,28 @@ def cancel_purchase(session: Session, group_id: int, purchase_id: int) -> UserGr
     return purchase
 
 
+def finish_purchase(session: Session, group_id: int, purchase_id: int,
+                    pending_ids: list[int]) -> UserGroupPurchase | None:
+    purchase = _open_purchase(session, group_id, lock=True)
+    if purchase is None or purchase.id != purchase_id or purchase.status != "partial":
+        return None
+    # Участник подтверждает отказ только от тех строк, которые видел.
+    pending = session.scalars(
+        select(UserGroupPurchaseProduct.id).where(
+            UserGroupPurchaseProduct.id_user_group == group_id,
+            UserGroupPurchaseProduct.id_user_group_purchase == purchase.id,
+            UserGroupPurchaseProduct.is_deleted.is_not(True),
+            UserGroupPurchaseProduct.is_purchased.is_not(True),
+        )
+    ).all()
+    if sorted(pending) != sorted(pending_ids):
+        return None
+    purchase.status = "completed"
+    purchase.actual_date = datetime.now()
+    session.commit()
+    return purchase
+
+
 def set_plan_date(session: Session, group_id: int, plan_date: date) -> UserGroupPurchase:
     purchase = _ensure_open_purchase(session, group_id, datetime.now())
     purchase.plan_date = plan_date

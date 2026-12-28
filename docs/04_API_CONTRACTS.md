@@ -6,6 +6,10 @@
 
 GET /api/units возвращает также base_unit и factor (для неизвестных мер оба null). Количество в базовой мере равно количеству, умноженному на factor. GET /api/products/search ищет буквальный префикс, точные совпадения идут первыми. Конфликт product_id с названием или категорией, неоднозначность без выбора и неверная единица при записи дают 422. В /usage одна категория может иметь несколько строк по разным мерам, а продукт дополнительно передаёт product_id.
 
+## PD-10.2: ручное завершение
+
+POST /api/groups/{group_id}/purchase/{purchase_id}/finish принимает {"pending_ids":[42,43]} со всеми ID оставшихся строк. Если строки уже удалены, передать пустой массив. Только для partial. Ответ 200: статус completed, зафиксирована дата завершения. Новых партий нет. При несовпадении списка, повторе или устаревшем ID возвращается 409, нужно обновить список. Для чужой группы 403.
+
 ## PD-10.1: статусы (0025)
 
 GET /api/groups/{group_id}/purchase/status возвращает активную закупку, иначе последнюю по ID или null. Поля: id, plan_date, status (planned, partial, completed, cancelled). GET /purchase по-прежнему обслуживает баннер активного плана с датой. Подтверждение части количества даёт partial, подтверждение всех оставшихся строк даёт completed.
@@ -80,6 +84,7 @@ GET /api/catalog/bases возвращает список баз с катего�
 | POST | /api/groups/{group_id}/purchase/checkout | shopping.py:81 | checkout_purchase |
 | GET | /api/groups/{group_id}/purchase/status | shopping.py:96 | purchase_status |
 | POST | /api/groups/{group_id}/purchase/{purchase_id}/cancel | shopping.py:101 | cancel_purchase |
+| POST | /api/groups/{group_id}/purchase/{purchase_id}/finish | shopping.py:109 | finish_purchase |
 | POST | /api/feedback | feedback.py:12 | create_feedback |
 | GET | /api/news | news.py:22 | list_news |
 | POST | /api/news/{news_id}/seen | news.py:30 | mark_news_seen |

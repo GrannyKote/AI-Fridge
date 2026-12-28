@@ -477,6 +477,24 @@ def check_schema():
         assert plan(None) != active["id"]
         assert client.post(cancel, headers=headers).status_code == 409
         assert client.get(path + "/purchase/status", headers=headers).json()["status"] == "planned"
+        current = client.get(path + "/purchase/status", headers=headers).json()["id"]
+        finish = path + f"/purchase/{current}/finish"
+        assert client.post(finish, headers=other, json={"pending_ids": []}).status_code == 403
+        assert client.post(finish, headers=headers, json={"pending_ids": []}).status_code == 409
+        gram = next(u["id"] for u in client.get("/api/units").json() if u["name"] == "г")
+        line = client.post(path + "/purchases", headers=headers, json=dict(
+            name="Рис", category="Крупы и макароны", quantity=400, unit_id=gram)).json()
+        item = dict(id=line["id"], quantity=150, storage_place_id=1, best_before="2099-01-01")
+        assert client.post(path + "/purchase/checkout", headers=headers, json={"items": [item]}).status_code == 204
+        rest, = client.get(path + "/purchases", headers=headers).json()
+        assert rest["quantity"] == 250
+        assert client.post(finish, headers=headers, json={"pending_ids": []}).status_code == 409
+        body = {"pending_ids": [rest["id"]]}
+        assert client.post(finish, headers=headers, json=body).json()["status"] == "completed"
+        assert client.post(finish, headers=headers, json=body).status_code == 409
+        assert client.get(path + "/purchases", headers=headers).json() == []
+        assert plan(None) != current
+        assert client.post(finish, headers=headers, json=body).status_code == 409
         preflight()
         try:
             command.downgrade(cfg, "0024")

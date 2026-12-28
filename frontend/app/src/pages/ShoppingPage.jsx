@@ -25,8 +25,10 @@ export default function ShoppingPage() {
 
   const [items, setItems] = useState([])
   const [purchase, setPurchase] = useState(null)
-  const [cancelId, setCancelId] = useState(null)
-  const [cancelling, setCancelling] = useState(false)
+  const [confirmation, setConfirmation] = useState(null)
+  const [closing, setClosing] = useState(false)
+  const confirming = confirmation && confirmation.id === purchase?.id
+  const finishing = confirmation?.action === 'finish'
   const active = purchase?.status === 'planned' || purchase?.status === 'partial'
   const [categories, setCategories] = useState([])
   const [state, setState] = useState('loading')
@@ -79,19 +81,21 @@ export default function ShoppingPage() {
     notifyPurchaseChanged()
   }
 
-  async function handleCancel() {
-    if (!active || cancelId !== purchase.id || cancelling) return
-    setCancelling(true)
+  async function handleClose() {
+    if (!active || !confirming || closing) return
+    setClosing(true)
     try {
-      const closed = await shoppingApi.cancel(groupId, cancelId)
+      const closed = finishing
+        ? await shoppingApi.finish(groupId, purchase.id, confirmation.items.map((item) => item.id))
+        : await shoppingApi.cancel(groupId, purchase.id)
       setPurchase(closed)
       setItems([])
-      setToast('Закупка отменена')
+      setToast(finishing ? 'Закупка завершена' : 'Закупка отменена')
     } catch (err) {
       setToast(err.message)
     } finally {
-      setCancelId(null)
-      setCancelling(false)
+      setConfirmation(null)
+      setClosing(false)
       notifyPurchaseChanged()
     }
   }
@@ -138,20 +142,45 @@ export default function ShoppingPage() {
                   <small>{active ? 'Текущая закупка' : 'Последняя закупка'}</small>
                   <strong>{statusLabels[purchase.status]}</strong>
                 </div>
-                {active && cancelId !== purchase.id && (
-                  <button type="button" className="btn btn--ghost" onClick={() => setCancelId(purchase.id)}>
+              </div>
+              {active && !confirming && (
+                <div className="shop__status-row">
+                  {purchase.status === 'partial' && (
+                    <button type="button" className="btn btn--primary" disabled={!!deletingId}
+                      onClick={() => setConfirmation({ action: 'finish', id: purchase.id, items })}>
+                      Завершить закупку
+                    </button>
+                  )}
+                  <button type="button" className="btn btn--ghost" disabled={!!deletingId}
+                    onClick={() => setConfirmation({ action: 'cancel', id: purchase.id })}>
                     Отменить закупку
                   </button>
-                )}
-              </div>
-              {active && cancelId === purchase.id && (
+                </div>
+              )}
+              {active && confirming && (
                 <>
-                  <p>Отменить закупку? Список очистится. Уже купленные продукты останутся в кладовой.</p>
+                  {finishing ? (
+                    <>
+                      <p>Завершить закупку? Купленные продукты останутся в кладовой.</p>
+                      {confirmation.items.length > 0 && (
+                        <>
+                          <p>Эти позиции уйдут из списка без зачисления в кладовую:</p>
+                          <ul>
+                            {confirmation.items.map((item) => (
+                              <li key={item.id}>{displayProductName(item.name)}: {formatAmount(item)}</li>
+                            ))}
+                          </ul>
+                        </>
+                      )}
+                    </>
+                  ) : (
+                    <p>Отменить закупку? Список очистится. Уже купленные продукты останутся в кладовой.</p>
+                  )}
                   <div className="shop__status-row">
-                    <button type="button" className="btn btn--ghost" disabled={cancelling}
-                      onClick={() => setCancelId(null)}>Оставить список</button>
-                    <button type="button" className="btn btn--ghost" disabled={cancelling}
-                      onClick={handleCancel}>Да, отменить</button>
+                    <button type="button" className="btn btn--ghost" disabled={closing}
+                      onClick={() => setConfirmation(null)}>Оставить список</button>
+                    <button type="button" className="btn btn--ghost" disabled={closing}
+                      onClick={handleClose}>{finishing ? 'Да, завершить' : 'Да, отменить'}</button>
                   </div>
                 </>
               )}

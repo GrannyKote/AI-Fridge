@@ -29,6 +29,10 @@
   gap: 8px;
 }
 
+.shop__status-row + .shop__status-row {
+  margin-top: 10px;
+}
+
 .shop__status small {
   display: block;
   color: var(--muted);

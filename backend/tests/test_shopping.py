@@ -118,6 +118,28 @@ class CheckoutTests(unittest.TestCase):
         self.db.rollback()
         self.assertEqual(self.stock(), [300])
 
+    def test_finish_partial_only_with_matching_pending_lines(self):
+        self.assertIsNone(shopping.finish_purchase(self.db, 1, 1, [1, 2]))
+        self.checkout((1, 300))
+        for ids in ([], [1], [2, 2]):
+            self.assertIsNone(shopping.finish_purchase(self.db, 1, 1, ids))
+        self.assertEqual(self.remaining(), {"Гречка": 300})
+        closed = shopping.finish_purchase(self.db, 1, 1, [2])
+        self.assertEqual(closed.status, "completed")
+        self.assertIsNotNone(closed.actual_date)
+        self.assertFalse(self.db.get(UserGroupPurchaseProduct, 2).is_purchased)
+        self.assertIsNone(shopping.finish_purchase(self.db, 1, 1, [2]))
+        self.assertIsNone(shopping.get_purchase_header(self.db, 1))
+        self.assertEqual(self.remaining(), {})
+        self.assertEqual(self.stock(), [300])
+
+    def test_finish_after_deleting_remainder(self):
+        self.checkout((1, 300))
+        shopping.delete_purchase_product(self.db, 1, 2)
+        self.assertIsNone(shopping.finish_purchase(self.db, 1, 1, [2]))
+        self.assertEqual(shopping.finish_purchase(self.db, 1, 1, []).status, "completed")
+        self.assertEqual(self.stock(), [300])
+
     def test_invalid_batch_rolls_back(self):
         with self.assertRaises(ValueError):
             self.checkout((1, 100), (999, 300))
