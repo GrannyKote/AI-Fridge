@@ -591,7 +591,7 @@ def check_schema():
             assert "непустой журнал" in str(exc)
         else:
             raise AssertionError("Откат уничтожил бы журнал")
-        assert sql("SELECT version_num FROM alembic_version").scalar() == "0035"
+        assert sql("SELECT version_num FROM alembic_version").scalar() == "0036"
         url = f"/api/groups/{group}/meals"
         meal = dict(name="Рис", portions=2, planned_at="2027-01-01T12:00:00",
                     ingredients=[dict(name="Рис", amount=150, unit="г"),
@@ -755,6 +755,29 @@ def check_schema():
             planned_meal, = day(d)
             assert planned_meal["amounts"] == [300, None]
         print(schema, "batch scheduling / conflict / atomicity OK", flush=True)
+        if not settings.is_demo:
+            with patch.object(settings, "commercial_access", True):
+                account = dict(login="TrialMember", password=secrets.token_urlsafe(16))
+                created_user = client.post("/api/auth/register", json=account).json()
+                family = created_user["groups"][0]["id"]
+                auth_header = {"Authorization": "Bearer " + created_user["token"]}
+                dates = f"SELECT trial_start_at,trial_end_at FROM user_group WHERE id={family}"
+                before = sql(dates).one()
+                assert (before[1]-before[0]).total_seconds() == 168*3600
+                assert client.post("/api/auth/login", json=account).status_code == 200
+                assert sql(dates).one() == before
+                family_path = f"/api/groups/{family}"
+                def auto():
+                    return client.post(family_path+"/catalog/receipt-preview",
+                                       headers=auth_header, json={"text":"Рис 300 г"}).status_code
+                assert auto() == 200
+                sql(f"UPDATE user_group SET trial_start_at=now()-interval '168 hours', trial_end_at=now() WHERE id={family}")
+                assert auto() == 403
+                assert client.get(family_path+"/purchases",headers=auth_header).status_code == 200
+                assert client.get(family_path+"/products",headers=auth_header).status_code == 200
+                sql(f"UPDATE user_group SET paid_until=now()+interval '1 hour' WHERE id={family}")
+                assert auto() == 200
+                print("trial / repeated login / manual access / paid entitlement OK", flush=True)
         sql("""UPDATE "user" SET is_admin=true WHERE login='second'""")
         check_admin(client, headers, other)
         print(schema, "meal calendar / stale edits / isolation OK", flush=True)

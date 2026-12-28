@@ -78,6 +78,11 @@ class UserGroup(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     name: Mapped[str] = mapped_column(String(256), nullable=False)
     data_mode: Mapped[str] = mapped_column(String(8), nullable=False, server_default="legacy")
+    trial_start_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    trial_end_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    paid_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    research_first_cycle: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    access_source: Mapped[str] = mapped_column(String(12), server_default="DIRECT")
 
 
 class UserGroupUser(Base):

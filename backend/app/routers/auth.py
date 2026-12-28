@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 
 from ..database import get_session
 from ..schemas import GroupOut, LoginRequest, RegisterRequest, UserOut
-from ..services import tokens, users
+from ..services import access, tokens, users
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -74,4 +74,7 @@ def login(
         user_agent=user_agent,
         ip=ip,
     )
-    return _to_out(user, users.list_groups(session, user.id))
+    groups = users.list_groups(session, user.id)
+    access.start(session, groups)
+    session.commit()
+    return _to_out(user, groups)

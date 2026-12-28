@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     postgres_port: int = Field(default=5432, validation_alias="POSTGRES_PORT")
     postgres_db: str = Field(default="diplom", validation_alias="POSTGRES_DB")
     db_schema: str = "diplom_all"
+    commercial_access: bool = False
 
     default_group_name: str = "Новая группа пользователей"
     # Ключ подписи JWT. На проде задаётся через JWT_SECRET в .env.

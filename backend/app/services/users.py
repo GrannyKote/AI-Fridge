@@ -4,6 +4,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..config import settings
+from . import access
 from ..models import CreatedUser, LoginAttempt, User, UserGroup, UserGroupUser
 
 
@@ -48,6 +49,7 @@ def create_with_group(
     session.flush()
 
     session.add(UserGroupUser(id_user=user.id, id_user_group=group.id))
+    access.start(session, [group])
     now = datetime.now().astimezone()
     session.add(
         CreatedUser(

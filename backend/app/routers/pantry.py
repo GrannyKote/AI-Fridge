@@ -280,6 +280,8 @@ def base_stock(group_id: int, session: Session = Depends(get_session)):
 
 @group_router.post("/groups/{group_id}/catalog/receipt-preview", response_model=ReceiptPreview)
 def group_receipt_preview(group_id: int, payload: ReceiptLine, session: Session = Depends(get_session)):
+    from ..services.access import require_calculation
+    require_calculation(session, group_id)
     return receipt_names.preview(session, payload.text, group_id)
 
 
@@ -314,4 +316,7 @@ router.include_router(group_router)
 @router.post("/catalog/receipt-preview", response_model=ReceiptPreview)
 def receipt_preview(payload: ReceiptLine, session: Session = Depends(get_session),
                     _: int = Depends(current_user_id)):
+    from ..config import settings
+    if settings.commercial_access and not settings.is_demo:
+        raise HTTPException(403, "Для расчёта выберите семью")
     return receipt_names.preview(session, payload.text)
