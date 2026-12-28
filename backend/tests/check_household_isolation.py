@@ -622,13 +622,15 @@ def check_schema():
         assert client.get(f"/api/groups/{second}/meals/recipes", headers=other).json() == []
         print(schema, "recipe reuse / portions / unknown amount OK", flush=True)
         review_url = url + "/reviews"
-        zero = dict(name="Рис", unit="г", amount=0, state="confirmed")
+        zero = dict(name="Рис", unit="г", amount=0, state="confirmed", threshold=500)
+        assert client.post(review_url, headers=headers, json=dict(zero, threshold=0)).status_code == 422
         assert client.post(review_url, headers=headers, json=dict(zero, state="unknown")).status_code == 422
         for payload in (zero, dict(zero, amount=200, best_before="2030-01-01"),
                         dict(zero, state="stale", amount=None), dict(zero, state="unknown", amount=None)):
             assert client.post(review_url, headers=headers, json=payload).status_code == 201
         history = client.get(review_url, headers=headers).json()
         assert [r["amount"] for r in history] == [None, None, 200, 0]
+        assert all(r["threshold"] == 500 for r in history)
         assert all(r["checked_at"] and not r["changed"] for r in history)
         assert client.get(review_url, headers=other).status_code == 403
         sql(f"UPDATE user_group_product SET quantity=quantity+1 WHERE id_user_group={group} AND product_name='Рис'")

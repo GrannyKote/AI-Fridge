@@ -24,6 +24,7 @@ class Review(BaseModel):
     unit: Literal["г", "мл", "шт"]
     state: Literal["confirmed", "unknown", "stale"]
     amount: float | None = Field(default=None, ge=0, le=1e12, allow_inf_nan=False)
+    threshold: float | None = Field(default=None, gt=0, le=1e9, allow_inf_nan=False)
     best_before: date | None = None
 
     @model_validator(mode="after")

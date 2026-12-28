@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { mealsApi } from '../api/client.js'
 import { RecipeSchedule } from './RecipeSchedule.jsx'
 import { recipeText } from '../lib/recipeText.js'
+import { Replenishment } from './Replenishment.jsx'
 import { mealNeeds, shortage, purchaseDraft } from '../lib/mealNeeds.js'
 import { notifyPurchaseChanged, usePurchaseChanged } from '../lib/purchaseEvents.js'
 import '../styles/meals.css'
@@ -20,6 +21,7 @@ function StockCheck({ groupId, group, history, onSaved, onAdd }) {
     setError('')
     try {
       const saved = await mealsApi.review(groupId, {name:group.name, unit:group.unit, state,
+        threshold:history[0]?.threshold ?? null,
         amount:state === 'confirmed' ? Number(number) : null,
         best_before:state === 'confirmed' && Number(number) > 0 ? values.get('date') || null : null})
       onSaved(saved)
@@ -242,6 +244,8 @@ export function MealCalendar({ groupId, onAdd }) {
       {!!recipes.length && start && end && start <= end && <RecipeSchedule groupId={groupId}
         key={start + end} recipes={recipes} start={start} end={end} onSaved={() => refresh(v => v + 1)} />}
       {rows?.length === 0 && <p>На эти дни блюд пока нет</p>}
+      {rows && <Replenishment groupId={groupId} reviews={reviews} today={day(0)} onAdd={onAdd}
+        onSaved={r => setReviews(prev => [r, ...prev])} />}
       {rows && <Needs rows={rows} groupId={groupId} reviews={reviews} onAdd={onAdd}
         onSaved={r => setReviews(prev => [r, ...prev])} />}
       {rows?.map(row => <article key={row.id}>
