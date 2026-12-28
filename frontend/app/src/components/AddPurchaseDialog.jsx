@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { pantryApi, shoppingApi } from '../api/client.js'
-import { withCatalog } from '../lib/catalog.js'
+import { catalogSuggestions } from '../lib/catalog.js'
 import { useCatalog } from '../lib/useCatalog.js'
 import { displayProductName, quantityForUnitChange } from '../lib/pantry.js'
 import { FormAlert } from './FormAlert.jsx'
@@ -17,7 +17,7 @@ const EMPTY_FORM = {
 }
 
 export function AddPurchaseDialog({ groupId, categories, onClose, onCreated }) {
-  const bases = useCatalog()
+  const { bases, aliases } = useCatalog(groupId)
   const [form, setForm] = useState(EMPTY_FORM)
   const [units, setUnits] = useState([])
   const [nameSuggestions, setNameSuggestions] = useState([])
@@ -70,7 +70,7 @@ export function AddPurchaseDialog({ groupId, categories, onClose, onCreated }) {
     let active = true
     const timer = setTimeout(async () => {
       try {
-        const found = withCatalog(await pantryApi.searchProducts(query), bases, query)
+        const found = await catalogSuggestions(pantryApi.searchProducts, bases, query, aliases)
         if (!active) return
         setNameSuggestions(
           found.map((product) => ({
@@ -86,7 +86,7 @@ export function AddPurchaseDialog({ groupId, categories, onClose, onCreated }) {
     }, 250)
 
     return () => { active = false; clearTimeout(timer) }
-  }, [form.name, bases])
+  }, [form.name, bases, aliases])
 
   function update(patch) {
     setForm((current) => ({ ...current, ...patch }))

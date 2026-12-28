@@ -124,6 +124,39 @@ class ProductVariant(Base):
     fat_percent: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
 
 
+class ProductAlias(Base):
+    __tablename__ = "product_alias"
+    __table_args__ = (
+        ForeignKeyConstraint(["variant_id", "base_product_id"],
+                             [f"{SCHEMA}.product_variant.id", f"{SCHEMA}.product_variant.base_product_id"]),
+        {"schema": SCHEMA},
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name_key: Mapped[str] = mapped_column(String(512))
+    base_product_id: Mapped[int] = mapped_column(ForeignKey(f"{SCHEMA}.base_product.id"))
+    variant_id: Mapped[int | None] = mapped_column(Integer)
+
+
+class HouseholdAlias(Base):
+    __tablename__ = "household_alias"
+    __table_args__ = (
+        ForeignKeyConstraint(["variant_id", "base_product_id"],
+                             [f"{SCHEMA}.product_variant.id", f"{SCHEMA}.product_variant.base_product_id"]),
+        UniqueConstraint("id_user_group", "name_key"),
+        CheckConstraint("length(trim(name_key)) > 0"),
+        {"schema": SCHEMA},
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    id_user_group: Mapped[int] = mapped_column(ForeignKey(f"{SCHEMA}.user_group.id", ondelete="CASCADE"))
+    name_key: Mapped[str] = mapped_column(String(512))
+    base_product_id: Mapped[int] = mapped_column(ForeignKey(f"{SCHEMA}.base_product.id"))
+    variant_id: Mapped[int | None] = mapped_column(Integer)
+    confirmed_by: Mapped[int] = mapped_column(Integer)
+    confirmed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now().astimezone())
+
+
 class Product(Base):
     __tablename__ = "product"
     __table_args__ = (

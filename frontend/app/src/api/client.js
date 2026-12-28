@@ -130,6 +130,13 @@ export const authApi = {
 
 export const pantryApi = {
   bases: () => request('/catalog/bases'),
+  previewReceipt: (groupId, text) =>
+    request(`/groups/${groupId}/catalog/receipt-preview`, { method: 'POST', body: { text } }),
+  familyAliases: (groupId) => request(`/groups/${groupId}/catalog/aliases`),
+  rememberAlias: (groupId, body) =>
+    request(`/groups/${groupId}/catalog/aliases`, { method: 'PUT', body }),
+  forgetAlias: (groupId, id) =>
+    request(`/groups/${groupId}/catalog/aliases/${id}`, { method: 'DELETE' }),
   categories: () => request('/categories'),
   places: () => request('/places'),
   units: () => request('/units'),

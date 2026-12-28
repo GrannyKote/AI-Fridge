@@ -15,6 +15,8 @@
 | UserGroupUser | 'user_group_user' | id, id_user, id_user_group |
 | ProductCategory | 'product_category' | id, name |
 | BaseProduct | 'base_product' | id, name, id_product_category |
+| HouseholdAlias | 'household_alias' | id, id_user_group, name_key, base_product_id, variant_id, confirmed_by, confirmed_at |
+| ProductAlias | 'product_alias' | id, name_key, base_product_id, variant_id |
 | ProductVariant | 'product_variant' | id, base_product_id, name, fat_percent |
 | Product | 'product' | id, name, base_product_id, variant_id, id_product_category, id_user_created, datetime_created, first_reminder_days, second_reminder_days, expires_in, id_storage_place, id_unit_of_measurement, quantity |
 | UnitOfMeasurement | ' unit_of_measurement' | id, name |
@@ -34,6 +36,16 @@
 ## Ограничения PostgreSQL
 
 Ревизия 0019 задаёт вид группы, представление real_households, уникальность ID домохозяйства, один открытый список на группу и связи владельца. Это объекты Alembic, не все из них создаются через Base.metadata.create_all. Для интеграционных испытаний использовать миграции. См. [инструкцию](12_DATABASE_ROLLOUT.md).
+
+## Семейные соответствия (0023)
+
+Одна активная связь на пару (домохозяйство, нормализованное название). Сохраняются ID базы и необязательной разновидности, участник и время последнего подтверждения. Полный текст чека отдельным полем не сохраняется. Из названия удаляется распознанная фасовка, жирность остаётся. Вводить одну товарную строку без цены и личных данных. Для правил нет автоматического переноса между семьями или записи в product_alias.
+
+Удаление правила возвращает обычный поиск. Замена создаёт новый ID в одной транзакции. Старая версия не хранится как история для обучения. Удаление домохозяйства удаляет его правила по внешнему ключу.
+
+## Синонимы (0022)
+
+Словарь product_alias общий для одной схемы. Нормализованное имя ссылается на базу и при необходимости на её разновидность. Разные цели одного сокращения допустимы, повтор той же связи запрещён. Не записывать строки пользовательских чеков в общий словарь автоматически. Поиск проверяет точные синонимы наряду с префиксом имени товара. Разбор текста чека описан в [PD-01.3](07_OCR_AND_VOICE.md).
 
 ## Иерархия каталога (0021)
 

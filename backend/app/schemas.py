@@ -61,6 +61,59 @@ class PlaceOut(BaseModel):
     name: str
 
 
+class AliasCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=512)
+    base_product_id: int = Field(gt=0)
+    variant_id: int | None = Field(default=None, gt=0)
+
+
+class AliasOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    name_key: str
+    base_product_id: int
+    variant_id: int | None
+
+
+class ReceiptLine(BaseModel):
+    text: str = Field(min_length=1, max_length=512, pattern=r"^[^\r\n]*\S[^\r\n]*$")
+
+
+class ReceiptAmount(BaseModel):
+    count: int
+    size: float
+    unit: str
+    quantity: float
+    base_unit: str
+
+
+class HouseholdAliasConfirm(ReceiptLine):
+    model_config = ConfigDict(extra="forbid")
+    base_product_id: int = Field(gt=0)
+    variant_id: int | None = Field(default=None, gt=0)
+    expected_id: int | None = Field(default=None, gt=0)
+
+
+class HouseholdAliasOut(AliasOut):
+    confirmed_at: datetime
+
+
+class ReceiptCandidate(BaseModel):
+    name: str
+    category: str
+    base_product_id: int
+    variant_id: int | None
+
+
+class ReceiptPreview(BaseModel):
+    household_alias_id: int | None = None
+    original: str
+    normalized: str
+    amount: ReceiptAmount | None
+    candidates: list[ReceiptCandidate]
+    status: Literal["unknown", "suggested", "ambiguous"]
+
+
 class BaseProductCreate(BaseModel):
     name: str = Field(min_length=1, max_length=512)
     category_id: int = Field(gt=0)

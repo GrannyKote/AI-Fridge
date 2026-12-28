@@ -128,6 +128,118 @@ def check_hierarchy(client, group, headers, foreign, sql, rejects):
     print("hierarchy / 300 + 400 ml / classification / isolation OK", flush=True)
 
 
+def check_receipts(client, admin, user, sql, snapshot):
+    route = "/api/catalog/receipt-preview"
+    aliases = "/api/admin/catalog/aliases"
+    before = snapshot()
+    products = sql("SELECT * FROM product ORDER BY id").all()
+
+    def preview(text):
+        resp = client.post(route, headers=user, json={"text": text})
+        assert resp.status_code == 200, resp.text
+        return resp.json()
+
+    assert client.post(route, json={"text": "мол"}).status_code == 401
+    assert client.post(route, headers=user, json={"text": "  "}).status_code == 422
+    assert client.post(route, headers=user, json={"text": "мол\nкеф"}).status_code == 422
+    line = "МОЛ ПРОСТОКВ ПАСТ 3.2% 930МЛ"
+    milk = preview(line)
+    assert milk["original"] == line and milk["status"] == "suggested"
+    assert milk["amount"]["quantity"] == 930 and milk["amount"]["base_unit"] == "мл"
+    single, = milk["candidates"]
+    assert single["name"] == "Молоко 3,2%"
+    assert preview("МОЛ ОВСЯНОЕ 1Л")["status"] == "unknown"
+    assert preview("МОЛ 8% 1Л")["status"] == "unknown"
+    assert preview("КЕФ. 2.5% 2х0,5 л")["amount"]["quantity"] == 1000
+    assert preview("Молоко")["amount"] is None
+    assert client.get(aliases, headers=user).status_code == 403
+    data = dict(name="МЛК", base_product_id=single["base_product_id"])
+    assert client.post(aliases, headers=user, json=data).status_code == 403
+    entry = client.post(aliases, headers=admin, json=data)
+    assert entry.status_code == 201, entry.text
+    assert client.post(aliases, headers=admin, json=dict(data, name="млк.")).status_code == 422
+    found = client.get("/api/products/search", params={"query": "МЛК"}).json()
+    assert found and all(row["base_product_id"] == data["base_product_id"] for row in found)
+    assert preview("МЛК 3,2%")["candidates"] == [single]
+    kefir = preview("кеф")["candidates"][0]
+    other = client.post(aliases, headers=admin, json=dict(data, base_product_id=kefir["base_product_id"]))
+    assert other.status_code == 201
+    assert preview("млк")["status"] == "ambiguous"
+    assert client.delete(f"{aliases}/{other.json()['id']}", headers=admin).status_code == 204
+    assert preview("млк")["status"] == "suggested"
+    assert snapshot() == before and sql("SELECT * FROM product ORDER BY id").all() == products
+    print("receipt preview / aliases / ambiguity / no writes OK", flush=True)
+
+
+def check_family_aliases(client, first, a, second, b, member, sql, snapshot):
+    sql(f"""INSERT INTO user_group_user (id_user,id_user_group)
+            SELECT id,{first} FROM "user" WHERE login='relative'""")
+    path = f"/api/groups/{first}/catalog"
+    other = f"/api/groups/{second}/catalog"
+    aliases = path + "/aliases"
+    line = "МОЛ. СЕМ 930 мл"
+    before = snapshot()
+    global_before = sql("SELECT * FROM product_alias ORDER BY id").all()
+    products = sql("SELECT * FROM product ORDER BY id").all()
+    bases = {r["name"]: r for r in client.get("/api/catalog/bases").json()}
+    milk = bases["Молоко"]
+    fat = {v["fat_percent"]: v["id"] for v in milk["variants"]}
+    choice = dict(text=line, base_product_id=milk["id"], variant_id=fat[3.2])
+
+    def preview(url, headers, text=line):
+        resp = client.post(url + "/receipt-preview", headers=headers, json={"text": text})
+        assert resp.status_code == 200, resp.text
+        return resp.json()
+
+    assert client.get(aliases).status_code == 401
+    assert client.get(aliases, headers=b).status_code == 403
+    assert client.put(aliases, headers=b, json=choice).status_code == 403
+    assert client.post(path + "/receipt-preview", headers=b, json={"text": line}).status_code == 403
+    assert preview(path, a)["status"] == "unknown"
+    assert client.get(aliases, headers=a).json() == []
+    for patch in [dict(variant_id=bases["Кефир"]["variants"][0]["id"]),
+                  dict(text="Мол. сем 2,5% 1л"), dict(text="    "), dict(text="123"),
+                  dict(id_user_group=second), dict(confirmed_by=1)]:
+        assert client.put(aliases, headers=a, json={**choice, **patch}).status_code == 422
+
+    def put(headers, data):
+        return client.put(aliases, headers=headers, json=data)
+
+    with ThreadPoolExecutor(2) as pool:
+        responses = list(pool.map(lambda _: put(a, choice), range(2)))
+    assert all(r.status_code == 200 for r in responses), [r.text for r in responses]
+    entry = responses[0].json()
+    assert entry == responses[1].json() and entry["name_key"] == "мол сем"
+    assert client.get(aliases, headers=member).json() == [entry]
+    result = preview(path, member, "  мол   сем 2х0,5 л")
+    assert result["household_alias_id"] == entry["id"] and result["amount"]["quantity"] == 1000
+    assert result["candidates"][0]["variant_id"] == fat[3.2]
+    assert preview(path, a, "мол сем 2,5% 1л")["status"] == "unknown"
+    assert preview(other, b)["status"] == preview("/api/catalog", a)["status"] == "unknown"
+    assert client.delete(f"{aliases}/{entry['id']}", headers=b).status_code == 403
+    assert client.delete(f"{other}/aliases/{entry['id']}", headers=b).status_code == 404
+    changed = dict(choice, variant_id=fat[2.5])
+    assert client.put(other + "/aliases", headers=b, json=changed).status_code == 200
+    assert preview(other, b)["candidates"][0]["variant_id"] == fat[2.5]
+    assert preview(path, a)["candidates"][0]["variant_id"] == fat[3.2]
+    assert put(member, changed).status_code == 409
+    revised = put(member, dict(changed, expected_id=entry["id"])).json()
+    assert revised["id"] != entry["id"] and revised["variant_id"] == fat[2.5]
+    assert put(a, dict(choice, expected_id=entry["id"])).status_code == 409
+    assert client.delete(f"{aliases}/{entry['id']}", headers=a).status_code == 404
+    assert client.delete(f"{aliases}/{revised['id']}", headers=a).status_code == 204
+    assert preview(path, member)["status"] == "unknown"
+    assert preview(other, b)["status"] == "suggested"
+    assert preview(path, a, "МОЛ")["candidates"][0]["variant_id"] is None
+    override = put(a, dict(choice, text="МОЛ")).json()
+    assert preview(path, member, "МОЛ")["candidates"][0]["variant_id"] == fat[3.2]
+    assert client.delete(f"{aliases}/{override['id']}", headers=member).status_code == 204
+    assert preview(path, a, "МОЛ")["candidates"][0]["variant_id"] is None
+    assert snapshot() == before and sql("SELECT * FROM product ORDER BY id").all() == products
+    assert sql("SELECT * FROM product_alias ORDER BY id").all() == global_before
+    print("family alias / member / isolation / concurrent writes / stale changes / reset OK", flush=True)
+
+
 def check_schema():
     from alembic import command
     from alembic.config import Config
@@ -280,9 +392,12 @@ def check_schema():
             assert sql("SELECT count(*) FROM diplom_all.user_group_product").scalar() == 1
             check_catalog(client, second, other, sql)
             check_hierarchy(client, second, other, headers, sql, rejects)
+            check_receipts(client, other, headers, sql, snapshot)
         else:
             assert snapshot()[:3] == original[:3]
             assert set(sql("SELECT id FROM real_households").scalars()) == {group, second}
+        _, member = register("relative")
+        check_family_aliases(client, group, headers, second, other, member, sql, snapshot)
     print(schema, "registration / access / parallel plan / seeds OK", flush=True)
     engine.dispose()
 

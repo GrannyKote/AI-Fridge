@@ -2,11 +2,12 @@ from collections.abc import Sequence
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
 from ..models import (
     Product,
+    ProductAlias,
     ProductCategory,
     StoragePlace,
     UnitOfMeasurement,
@@ -15,7 +16,7 @@ from ..models import (
     UserGroupProductWaste,
 )
 from ..schemas import PantryItemCreate
-from . import catalog, storage, units
+from . import catalog, receipt_names, storage, units
 
 
 def list_categories(session: Session) -> Sequence[ProductCategory]:
@@ -55,7 +56,12 @@ def search_products(session: Session, query: str, limit: int = 5):
         # Экранируем спецсимволы LIKE, чтобы они искались буквально.
         for symbol in ("\\", "%", "_"):
             prefix = prefix.replace(symbol, f"\\{symbol}")
-        statement = statement.where(key.like(f"{prefix}%", escape="\\"))
+        alias_match = select(ProductAlias.id).where(
+            ProductAlias.name_key == receipt_names.alias_key(query),
+            ProductAlias.base_product_id == Product.base_product_id,
+            or_(ProductAlias.variant_id.is_(None), ProductAlias.variant_id == Product.variant_id),
+        ).exists()
+        statement = statement.where(or_(key.like(f"{prefix}%", escape="\\"), alias_match))
 
     return session.execute(statement).mappings().all()
 

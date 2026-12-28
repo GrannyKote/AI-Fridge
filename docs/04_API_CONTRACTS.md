@@ -6,6 +6,18 @@
 
 GET /api/units возвращает также base_unit и factor (для неизвестных мер оба null). Количество в базовой мере равно количеству, умноженному на factor. GET /api/products/search ищет буквальный префикс, точные совпадения идут первыми. Конфликт product_id с названием или категорией, неоднозначность без выбора и неверная единица при записи дают 422. В /usage одна категория может иметь несколько строк по разным мерам, а продукт дополнительно передаёт product_id.
 
+## Семейные подтверждения (0023)
+
+Префикс /api/groups/{group_id}/catalog. Все маршруты проверяют членство (401/403). POST receipt-preview принимает text, возвращает household_alias_id при точном семейном совпадении. Если правила нет, применяется словарь 0022. Глобальный предпросмотр не показывает частные правила.
+
+GET aliases возвращает текущие соответствия группы. PUT aliases принимает text, base_product_id, необязательный variant_id, при замене expected_id из предпросмотра. Повтор того же выбора возвращает существующую запись. Конкурирующая замена без актуального ID даёт 409: повторить предпросмотр. Несовместимые база, разновидность и жирность дают 422. DELETE aliases/{alias_id} возвращает 204 или 404 для отсутствующей либо чужой записи. Участник не может передать чужой ID группы или автора в теле запроса.
+
+## Синонимы и текст чека (0022)
+
+POST /api/catalog/receipt-preview требует авторизации. Вход: {"text":"МОЛ ПРОСТОКВ ПАСТ 3.2% 930МЛ"}. Одна строка, до 512 символов. Ответ: original, normalized, amount (или null), candidates и status. Поля amount: count, size, unit, quantity и base_unit. Подтверждение проходит отдельно в форме кладовой.
+
+Администратор получает список, создаёт и удаляет связи по ID. Для POST передать name, base_product_id и необязательный variant_id. Не указывать фасовку. Дубликаты и неверные связи отклоняются с 422.
+
 ## Каталог 0021
 
 GET /api/catalog/bases возвращает список баз с категориями и массивом variants. Поиск, кладовая и покупки возвращают base_product_id и variant_id. Эти поля не задаются обычным пользователем. GET /api/groups/{group_id}/base-stock возвращает суммы положительных остатков по базе и мере с разбивкой по разновидностям. Не учитываются закрытые и удалённые партии, прошедший срок, неизвестные меры и товары без базы. Это не подтверждение пригодности для рецепта.
@@ -22,24 +34,32 @@ GET /api/catalog/bases возвращает список баз с катего�
 |---|---|---|---|
 | POST | /api/auth/register | auth.py:30 | register |
 | POST | /api/auth/login | auth.py:49 | login |
-| GET | /api/catalog/bases | pantry.py:78 | base_products |
-| GET | /api/groups/{group_id}/base-stock | pantry.py:239 | base_stock |
-| POST | /api/admin/catalog/bases | admin.py:30 | create_base |
-| POST | /api/admin/catalog/bases/{base_id}/variants | admin.py:39 | create_variant |
-| PUT | /api/admin/products/{product_id}/classification | admin.py:48 | set_classification |
-| GET | /api/categories | pantry.py:59 | categories |
-| GET | /api/units | pantry.py:64 | units |
-| GET | /api/places | pantry.py:73 | places |
-| GET | /api/products/search | pantry.py:83 | search_products |
-| GET | /api/groups/{group_id}/products | pantry.py:112 | products |
-| GET | /api/groups/{group_id}/reminders | pantry.py:117 | reminders |
-| POST | /api/groups/{group_id}/reminders/seen | pantry.py:122 | reminders_seen |
-| POST | /api/groups/{group_id}/products | pantry.py:127 | add_product |
-| PATCH | /api/groups/{group_id}/products/{item_id} | pantry.py:146 | update_product |
-| POST | /api/groups/{group_id}/products/move | pantry.py:165 | move_products |
-| POST | /api/groups/{group_id}/products/{item_id}/consumption | pantry.py:184 | consume_product |
-| GET | /api/groups/{group_id}/usage | pantry.py:206 | usage_stats |
-| POST | /api/groups/{group_id}/products/{item_id}/waste | pantry.py:215 | waste_product |
+| POST | /api/groups/{group_id}/catalog/receipt-preview | pantry.py:250 | group_receipt_preview |
+| GET | /api/groups/{group_id}/catalog/aliases | pantry.py:255 | group_aliases |
+| PUT | /api/groups/{group_id}/catalog/aliases | pantry.py:262 | confirm_alias |
+| DELETE | /api/groups/{group_id}/catalog/aliases/{alias_id} | pantry.py:273 | forget_alias |
+| POST | /api/catalog/receipt-preview | pantry.py:283 | receipt_preview |
+| GET | /api/admin/catalog/aliases | admin.py:230 | aliases |
+| POST | /api/admin/catalog/aliases | admin.py:235 | add_alias |
+| DELETE | /api/admin/catalog/aliases/{alias_id} | admin.py:244 | delete_alias |
+| GET | /api/catalog/bases | pantry.py:84 | base_products |
+| GET | /api/groups/{group_id}/base-stock | pantry.py:245 | base_stock |
+| POST | /api/admin/catalog/bases | admin.py:34 | create_base |
+| POST | /api/admin/catalog/bases/{base_id}/variants | admin.py:43 | create_variant |
+| PUT | /api/admin/products/{product_id}/classification | admin.py:52 | set_classification |
+| GET | /api/categories | pantry.py:65 | categories |
+| GET | /api/units | pantry.py:70 | units |
+| GET | /api/places | pantry.py:79 | places |
+| GET | /api/products/search | pantry.py:89 | search_products |
+| GET | /api/groups/{group_id}/products | pantry.py:118 | products |
+| GET | /api/groups/{group_id}/reminders | pantry.py:123 | reminders |
+| POST | /api/groups/{group_id}/reminders/seen | pantry.py:128 | reminders_seen |
+| POST | /api/groups/{group_id}/products | pantry.py:133 | add_product |
+| PATCH | /api/groups/{group_id}/products/{item_id} | pantry.py:152 | update_product |
+| POST | /api/groups/{group_id}/products/move | pantry.py:171 | move_products |
+| POST | /api/groups/{group_id}/products/{item_id}/consumption | pantry.py:190 | consume_product |
+| GET | /api/groups/{group_id}/usage | pantry.py:212 | usage_stats |
+| POST | /api/groups/{group_id}/products/{item_id}/waste | pantry.py:221 | waste_product |
 | GET | /api/groups/{group_id}/purchases | shopping.py:26 | purchases |
 | POST | /api/groups/{group_id}/purchases | shopping.py:31 | add_purchase |
 | DELETE | /api/groups/{group_id}/purchases/{item_id} | shopping.py:50 | delete_purchase |
@@ -50,18 +70,18 @@ GET /api/catalog/bases возвращает список баз с катего�
 | GET | /api/news | news.py:22 | list_news |
 | POST | /api/news/{news_id}/seen | news.py:30 | mark_news_seen |
 | POST | /api/news/personal/{personal_id}/seen | news.py:42 | mark_personal_news_seen |
-| GET | /api/admin/users | admin.py:60 | list_users |
-| PATCH | /api/admin/users/{user_id}/password | admin.py:68 | update_user_password |
-| GET | /api/admin/feedback | admin.py:79 | list_feedback |
-| GET | /api/admin/feedback/{feedback_id} | admin.py:87 | get_feedback |
-| GET | /api/admin/feedback/{feedback_id}/items/{item_id} | admin.py:99 | get_feedback_item |
-| POST | /api/admin/feedback/{feedback_id}/reply | admin.py:121 | reply_to_feedback |
-| POST | /api/admin/news | admin.py:152 | create_news |
-| GET | /api/admin/news | admin.py:162 | list_news |
-| GET | /api/admin/news/{news_id}/seen | admin.py:173 | list_news_viewers |
-| GET | /api/admin/news/{news_id} | admin.py:185 | get_news |
-| PATCH | /api/admin/news/{news_id} | admin.py:197 | update_news |
-| DELETE | /api/admin/news/{news_id} | admin.py:216 | delete_news |
+| GET | /api/admin/users | admin.py:64 | list_users |
+| PATCH | /api/admin/users/{user_id}/password | admin.py:72 | update_user_password |
+| GET | /api/admin/feedback | admin.py:83 | list_feedback |
+| GET | /api/admin/feedback/{feedback_id} | admin.py:91 | get_feedback |
+| GET | /api/admin/feedback/{feedback_id}/items/{item_id} | admin.py:103 | get_feedback_item |
+| POST | /api/admin/feedback/{feedback_id}/reply | admin.py:125 | reply_to_feedback |
+| POST | /api/admin/news | admin.py:156 | create_news |
+| GET | /api/admin/news | admin.py:166 | list_news |
+| GET | /api/admin/news/{news_id}/seen | admin.py:177 | list_news_viewers |
+| GET | /api/admin/news/{news_id} | admin.py:189 | get_news |
+| PATCH | /api/admin/news/{news_id} | admin.py:201 | update_news |
+| DELETE | /api/admin/news/{news_id} | admin.py:220 | delete_news |
 
 ## Контракт R0: подтверждение покупки
 

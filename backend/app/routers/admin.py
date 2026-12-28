@@ -1,11 +1,15 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
+from sqlalchemy import select
+from ..models import ProductAlias
 
 from ..database import get_session
 from ..dependencies import current_admin_id
 from ..schemas import (
     ProductClassification,
+    AliasCreate,
+    AliasOut,
     BaseProductCreate,
     ProductVariantCreate,
     AdminFeedbackDetailOut,
@@ -19,7 +23,7 @@ from ..schemas import (
     AdminUserListItemOut,
     AdminUserPasswordUpdate,
 )
-from ..services import catalog
+from ..services import catalog, receipt_names
 from ..services import feedback as feedback_service
 from ..services import news as news_service
 from ..services import users as users_service
@@ -221,3 +225,28 @@ def delete_news(
 ) -> None:
     if not news_service.delete_news(session, admin_id, news_id):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Новость не найдена")
+
+
+@router.get("/catalog/aliases", response_model=list[AliasOut])
+def aliases(session: Session = Depends(get_session), _: int = Depends(current_admin_id)):
+    return session.scalars(select(ProductAlias).order_by(ProductAlias.name_key, ProductAlias.id)).all()
+
+
+@router.post("/catalog/aliases", response_model=AliasOut, status_code=201)
+def add_alias(payload: AliasCreate, session: Session = Depends(get_session),
+              _: int = Depends(current_admin_id)):
+    try:
+        return receipt_names.save_alias(session, payload)
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
+
+
+@router.delete("/catalog/aliases/{alias_id}", status_code=204)
+def delete_alias(alias_id: int, session: Session = Depends(get_session),
+                 _: int = Depends(current_admin_id)) -> Response:
+    entry = session.get(ProductAlias, alias_id)
+    if entry is None:
+        raise HTTPException(404, "Синоним не найден")
+    session.delete(entry)
+    session.commit()
+    return Response(status_code=204)

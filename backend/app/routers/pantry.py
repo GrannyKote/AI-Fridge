@@ -1,13 +1,19 @@
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..database import get_session
+from ..models import HouseholdAlias
 from ..dependencies import current_user_id, require_group_member
 from ..schemas import (
     BaseProductOut,
     BaseStockOut,
+    HouseholdAliasConfirm,
+    HouseholdAliasOut,
+    ReceiptLine,
+    ReceiptPreview,
     CategoryOut,
     ConsumptionCreate,
     PantryItemCreate,
@@ -20,7 +26,7 @@ from ..schemas import (
     UsageStatsOut,
     WasteCreate,
 )
-from ..services import catalog, pantry, stats
+from ..services import catalog, pantry, receipt_names, stats
 from ..services.units import scale
 
 router = APIRouter(prefix="/api", tags=["pantry"])
@@ -241,4 +247,40 @@ def base_stock(group_id: int, session: Session = Depends(get_session)):
     return pantry.base_stock(session, group_id)
 
 
+@group_router.post("/groups/{group_id}/catalog/receipt-preview", response_model=ReceiptPreview)
+def group_receipt_preview(group_id: int, payload: ReceiptLine, session: Session = Depends(get_session)):
+    return receipt_names.preview(session, payload.text, group_id)
+
+
+@group_router.get("/groups/{group_id}/catalog/aliases", response_model=list[HouseholdAliasOut])
+def group_aliases(group_id: int, session: Session = Depends(get_session)):
+    return session.scalars(select(HouseholdAlias).where(
+        HouseholdAlias.id_user_group == group_id
+    ).order_by(HouseholdAlias.name_key)).all()
+
+
+@group_router.put("/groups/{group_id}/catalog/aliases", response_model=HouseholdAliasOut)
+def confirm_alias(group_id: int, payload: HouseholdAliasConfirm,
+                  session: Session = Depends(get_session), user_id: int = Depends(current_user_id)):
+    try:
+        return receipt_names.confirm(session, group_id, user_id, payload)
+    except receipt_names.AliasConflict as error:
+        raise HTTPException(409, str(error)) from error
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
+
+
+@group_router.delete("/groups/{group_id}/catalog/aliases/{alias_id}", status_code=204)
+def forget_alias(group_id: int, alias_id: int, session: Session = Depends(get_session)) -> Response:
+    if not receipt_names.forget(session, group_id, alias_id):
+        raise HTTPException(404, "Соответствие не найдено. Разберите строку заново.")
+    return Response(status_code=204)
+
+
 router.include_router(group_router)
+
+
+@router.post("/catalog/receipt-preview", response_model=ReceiptPreview)
+def receipt_preview(payload: ReceiptLine, session: Session = Depends(get_session),
+                    _: int = Depends(current_user_id)):
+    return receipt_names.preview(session, payload.text)

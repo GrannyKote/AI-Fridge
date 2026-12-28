@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { pantryApi } from '../api/client.js'
-import { withCatalog } from '../lib/catalog.js'
+import { catalogSuggestions } from '../lib/catalog.js'
 import { useCatalog } from '../lib/useCatalog.js'
 import {
   FALLBACK_UNITS,
@@ -13,6 +13,7 @@ import {
 } from '../lib/pantry.js'
 import { DateInput } from './DateInput.jsx'
 import { FormAlert } from './FormAlert.jsx'
+import { ReceiptLine } from './ReceiptLine.jsx'
 import { SuggestInput } from './SuggestInput.jsx'
 import { PLACE_ICONS } from '../lib/placeIcons.jsx'
 import {
@@ -184,7 +185,7 @@ export function AddProductDialog({
   onUpdated,
 }) {
   const isEdit = editProduct != null
-  const bases = useCatalog()
+  const { bases, aliases, refreshAliases } = useCatalog(groupId)
   const initialUnits = catalogUnitsOf(unitsProp)
   const [form, setForm] = useState(() =>
     isEdit
@@ -195,7 +196,7 @@ export function AddProductDialog({
           placeId: placesProp.length > 0 ? placeIdOf(placesProp, '', '') : '',
         },
   )
-  const [method, setMethod] = useState('receipt')
+  const [method, setMethod] = useState('manual')
   const [units, setUnits] = useState(initialUnits)
   const [places, setPlaces] = useState(placesProp)
   const [nameSuggestions, setNameSuggestions] = useState([])
@@ -285,7 +286,7 @@ export function AddProductDialog({
     let active = true
     const timer = setTimeout(async () => {
       try {
-        const found = withCatalog(await pantryApi.searchProducts(query), bases, query)
+        const found = await catalogSuggestions(pantryApi.searchProducts, bases, query, aliases)
         if (!active) return
         if (found.length > 0) {
           setNameSuggestions(found.map((product) => suggestionOf(product, product.id ?? product.suggestionKey)))
@@ -296,7 +297,7 @@ export function AddProductDialog({
     }, 250)
 
     return () => { active = false; clearTimeout(timer) }
-  }, [form.name, products, bases])
+  }, [form.name, products, bases, aliases])
 
   useEffect(() => {
     const typed = form.name.trim().toLowerCase()
@@ -455,7 +456,7 @@ export function AddProductDialog({
                 role="tab"
                 aria-selected={method === item.key}
                 onClick={() => {
-                  if (item.key === 'manual') {
+                  if (item.key !== 'voice') {
                     setMethod(item.key)
                     setFormError('')
                     return
@@ -471,6 +472,21 @@ export function AddProductDialog({
           </div>
         )}
 
+        {method === 'receipt' ? (
+          <ReceiptLine key={groupId} groupId={groupId} bases={bases} onChange={refreshAliases} onPick={(item, amount) => {
+            const unit = amount && units.find((u) => u.name === amount.base_unit ||
+              (u.base_unit === amount.base_unit && u.factor === 1))
+            setAmountTouched(true)
+            setBestBeforeTouched(false)
+            setPlaceTouched(false)
+            setForm({ ...EMPTY_FORM, name: item.name, category: item.category,
+              unitId: unit ? String(unit.id) : '', quantity: unit ? String(amount.quantity) : '',
+              placeId: placeIdOf(places, item.name, item.category) })
+            setErrors({})
+            setFormError('')
+            setMethod('manual')
+          }} />
+        ) : (
         <form className="form add__form" onSubmit={handleSubmit} noValidate>
           <SuggestInput
             label="Название"
@@ -709,6 +725,7 @@ export function AddProductDialog({
             {pending ? 'Сохраняем...' : 'Сохранить'}
           </button>
         </form>
+        )}
       </div>
     </div>
   )

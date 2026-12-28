@@ -3,6 +3,21 @@ function key(name) {
     .replace(/(\d)\s+%/g, '$1%').replace(/(\d)\.(?=\d+%)/g, '$1,')
 }
 
+export async function catalogSuggestions(search, bases, query, aliases) {
+  const prefix = key(query)
+  const normalized = prefix.replace(/([а-яёa-z])\.(?= |$)/g, '$1')
+  const saved = aliases.find((item) => item.name_key === normalized)
+  if (saved) {
+    const base = bases.find((item) => item.id === saved.base_product_id)
+    const target = saved.variant_id == null ? base : base?.variants.find((v) => v.id === saved.variant_id)
+    if (target) {
+      return [{ id: null, name: target.name, category: base.category,
+        suggestionKey: 'family-' + saved.id, hint: 'Выбор семьи' }]
+    }
+  }
+  return withCatalog(await search(query), bases, query)
+}
+
 // Подсказка справочника не является товаром и не получает его ID.
 export function withCatalog(products, bases, query) {
   const prefix = key(query)
