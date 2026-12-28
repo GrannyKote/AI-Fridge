@@ -117,20 +117,9 @@ export default function PantryPage() {
     return counters
   }, [products])
 
-  const visible = useMemo(() => {
-    const normalized = query.trim().toLowerCase()
-
-    return products.filter((product) => {
-      const matchesCategory =
-        activeCategory === 'all' || product.category_id === activeCategory
-      const matchesPlace =
-        activePlace === 'all' || product.storage_place_id === activePlace
-      return (
-        matchesCategory && matchesPlace &&
-        [product.name, product.brand].some((value) => value?.toLowerCase().includes(normalized))
-      )
-    })
-  }, [products, query, activeCategory, activePlace])
+  const visible = useMemo(() => filteredProducts(products, {
+    query, category:activeCategory, place:activePlace,
+  }), [products, query, activeCategory, activePlace])
 
   async function refreshCategories() {
     try {
@@ -386,6 +375,14 @@ export default function PantryPage() {
           </form>
 
           <div className="filters">
+            {(query || activeCategory !== 'all' || activePlace !== 'all') &&
+              <button type="button" className="chip" onClick={() => {
+                setQuery(clearFilters.query)
+                setActiveCategory(clearFilters.category)
+                setActivePlace(clearFilters.place)
+                categoryChipsRef.current?.scrollTo({left:0})
+                placeChipsRef.current?.scrollTo({left:0})
+              }}>Сбросить поиск и фильтры</button>}
             <nav className="chips" aria-label="Категории" ref={categoryChipsRef}>
               <button
                 className={`chip${activeCategory === 'all' ? ' is-active' : ''}`}
@@ -583,3 +580,4 @@ export default function PantryPage() {
     </div>
   )
 }
+import { clearFilters, filteredProducts } from '../lib/pantryFilters.js'
