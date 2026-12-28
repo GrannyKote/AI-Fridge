@@ -11,6 +11,7 @@ import { BagIcon, CalendarIcon, ShareIcon, SparkIcon, TrashIcon } from '../compo
 import { displayProductName, formatAmount } from '../lib/pantry.js'
 import { notifyPurchaseChanged, usePurchaseChanged } from '../lib/purchaseEvents.js'
 import { useToast } from '../lib/useToast.js'
+import { sellerDraft } from '../lib/delivery.js'
 import '../styles/pantry.css'
 import '../styles/shopping.css'
 
@@ -99,6 +100,18 @@ export default function ShoppingPage() {
     }
   }
 
+  function exportList() {
+    if (!window.confirm('Скачать список с названиями, количеством и единицами? Заказ не будет отправлен.')) return
+    try {
+      const data = sellerDraft(items)
+      const link = document.createElement('a')
+      link.href = URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}))
+      link.download = 'products-order.json'
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(link.href),1000)
+    } catch (e) { setToast(e.message) }
+  }
+
   async function handleClose() {
     if (!active || !confirming || closing) return
     setClosing(true)
@@ -146,8 +159,9 @@ export default function ShoppingPage() {
             <button
               className="icon-btn icon-btn--round"
               type="button"
-              onClick={() => setToast('Отправка списка в разработке')}
-              aria-label="Поделиться списком"
+              onClick={exportList}
+              disabled={!active || !items.length}
+              aria-label="Скачать список для продавца"
             >
               <ShareIcon />
             </button>

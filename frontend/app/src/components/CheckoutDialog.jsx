@@ -6,6 +6,7 @@ import { FormAlert } from './FormAlert.jsx'
 import { PackageFields } from './PackageFields.jsx'
 import { packagePayload } from '../lib/packages.js'
 import { importReceipt } from '../lib/receiptImport.js'
+import { reviewDelivery } from '../lib/delivery.js'
 import { ArrowLeftIcon, CheckIcon } from './icons.jsx'
 import '../styles/dialog.css'
 import '../styles/shopping.css'
@@ -61,7 +62,9 @@ export function CheckoutDialog({ groupId, items, onClose, onDone, title = 'Ра�
     setFormError('')
     try {
       if (file.size > 1024 * 1024) throw new Error('Размер JSON не должен превышать 1 МБ')
-      const result = importReceipt(JSON.parse(await file.text()), toRows(items, places))
+      const input = JSON.parse(await file.text())
+      const review = input?.source === 'delivery' ? reviewDelivery : importReceipt
+      const result = review(input, toRows(items, places))
       setReceipt({key:result.key, count:result.count, issues:result.issues})
       setRows(result.rows)
       setPasted('')
@@ -207,14 +210,14 @@ export function CheckoutDialog({ groupId, items, onClose, onDone, title = 'Ра�
 
         <form className="form add__form" onSubmit={handleSubmit} noValidate>
           <details className="meals">
-            <summary>Сверить с чеком или голосовой заметкой</summary>
-            <p>Выберите подтверждённый JSON локального стенда. Отметки и количества совпавших строк заменятся. Проверьте их перед зачислением.</p>
+            <summary>Сверить с чеком, голосовой заметкой или доставкой</summary>
+            <p>Выберите подтверждённый JSON стенда или ответ продавца. Отметки и количества совпавших строк заменятся. Проверьте их перед зачислением.</p>
             <input aria-label="Подтверждённый JSON" type="file" accept=".json,application/json"
               disabled={pending || !places.length} onChange={event => {
                 loadReceipt(event.target.files?.[0])
                 event.target.value = ''
               }} />
-            <label className="field">Или вставьте JSON со стенда
+            <label className="field">Или вставьте JSON
               <textarea rows={3} value={pasted} maxLength={1048576} disabled={pending}
                 onChange={event => setPasted(event.target.value)} />
             </label>
