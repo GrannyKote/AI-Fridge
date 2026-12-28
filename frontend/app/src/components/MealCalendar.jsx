@@ -1,6 +1,23 @@
 import { useEffect, useState } from 'react'
 import { mealsApi } from '../api/client.js'
+import { mealNeeds } from '../lib/mealNeeds.js'
 import '../styles/meals.css'
+
+function Needs({ rows }) {
+  const { needs, incomplete } = mealNeeds(rows)
+  const show = (n, u) => n == null ? 'уточните количество' :
+    n.toLocaleString('ru-RU', {maximumFractionDigits:6}) + ' ' + u
+  if (!needs.length && !incomplete.length) return null
+  return <article>
+    <strong>На все блюда за период</strong>
+    {!!incomplete.length && <p>Не указан состав: {incomplete.join(', ')}</p>}
+    {needs.map(g => <div key={g.id}>
+      <p>{g.name}: {show(g.total,g.unit)}</p>
+      {g.incompatible && <small>Разные единицы: уточните пересчёт</small>}
+      {g.parts.map((p,n) => <small key={n}>{p.meal} · {p.date.split('-').reverse().join('.')} · {show(p.amount,g.unit)}</small>)}
+    </div>)}
+  </article>
+}
 
 function day(offset) {
   const d = new Date()
@@ -115,6 +132,7 @@ export function MealCalendar({ groupId }) {
       <button disabled={busy || !start || !end || start > end}
         onClick={() => setDraft({name:'', planned_at:start+'T18:00', portions:2})}>Добавить блюдо</button>
       {rows?.length === 0 && <p>На эти дни блюд пока нет</p>}
+      {rows && <Needs rows={rows} />}
       {rows?.map(row => <article key={row.id}>
         <strong>{row.name}{row.cancelled && ' · Отменено'}</strong>
         <p>{describe(row)}</p>
