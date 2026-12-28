@@ -309,7 +309,13 @@ class SavedMealSource(MealSource):
     meals: list[MealDeadline] = Field(default_factory=list)
 
 
+class QuantityEdit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    quantity: float = Field(gt=0, le=1e9, allow_inf_nan=False)
+
+
 class PurchaseOut(ProductClassification):
+    edits: list[dict] = Field(default_factory=list)
     author: str | None = None
     meal_source: SavedMealSource | None = None
     id: int

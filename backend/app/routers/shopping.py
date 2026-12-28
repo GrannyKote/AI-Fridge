@@ -5,6 +5,7 @@ from ..database import get_session
 from ..dependencies import current_user_id, require_group_member
 from ..schemas import PlanDateUpdate, PurchaseCheckout, PurchaseCreate, PurchaseFinish, PurchaseHeaderOut, PurchaseOut
 from ..services import catalog, shopping
+from ..schemas import QuantityEdit
 
 router = APIRouter(prefix="/api", tags=["shopping"], dependencies=[Depends(require_group_member)])
 
@@ -12,6 +13,7 @@ router = APIRouter(prefix="/api", tags=["shopping"], dependencies=[Depends(requi
 def _to_item(row) -> PurchaseOut:
     return PurchaseOut(
         author=row["author"],
+        edits=row["edits"] or [],
         meal_source=row["meal_source"],
         base_product_id=row["base_product_id"],
         variant_id=row["variant_id"],
@@ -49,6 +51,15 @@ def add_purchase(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(error)) from error
 
     return _to_item(created)
+
+
+@router.patch("/groups/{group_id}/purchases/{item_id}", response_model=PurchaseOut)
+def edit_quantity(group_id: int, item_id: int, payload: QuantityEdit,
+                  session: Session = Depends(get_session), user_id: int = Depends(current_user_id)):
+    try:
+        return _to_item(shopping.revise_quantity(session, group_id, item_id, user_id, payload.quantity))
+    except shopping.OperationConflict as error:
+        raise HTTPException(409, str(error)) from error
 
 
 @router.delete(

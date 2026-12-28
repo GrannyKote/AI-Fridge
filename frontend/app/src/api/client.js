@@ -239,6 +239,8 @@ export const feedbackApi = {
 }
 
 export const shoppingApi = {
+  revise: (groupId, id, quantity) => request('/groups/' + groupId + '/purchases/' + id,
+    {method:'PATCH', body:{quantity}}),
   list: (groupId) => request(`/groups/${groupId}/purchases`),
   header: (groupId) => request(`/groups/${groupId}/purchase`),
   status: (groupId) => request(`/groups/${groupId}/purchase/status`),

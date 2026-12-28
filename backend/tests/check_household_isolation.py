@@ -591,7 +591,7 @@ def check_schema():
             assert "непустой журнал" in str(exc)
         else:
             raise AssertionError("Откат уничтожил бы журнал")
-        assert sql("SELECT version_num FROM alembic_version").scalar() == "0034"
+        assert sql("SELECT version_num FROM alembic_version").scalar() == "0035"
         url = f"/api/groups/{group}/meals"
         meal = dict(name="Рис", portions=2, planned_at="2027-01-01T12:00:00",
                     ingredients=[dict(name="Рис", amount=150, unit="г"),
@@ -655,6 +655,18 @@ def check_schema():
         assert next(r for r in lines if r["quantity"] == 300)["meal_source"] == snapshot_source
         assert next(r for r in lines if r["quantity"] == 400)["meal_source"] is None
         print(schema, "meal origin / partial purchase / manual line OK", flush=True)
+        manual = next(r for r in lines if r["meal_source"] is None)
+        def revise(row, auth, amount):
+            return client.patch(path+f"/purchases/{row['id']}", headers=auth, json={"quantity":amount})
+        assert revise(manual, other, 350).status_code == 403
+        edited = revise(manual, member, 350)
+        assert edited.status_code == 200, edited.text
+        assert revise(manual, headers, 410).status_code == 409
+        assert receive(manual["id"], 400).status_code == 422
+        latest = revise(edited.json(), headers, 400).json()
+        assert latest["quantity"] == 400 and latest["author"] == "demo"
+        assert [r["author"] for r in latest["edits"]] == ["relative", "demo"]
+        print(schema, "shared list / two authors / stale edit OK", flush=True)
         cook = url+f"/{mid}/consume?version=1"
         def balance():
             return sum(p["remaining"] for p in client.get(path+"/products", headers=headers).json()

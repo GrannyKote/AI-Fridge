@@ -85,6 +85,20 @@ export default function ShoppingPage() {
     notifyPurchaseChanged()
   }
 
+  async function revise(item) {
+    const raw = window.prompt('Новое количество: ' + item.name + ', ' + item.unit, String(item.quantity))
+    if (raw === null) return
+    const quantity = Number(raw.trim().replace(',', '.'))
+    if (!(quantity > 0 && quantity <= 1e9)) return setToast('Проверьте количество')
+    try {
+      await shoppingApi.revise(groupId,item.id,quantity)
+      notifyPurchaseChanged()
+    } catch (e) {
+      setToast(e.message)
+      await load(true)
+    }
+  }
+
   async function handleClose() {
     if (!active || !confirming || closing) return
     setClosing(true)
@@ -266,6 +280,11 @@ export default function ShoppingPage() {
                     <span className="shop__meta">{formatAmount(item)} · {item.meal_source
                       ? 'По плану: ' + item.meal_source.ingredient : 'Вручную'}</span>
                     {item.author && <span className="shop__meta">Автор строки: {item.author}</span>}
+                    {item.edits?.map(edit => <span key={edit.at} className="shop__meta">
+                      {edit.author}: {edit.previous} → {edit.quantity} {item.unit}
+                    </span>)}
+                    <button type="button" disabled={confirming || !!deletingId}
+                      onClick={() => revise(item)}>Изменить количество</button>
                     {item.meal_source?.meals?.map(meal =>
                       <span className="shop__meta" key={meal.id}>
                         {meal.name} · по плану на {meal.planned_at.slice(0,10).split('-').reverse().join('.')} в {meal.planned_at.slice(11,16)}

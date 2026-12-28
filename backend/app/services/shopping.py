@@ -33,6 +33,7 @@ def _product_statement():
             UserGroupPurchaseProduct.id,
             UserGroupPurchaseProduct.meal_source,
             User.login.label("author"),
+            UserGroupPurchaseProduct.edits,
             UserGroupPurchaseProduct.product_name,
             Product.base_product_id,
             Product.variant_id,
@@ -212,6 +213,29 @@ def _has_pending(session: Session, purchase_id: int) -> bool:
     ) is not None
 
 
+def revise_quantity(session, group_id, item_id, user_id, quantity):
+    purchase = _open_purchase(session, group_id, lock=True)
+    old = session.get(UserGroupPurchaseProduct, item_id)
+    if (not purchase or not old or old.id_user_group != group_id or old.is_deleted or
+            old.is_purchased or old.id_user_group_purchase != purchase.id):
+        raise OperationConflict("Строка уже изменилась. Проверьте актуальный список.")
+    value = Decimal(str(quantity))
+    if value == old.quantity:
+        return get_purchase(session, group_id, item_id)
+    # Новый ID инвалидирует старые запросы удаления, закрытия и зачисления.
+    old.is_deleted = True
+    change = dict(author=session.get(User, user_id).login, previous=str(old.quantity),
+                  quantity=str(value), at=datetime.now(timezone.utc).isoformat())
+    new = UserGroupPurchaseProduct(
+        id_user_group=group_id, id_user_group_purchase=purchase.id, id_product=old.id_product,
+        product_name=old.product_name, id_unit_of_measurement=old.id_unit_of_measurement,
+        id_product_category=old.id_product_category, quantity=value, create_date_time=datetime.now(),
+        author_id=old.author_id, edits=[*(old.edits or []), change], meal_source=old.meal_source)
+    session.add(new)
+    session.commit()
+    return get_purchase(session, group_id, new.id)
+
+
 def delete_purchase_product(session: Session, group_id: int, item_id: int) -> bool:
     purchase = _open_purchase(session, group_id, lock=True)
     if purchase is None:
@@ -386,6 +410,7 @@ def checkout_purchase(session: Session, group_id: int, payload: PurchaseCheckout
         if actual < row.quantity:
             session.add(UserGroupPurchaseProduct(
                 author_id=row.author_id,
+                edits=row.edits,
                 meal_source=row.meal_source,
                 id_user_group=group_id,
                 id_user_group_purchase=purchase.id,
