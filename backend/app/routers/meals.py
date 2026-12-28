@@ -12,7 +12,7 @@ from ..database import get_session
 from ..dependencies import require_group_member
 from decimal import Decimal
 from ..models import Meal, StockReview, UserGroupProduct, UserGroupProductConsumption
-from ..services import pantry, units
+from ..services import ledger, pantry, units
 
 router = APIRouter(prefix="/api/groups/{group_id}/meals", tags=["meals"],
                    dependencies=[Depends(require_group_member)])
@@ -221,5 +221,6 @@ def consume(group_id: int, meal_id: int, version: int, body: Usage,
             pantry._update_flags(session, lot["id"])
             records.append(dict(id=entry.id, lot=lot["id"], amount=str(amount)))
     row.consumption = dict(time=now.isoformat(), records=records, **body.model_dump(mode="json"))
+    ledger.record(session, group_id, "meal", records, meal_id=meal_id)
     session.commit()
     return view(row)

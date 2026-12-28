@@ -18,7 +18,7 @@ from ..models import (
     UserGroupProductWaste,
 )
 from ..schemas import PantryItemCreate
-from . import catalog, packages, receipt_names, storage, units
+from . import catalog, ledger, packages, receipt_names, storage, units
 
 
 def list_categories(session: Session) -> Sequence[ProductCategory]:
@@ -340,6 +340,8 @@ def create_pantry_item(
         ),
     )
     session.add(item)
+    session.flush()
+    ledger.record(session, group_id, "manual", [dict(lot=item.id, amount=str(quantity))])
     session.commit()
 
     return get_product(session, group_id, item.id)
@@ -451,6 +453,11 @@ def update_pantry_item(
         record.price = price if index == 0 else None
 
     _set_lot_remaining(session, lot, new_remaining)
+    ledger.record(session, group_id, "correction", [
+        dict(lot=r["id"], amount=str(session.get(UserGroupProduct, r["id"]).quantity -
+             (Decimal(r["quantity"]) - Decimal(r["remaining"])) if unit.id == seed["id_unit_of_measurement"]
+             else session.get(UserGroupProduct, r["id"]).quantity), previous=str(r["remaining"]))
+        for r in lot])
     session.commit()
 
     updated_seed = get_product(session, group_id, lot[0]["id"])
@@ -649,6 +656,7 @@ def _write_off_lot(session: Session, group_id: int, item_id: int, quantity: floa
 
     left = amount
     now = datetime.now()
+    actions = []
     for row in lot:
         if left <= 0:
             break
@@ -657,17 +665,14 @@ def _write_off_lot(session: Session, group_id: int, item_id: int, quantity: floa
         if take <= 0:
             continue
 
-        session.add(
-            model(
-                id_user_group_product=row["id"],
-                quantity=take,
-                date_time=now,
-            )
-        )
+        entry = model(id_user_group_product=row["id"], quantity=take, date_time=now)
+        session.add(entry)
         session.flush()
+        actions.append(dict(lot=row["id"], id=entry.id, amount=str(take)))
         _update_flags(session, row["id"])
         left -= take
 
+    ledger.record(session, group_id, "consumption" if model is UserGroupProductConsumption else "waste", actions)
     session.commit()
     return _lot_result(session, group_id, seed)
 

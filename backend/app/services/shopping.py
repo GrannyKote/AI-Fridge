@@ -22,7 +22,7 @@ from ..models import (
     UserGroupPurchaseProduct,
 )
 from ..schemas import PurchaseCheckout, PurchaseCreate
-from . import catalog, packages
+from . import catalog, ledger, packages
 from .pantry import money
 
 
@@ -360,8 +360,7 @@ def checkout_purchase(session: Session, group_id: int, payload: PurchaseCheckout
         actual, details = packages.received(session, row.id_product, unit.name, item)
         if actual is None:
             raise ValueError("Укажите купленное количество или фасовку")
-        session.add(
-            UserGroupProduct(
+        lot = UserGroupProduct(
                 **details,
                 id_user_group=group_id,
                 id_product=row.id_product,
@@ -373,7 +372,11 @@ def checkout_purchase(session: Session, group_id: int, payload: PurchaseCheckout
                 id_product_category=row.id_product_category,
                 id_storage_place=place.id,
             )
-        )
+        session.add(lot)
+        session.flush()
+        ledger.record(session, group_id, "purchase", [
+            dict(lot=lot.id, amount=str(actual), line=row.id)
+        ], cycle_id=purchase.id)
         row.is_purchased = True
         # У остатка новый ID: повтор исходного запроса не зачислит его второй раз.
         if actual < row.quantity:

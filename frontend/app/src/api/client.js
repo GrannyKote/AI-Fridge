@@ -129,6 +129,7 @@ export const authApi = {
 }
 
 export const pantryApi = {
+  history: (g, before) => request('/groups/' + g + '/stock-actions' + (before ? '?before=' + before : '')),
   bases: () => request('/catalog/bases'),
   previewReceipt: (groupId, text) =>
     request(`/groups/${groupId}/catalog/receipt-preview`, { method: 'POST', body: { text } }),

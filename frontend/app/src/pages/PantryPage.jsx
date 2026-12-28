@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { pantryApi } from '../api/client.js'
+import { StockHistory } from '../components/StockHistory.jsx'
+import { clearFilters, filteredProducts } from '../lib/pantryFilters.js'
 import { useAuth } from '../auth/useAuth.js'
 import { AddProductDialog } from '../components/AddProductDialog.jsx'
 import { AppHeader } from '../components/AppHeader.jsx'
@@ -374,6 +376,7 @@ export default function PantryPage() {
             />
           </form>
 
+          {groupId && <StockHistory groupId={groupId} key={groupId} products={products} />}
           <div className="filters">
             {(query || activeCategory !== 'all' || activePlace !== 'all') &&
               <button type="button" className="chip" onClick={() => {
@@ -580,4 +583,3 @@ export default function PantryPage() {
     </div>
   )
 }
-import { clearFilters, filteredProducts } from '../lib/pantryFilters.js'

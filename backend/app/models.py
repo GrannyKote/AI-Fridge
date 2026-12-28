@@ -347,7 +347,21 @@ class UserGroupPurchaseProduct(Base):
     is_purchased: Mapped[bool | None] = mapped_column(Boolean)
 
 
+class StockAction(Base):
+    __tablename__ = "stock_action"
+    __table_args__ = {"schema": SCHEMA}
+    id: Mapped[int] = mapped_column(primary_key=True)
+    group_id: Mapped[int]
+    kind: Mapped[str] = mapped_column(String(24))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    cycle_id: Mapped[int | None]
+    meal_id: Mapped[int | None]
+    lines: Mapped[list] = mapped_column(JSON)
+    undone_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class UserGroupProductConsumption(Base):
+    undone_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     __tablename__ = "user_group_product_consumption"
     __table_args__ = {"schema": SCHEMA}
 
@@ -358,6 +372,7 @@ class UserGroupProductConsumption(Base):
 
 
 class UserGroupProductWaste(Base):
+    undone_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     __tablename__ = "user_group_product_waste"
     __table_args__ = {"schema": SCHEMA}
 

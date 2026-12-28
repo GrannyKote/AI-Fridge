@@ -335,7 +335,7 @@ def check_schema():
               "user_group_product_waste", "user_group_purchase"]
 
     def snapshot():
-        return [sql(f"SELECT to_jsonb(t) - 'brand_id' - 'package_id' - 'package_count' - 'status' "
+        return [sql(f"SELECT to_jsonb(t) - 'brand_id' - 'package_id' - 'package_count' - 'status' - 'undone_at' "
                     f"FROM {name} t ORDER BY id").all() for name in tables]
 
     def preflight():
@@ -371,6 +371,8 @@ def check_schema():
     rejects("UPDATE user_group_purchase SET status='completed' WHERE id=1")
     rejects("UPDATE user_group_purchase SET status='other' WHERE id=1")
     assert sql("SELECT brand_id, package_id, package_count FROM user_group_product").all() == [(None, None, None)]
+    for table in ("user_group_product_consumption", "user_group_product_waste"):
+        assert sql(f"SELECT undone_at FROM {table}").all() == [(None,)]
     assert snapshot() == original
     command.downgrade(cfg, "0018")
     assert snapshot() == original
@@ -553,7 +555,7 @@ def check_schema():
             assert "непустой журнал" in str(exc)
         else:
             raise AssertionError("Откат уничтожил бы журнал")
-        assert sql("SELECT version_num FROM alembic_version").scalar() == "0031"
+        assert sql("SELECT version_num FROM alembic_version").scalar() == "0032"
         url = f"/api/groups/{group}/meals"
         meal = dict(name="Рис", portions=2, planned_at="2027-01-01T12:00:00",
                     ingredients=[dict(name="Рис", amount=150, unit="г"),
@@ -630,6 +632,14 @@ def check_schema():
                            json={"amounts":[10,999999]}).status_code == 409
         assert balance() == initial - 100
         print(schema, "meal consumption / retry / rollback OK", flush=True)
+        journal = path+"/stock-actions"
+        assert client.get(journal, headers=other).status_code == 403
+        actions = client.get(journal, headers=headers).json()
+        assert actions[0]["kind"] == "meal" and actions[0]["meal_id"] == mid
+        assert len({a["cycle_id"] for a in actions if a["kind"] == "purchase"}) >= 2
+        assert all(a["group_id"] == group and a["created_at"] for a in actions)
+        assert client.get(journal+"?before="+str(actions[0]["id"]), headers=headers).json()[0] == actions[1]
+        print(schema, "stock history / cycles / access OK", flush=True)
         print(schema, "meal calendar / stale edits / isolation OK", flush=True)
         print(schema, "purchase status / cancellation / stale request OK", flush=True)
     print(schema, "registration / access / parallel plan / seeds OK", flush=True)

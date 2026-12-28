@@ -26,7 +26,7 @@ from ..schemas import (
     UsageStatsOut,
     WasteCreate,
 )
-from ..services import catalog, pantry, receipt_names, stats
+from ..services import catalog, ledger, pantry, receipt_names, stats
 from ..services.units import scale
 
 router = APIRouter(prefix="/api", tags=["pantry"])
@@ -117,6 +117,11 @@ def search_products(
 
 
 group_router = APIRouter(dependencies=[Depends(require_group_member)])
+
+
+@group_router.get("/groups/{group_id}/stock-actions")
+def stock_actions(group_id: int, before: int | None = None, session: Session = Depends(get_session)):
+    return ledger.history(session, group_id, before)
 
 
 @group_router.get("/groups/{group_id}/products", response_model=list[PantryItemOut])
