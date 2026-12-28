@@ -4,6 +4,7 @@ import { notifyPurchaseChanged } from '../lib/purchaseEvents.js'
 import '../styles/meals.css'
 
 const labels = {
+  unknown:'Неизвестный расход',
   manual:'Добавлено вручную', purchase:'Покупка', meal:'Приготовление',
   consumption:'Расход', waste:'Списание', correction:'Сверка остатка',
 }
@@ -53,7 +54,7 @@ export function StockHistory({ groupId, products }) {
       <strong>{labels[row.kind]}{row.cycle_id && ' №' + row.cycle_id}</strong>
       <small>{new Date(row.created_at).toLocaleString('ru-RU')}</small>
       {row.lines.map(line => <p key={line.lot}>{line.name}: {line.previous != null && line.previous + ' → '}
-        {line.amount} {line.unit}</p>)}
+        {line.amount == null ? 'нужно сверить' : line.amount + ' ' + line.unit}</p>)}
       {row.undone_at && <small>Отменено: {new Date(row.undone_at).toLocaleString('ru-RU')}</small>}
       {!row.undone_at && ['purchase','manual','consumption','meal','waste'].includes(row.kind) &&
         <button disabled={pending !== null} onClick={() => undo(row)}>

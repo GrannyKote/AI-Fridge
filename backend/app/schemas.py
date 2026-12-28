@@ -184,6 +184,7 @@ class PackageOut(BaseModel):
 
 
 class PantryItemOut(ProductClassification):
+    needs_review: bool = False
     brand: str | None = None
     package: PackageOut | None = None
     id: int
@@ -227,6 +228,12 @@ class PantryItemCreate(BaseModel):
 
 class PantryItemUpdate(PantryItemCreate):
     """Редактирование: quantity — текущий остаток, не изначальное количество."""
+
+
+class LotReview(BaseModel):
+    remaining: Decimal | None = Field(ge=0, le=10**12, allow_inf_nan=False)
+    expected: Decimal = Field(ge=0, allow_inf_nan=False)
+    expected_review: bool
 
 
 class ConsumptionCreate(BaseModel):

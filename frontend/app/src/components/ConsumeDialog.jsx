@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { pantryApi } from '../api/client.js'
+import { notifyPurchaseChanged } from '../lib/purchaseEvents.js'
 import { FormAlert } from './FormAlert.jsx'
 import { QuantityPicker, ProductHead } from './QuantityPicker.jsx'
 import { defaultPresetPortion } from '../lib/portions.js'
@@ -13,6 +14,19 @@ export function ConsumeDialog({ groupId, product, onClose, onConsumed }) {
   const [formError, setFormError] = useState('')
   const [pending, setPending] = useState(false)
   const summary = actionAmount(quantity, product.unit)
+  const [review, setReview] = useState(!!product.needs_review)
+  const [remaining, setRemaining] = useState('')
+
+  async function reconcile(value) {
+    setPending(true)
+    setFormError('')
+    try {
+      await pantryApi.reviewLot(groupId, product, value)
+      onClose()
+      notifyPurchaseChanged()
+    } catch (e) { setFormError(e.message) }
+    finally { setPending(false) }
+  }
 
   useEffect(() => {
     function handleKeyDown(event) {
@@ -28,6 +42,14 @@ export function ConsumeDialog({ groupId, product, onClose, onConsumed }) {
   async function handleSubmit(event) {
     event.preventDefault()
     setFormError('')
+    if (review) {
+      const amount = Number(remaining.replace(',', '.'))
+      if (!remaining.trim() || !Number.isFinite(amount) || amount < 0) {
+        setFormError('Введите остаток или 0')
+        return
+      }
+      return reconcile(amount)
+    }
 
     const nextError = amountError(quantity, available, product.unit)
     setError(nextError)
@@ -57,7 +79,10 @@ export function ConsumeDialog({ groupId, product, onClose, onConsumed }) {
         <form className="form" onSubmit={handleSubmit} noValidate>
           <ProductHead product={product} available={available} />
 
-          <QuantityPicker
+          {review ? <label className="field">Сколько осталось, {product.unit}?
+            <input className="field__input" type="text" inputMode="decimal" value={remaining}
+              placeholder="0, если закончилось" onChange={e => setRemaining(e.target.value)} />
+          </label> : <QuantityPicker
             product={product}
             available={available}
             value={quantity}
@@ -67,13 +92,19 @@ export function ConsumeDialog({ groupId, product, onClose, onConsumed }) {
             }}
             label="Сколько списать?"
             error={error}
-          />
+          />}
 
           <FormAlert>{formError}</FormAlert>
 
           <button className="btn btn--primary" type="submit" disabled={pending}>
-            {pending ? 'Записываем...' : summary ? `Употребить ${summary}` : 'Употребить'}
+            {pending ? 'Записываем...' : review ? 'Подтвердить остаток' : summary ? `Употребить ${summary}` : 'Употребить'}
           </button>
+          {!product.needs_review && <button type="button" className="btn" disabled={pending}
+            onClick={() => { setReview(!review); setFormError('') }}>
+            {review ? 'Вернуться к расходу' : 'Указать остаток после сверки'}
+          </button>}
+          {!review && <button type="button" className="btn" disabled={pending}
+            onClick={() => reconcile(null)}>Не знаю расход · отметить для сверки</button>}
         </form>
       </div>
     </div>

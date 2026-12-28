@@ -51,7 +51,7 @@ export function ProductCard({
         )}
         {subtitle && <p className="card__place">{subtitle}</p>}
         <p className="card__meta">
-          <span>{formatAmount(product)}</span>
+          <span>{product.needs_review ? 'Нужно сверить' : formatAmount(product)}</span>
           <span className="card__dot" aria-hidden="true">
             ·
           </span>

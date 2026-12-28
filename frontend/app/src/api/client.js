@@ -129,6 +129,10 @@ export const authApi = {
 }
 
 export const pantryApi = {
+  reviewLot: (g, product, remaining) => request('/groups/' + g + '/products/' + product.id + '/review', {
+    method:'POST', body:{remaining, expected:product.remaining ?? product.quantity,
+      expected_review:!!product.needs_review},
+  }),
   undo: (g, id) => request('/groups/' + g + '/stock-actions/' + id + '/undo', {method:'POST'}),
   history: (g, before) => request('/groups/' + g + '/stock-actions' + (before ? '?before=' + before : '')),
   bases: () => request('/catalog/bases'),

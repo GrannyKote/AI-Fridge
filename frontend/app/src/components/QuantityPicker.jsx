@@ -26,7 +26,7 @@ export function ProductHead({ product, available }) {
       </div>
       <div>
         <h3 className="writeoff__name">{displayProductName(product.name)}</h3>
-        <p className="writeoff__stock">В наличии: {formatAmount({ ...product, remaining: available })}</p>
+        <p className="writeoff__stock">{product.needs_review ? 'До сверки было: ' : 'В наличии: '}{formatAmount({...product, remaining:available})}</p>
       </div>
     </div>
   )

@@ -87,6 +87,7 @@ def _products_statement():
     return (
         select(
             UserGroupProduct.id,
+            UserGroupProduct.needs_review,
             UserGroupProduct.id_product,
             Product.base_product_id,
             Product.variant_id,
@@ -158,7 +159,7 @@ def base_stock(session: Session, group_id: int):
     for row in list_products(session, group_id):
         base = row["base_product_id"]
         scale = units.scale(row["unit"])
-        if base is None or not scale or row["remaining"] <= 0 or row["best_before"] < today:
+        if row["needs_review"] or base is None or not scale or row["remaining"] <= 0 or row["best_before"] < today:
             continue
         unit, factor = scale
         key = (base, unit)
@@ -223,6 +224,7 @@ def _lot_key(row) -> tuple:
 def _merge_lot(rows: list[dict]) -> dict:
     rows = sorted(rows, key=lambda row: row["id"])
     first = dict(rows[0])
+    first["needs_review"] = any(row["needs_review"] for row in rows)
     first["quantity"] = sum((row["quantity"] for row in rows), Decimal(0))
     first["remaining"] = sum((row["remaining"] for row in rows), Decimal(0))
     prices = [row["price"] for row in rows if row["price"] is not None]
@@ -386,6 +388,35 @@ def _set_lot_remaining(session: Session, lot: list[dict], new_remaining: Decimal
         to_remove -= take
         session.flush()
         _update_flags(session, row["id"])
+
+
+def review_lot(session, group_id, item_id, payload):
+    session.execute(select(UserGroupProduct.id).where(
+        UserGroupProduct.id_user_group == group_id, UserGroupProduct.is_deleted.is_not(True),
+        UserGroupProduct.is_over.is_not(True)).order_by(UserGroupProduct.id).with_for_update()).all()
+    seed = get_product(session, group_id, item_id)
+    if not seed or seed["is_deleted"] or seed["is_over"]:
+        raise ValueError("Партия недоступна")
+    lot = _open_lot(session, group_id, seed)
+    merged = _merge_lot(lot)
+    if (merged["needs_review"] != payload.expected_review or
+            float(merged["remaining"]) != float(payload.expected)):
+        raise ValueError("Остаток изменился. Обновите кладовую")
+    unknown = payload.remaining is None
+    if unknown and merged["needs_review"]:
+        raise ValueError("Партия уже ожидает сверки")
+    if not unknown:
+        _set_lot_remaining(session, lot, payload.remaining)
+    lines = []
+    for row in lot:
+        record = session.get(UserGroupProduct, row["id"])
+        record.needs_review = unknown
+        actual = record.quantity - (row["quantity"] - row["remaining"])
+        lines.append(dict(lot=row["id"], previous=str(row["remaining"]),
+                          amount=None if unknown else str(actual)))
+    ledger.record(session, group_id, "unknown" if unknown else "correction", lines)
+    session.commit()
+    return dict(needs_review=unknown, remaining=payload.remaining)
 
 
 def update_pantry_item(
@@ -647,6 +678,8 @@ def _write_off_lot(session: Session, group_id: int, item_id: int, quantity: floa
         return None
 
     lot = _open_lot(session, group_id, seed)
+    if any(r["needs_review"] for r in lot):
+        raise ValueError("Сначала сверьте остаток")
     amount = _checked_amount(
         sum((Decimal(row["remaining"]) for row in lot), Decimal(0)),
         quantity,

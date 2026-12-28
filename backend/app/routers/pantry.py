@@ -16,6 +16,7 @@ from ..schemas import (
     ReceiptPreview,
     CategoryOut,
     ConsumptionCreate,
+    LotReview,
     PantryItemCreate,
     PantryItemOut,
     PantryItemUpdate,
@@ -34,6 +35,7 @@ router = APIRouter(prefix="/api", tags=["pantry"])
 
 def _to_item(row) -> PantryItemOut:
     return PantryItemOut(
+        needs_review=row["needs_review"],
         brand=row["brand"],
         package=None if row["package_id"] is None else dict(
             id=row["package_id"], kind=row["package_kind"], count=row["package_count"],
@@ -117,6 +119,14 @@ def search_products(
 
 
 group_router = APIRouter(dependencies=[Depends(require_group_member)])
+
+
+@group_router.post("/groups/{group_id}/products/{item_id}/review")
+def review_lot(group_id: int, item_id: int, payload: LotReview, session: Session = Depends(get_session)):
+    try:
+        return pantry.review_lot(session, group_id, item_id, payload)
+    except ValueError as error:
+        raise HTTPException(409, str(error)) from error
 
 
 @group_router.get("/groups/{group_id}/stock-actions")

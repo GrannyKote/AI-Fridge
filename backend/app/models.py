@@ -234,6 +234,7 @@ class ProductPackage(Base):
 
 class UserGroupProduct(Base):
     __tablename__ = "user_group_product"
+    needs_review: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     __table_args__ = (
         ForeignKeyConstraint(["package_id", "id_product"],
                              [f"{SCHEMA}.product_package.id", f"{SCHEMA}.product_package.id_product"]),

@@ -336,7 +336,7 @@ def check_schema():
 
     def snapshot():
         return [sql(f"SELECT to_jsonb(t) - 'brand_id' - 'package_id' - 'package_count' - 'status' - 'undone_at' "
-                    f"FROM {name} t ORDER BY id").all() for name in tables]
+                    f"- 'needs_review' FROM {name} t ORDER BY id").all() for name in tables]
 
     def preflight():
         query = Path("check_households.sql").read_text().replace("diplom_all", schema)
@@ -371,6 +371,7 @@ def check_schema():
     rejects("UPDATE user_group_purchase SET status='completed' WHERE id=1")
     rejects("UPDATE user_group_purchase SET status='other' WHERE id=1")
     assert sql("SELECT brand_id, package_id, package_count FROM user_group_product").all() == [(None, None, None)]
+    assert sql("SELECT needs_review FROM user_group_product").all() == [(False,)]
     for table in ("user_group_product_consumption", "user_group_product_waste"):
         assert sql(f"SELECT undone_at FROM {table}").all() == [(None,)]
     assert snapshot() == original
@@ -555,7 +556,7 @@ def check_schema():
             assert "непустой журнал" in str(exc)
         else:
             raise AssertionError("Откат уничтожил бы журнал")
-        assert sql("SELECT version_num FROM alembic_version").scalar() == "0032"
+        assert sql("SELECT version_num FROM alembic_version").scalar() == "0033"
         url = f"/api/groups/{group}/meals"
         meal = dict(name="Рис", portions=2, planned_at="2027-01-01T12:00:00",
                     ingredients=[dict(name="Рис", amount=150, unit="г"),
@@ -670,6 +671,24 @@ def check_schema():
             assert next(r for r in restored if r["id"] == product["id"])["remaining"] == 300
         assert undo(addition).status_code == 200
         print(schema, "undo meal / purchase / consumption / waste / concurrent retry OK", flush=True)
+        test_lot = client.post(path+"/products", headers=headers, json=dict(
+            name="Сверка", category="Крупы и макароны", quantity=400, unit_id=gram,
+            storage_place_id=1, best_before="2099-01-01")).json()
+        item_url = path+f"/products/{test_lot['id']}"
+        unknown = dict(remaining=None, expected=400, expected_review=False)
+        assert client.post(item_url+"/review", headers=other, json=unknown).status_code == 403
+        assert client.post(item_url+"/review", headers=headers, json=unknown).status_code == 200
+        assert latest()["kind"] == "unknown"
+        assert client.post(item_url+"/consumption", headers=headers, json={"quantity":10}).status_code == 422
+        assert client.post(item_url+"/review", headers=headers, json=unknown).status_code == 409
+        corrected = dict(remaining=250, expected=400, expected_review=True)
+        assert client.post(item_url+"/review", headers=headers, json=corrected).status_code == 200
+        assert latest()["kind"] == "correction"
+        assert sql(f"SELECT count(*) FROM user_group_product_consumption WHERE id_user_group_product={test_lot['id']}").scalar() == 0
+        assert client.post(item_url+"/review", headers=headers,
+            json=dict(remaining=0, expected=250, expected_review=False)).status_code == 200
+        assert not any(p["id"] == test_lot["id"] for p in client.get(path+"/products", headers=headers).json())
+        print(schema, "unknown / correction / zero without fake consumption OK", flush=True)
         print(schema, "meal calendar / stale edits / isolation OK", flush=True)
         print(schema, "purchase status / cancellation / stale request OK", flush=True)
     print(schema, "registration / access / parallel plan / seeds OK", flush=True)

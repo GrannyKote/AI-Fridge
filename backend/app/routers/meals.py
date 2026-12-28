@@ -40,7 +40,7 @@ def stock_index(session, group_id):
     for r in pantry.list_products(session, group_id):
         key = " ".join(r["product_name"].lower().split())
         result.setdefault(key, []).append((r["id"], r["unit"], str(r["remaining"]),
-                                            str(r["best_before"]), r["id_product"]))
+                                            str(r["best_before"]), r["id_product"], r["needs_review"]))
     return {k: sha256(json.dumps(v).encode()).hexdigest() for k, v in result.items()}
 
 
@@ -197,7 +197,7 @@ def consume(group_id: int, meal_id: int, version: int, body: Usage,
             continue
         base, factor = units.scale(item["unit"])
         left = required * factor
-        candidates = [lot for lot in lots if key(lot["product_name"]) == key(item["name"])
+        candidates = [lot for lot in lots if not lot["needs_review"] and key(lot["product_name"]) == key(item["name"])
                       and lot["best_before"] >= now.date() and units.scale(lot["unit"])
                       and units.scale(lot["unit"])[0] == base and available[lot["id"]] > 0]
         if len({lot["id_product"] for lot in candidates}) > 1:
