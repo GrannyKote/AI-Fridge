@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { pantryApi } from '../api/client.js'
 import { FormAlert } from './FormAlert.jsx'
-import { QuantityPicker, ProductHead, defaultPresetPortion } from './QuantityPicker.jsx'
+import { QuantityPicker, ProductHead } from './QuantityPicker.jsx'
+import { defaultPresetPortion } from '../lib/portions.js'
 import { actionAmount, amountError, parseAmount } from '../lib/pantry.js'
 import '../styles/dialog.css'
 
