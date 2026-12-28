@@ -160,8 +160,9 @@ export function MealCalendar({ groupId, onAdd }) {
     setDraft({...draft, ingredients:draft.ingredients.map((i, n) => n === index ? {...i, ...patch} : i)})
   }
 
-  return <details className="meals" onToggle={e => setOpen(e.currentTarget.open)}>
+  return <details id="meal-plan" className="meals" onToggle={e => setOpen(e.currentTarget.open)}>
     <summary>План блюд</summary>
+    <p>Добавьте блюда на выбранные дни. В сводке уточните остатки и перенесите недостающее в покупки.</p>
     <div className="meals-range">
       <label>С<input type="date" value={start} onChange={e => { setStart(e.target.value); setRows(null); setError('') }} /></label>
       <label>По<input type="date" value={end} onChange={e => { setEnd(e.target.value); setRows(null); setError('') }} /></label>
@@ -186,7 +187,7 @@ export function MealCalendar({ groupId, onAdd }) {
         onChange={e => setDraft({...draft, planned_at:e.target.value})} /></label>
       <label>Порции<input required type="number" min="1" max="1000" value={draft.portions}
         onChange={e => setDraft({...draft, portions:e.target.value})} /></label>
-      {draft.ingredients?.length > 0 && <label>Состав указан на порций:
+      {draft.ingredients?.length > 0 && <label>На сколько порций указан состав?
         <input type="number" min="1" max="1000" required value={draft.base_portions ?? draft.portions}
           onChange={e => setDraft({...draft, base_portions:e.target.value})} />
       </label>}

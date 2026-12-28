@@ -209,10 +209,17 @@ export default function ShoppingPage() {
             <button
               className="btn btn--accent"
               type="button"
-              onClick={() => setToast('Умный список в разработке')}
+              onClick={() => {
+                const plan = document.getElementById('meal-plan')
+                if (!plan) return
+                plan.open = true
+                plan.querySelector('summary')?.focus()
+                plan.scrollIntoView({block:'center'})
+              }}
+              disabled={!groupId}
             >
               <SparkIcon />
-              Сформировать умный список
+              Список по блюдам
             </button>
 
             <button
@@ -242,7 +249,7 @@ export default function ShoppingPage() {
                 <BagIcon />
               </div>
               <p className="empty__title">Список пуст</p>
-              <p className="empty__hint">Нажмите «Добавить в список»</p>
+              <p className="empty__hint">Выберите «Список по блюдам» и сверьте нужные продукты. Для ручной покупки нажмите «Добавить в список».</p>
             </div>
           )}
 

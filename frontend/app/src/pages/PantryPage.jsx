@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { pantryApi } from '../api/client.js'
 import { StockHistory } from '../components/StockHistory.jsx'
+import { Link } from 'react-router-dom'
 import { clearFilters, filteredProducts } from '../lib/pantryFilters.js'
 import { useAuth } from '../auth/useAuth.js'
 import { AddProductDialog } from '../components/AddProductDialog.jsx'
@@ -376,6 +377,8 @@ export default function PantryPage() {
             />
           </form>
 
+          {state === 'ready' && !products.length &&
+            <Link className="btn btn--ghost" to="/shopping">Начать со списка по блюдам</Link>}
           {groupId && <StockHistory groupId={groupId} key={groupId} products={products} />}
           <div className="filters">
             {(query || activeCategory !== 'all' || activePlace !== 'all') &&

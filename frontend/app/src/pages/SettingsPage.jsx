@@ -7,6 +7,8 @@ import { APP_VERSION } from '../lib/appVersion.js'
 import { useToast } from '../lib/useToast.js'
 import '../styles/pantry.css'
 import '../styles/settings.css'
+import '../styles/meals.css'
+import { Link } from 'react-router-dom'
 
 export default function SettingsPage() {
   const { user, signOut } = useAuth()
@@ -57,6 +59,22 @@ export default function SettingsPage() {
             </div>
           </section>
 
+          <details className="meals">
+            <summary>Как пользоваться приложением</summary>
+            <article><strong>Покупки и блюда</strong>
+              <p>Откройте «Список по блюдам». Выберите дни, добавьте блюдо, укажите порции и состав. Для повторного использования отметьте «Сохранить как новый рецепт».</p>
+              <p>Нажмите «Сверить». Ноль означает, что продукта нет. Если не уверены, выберите «Не знаю». Перенесите недостающее кнопкой «В список покупок», проверьте категорию и количество.</p>
+              <p>Назначьте день закупки. В день покупки нажмите «Рассчитать» и оставьте отмеченным только купленное. Неполную покупку продолжайте через «Докупить». После готовки проверьте расход в карточке блюда.</p>
+              <Link to="/shopping">Перейти к покупкам</Link>
+            </article>
+            <article><strong>Кладовая</strong>
+              <p>Нажмите название для правки, значок слева для выбора нескольких продуктов. Нажатие места хранения при выделении переносит выбранные продукты. Для обычной фильтрации сначала снимите выбор.</p>
+              <p>«Сбросить поиск и фильтры» возвращает все товары. Через значок приборов укажите расход или фактический остаток. Ошибочную операцию отмените в «Истории кладовой».</p>
+            </article>
+            <article><strong>Прогнозы и помощь</strong>
+              <p>В «Прогнозах» выберите тип и период. Прогноз не списывает продукты. Для обращения нажмите «Обратная связь» в шапке. Ответ ищите в «Новостях».</p>
+            </article>
+          </details>
           <div className="settings-footer">
             <section className="settings-about" aria-label="О приложении">
               <div className="settings-about__head">
@@ -67,8 +85,7 @@ export default function SettingsPage() {
                 <span className="settings-about__badge">{APP_VERSION}</span>
               </div>
               <p className="settings-about__text">
-                Умный помощник для учёта продуктов дома. Прогнозирует потребление,
-                предупреждает об истечении сроков, автоматически формирует список покупок.
+                Планируйте блюда, проверяйте остатки и собирайте список покупок.
               </p>
             </section>
 
