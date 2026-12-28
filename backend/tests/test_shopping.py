@@ -69,6 +69,28 @@ class CheckoutTests(unittest.TestCase):
         self.assertEqual(replaced.lines[0]["replaced"], "Рис")
         self.assertTrue(extra.lines[0]["unplanned"])
 
+    def test_extra_without_plan_and_retry(self):
+        from app.models import StockAction
+        self.db.add(UserGroup(id=1, name="Семья"))
+        self.db.add(Product(id=3, name="Пшено", id_product_category=1))
+        self.db.commit()
+        before = self.remaining()
+        payload = PurchaseCheckout(operation_id="extra_123", items=[dict(
+            id=-1, unplanned=True, quantity=150, storage_place_id=1, best_before=date.today(),
+            extra=dict(purchase_id=1, name="Пшено", product_id=3, category="Крупы", unit_id=1))])
+        for _ in range(2):
+            shopping.checkout_purchase(self.db, 1, payload, 1)
+        self.assertEqual(self.stock(), [150])
+        self.assertEqual(self.remaining(), before)
+        action, = self.db.scalars(select(StockAction)).all()
+        self.assertTrue(action.lines[0]["unplanned"])
+        self.assertIsNone(action.lines[0]["line"])
+        payload.operation_id = "extra_456"
+        payload.items[0].extra.purchase_id = 2
+        with self.assertRaises(shopping.OperationConflict):
+            shopping.checkout_purchase(self.db, 1, payload, 1)
+        self.assertEqual(self.stock(), [150])
+
     def test_wrong_replacement_unit(self):
         self.db.add(UnitOfMeasurement(id=2,name="мл"))
         self.db.add(Product(id=3,name="Жидкость",id_product_category=1,id_unit_of_measurement=2))

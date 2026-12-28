@@ -395,11 +395,14 @@ def _event(session, purchase, kind, operation_id, fingerprint=None, source="manu
     ))
 
 
-def checkout_purchase(session: Session, group_id: int, payload: PurchaseCheckout) -> None:
+def checkout_purchase(session: Session, group_id: int, payload: PurchaseCheckout, user_id=None) -> None:
     operation = payload.operation_id or str(uuid4())
     # Старые подтверждения без новых признаков сохраняют прежний отпечаток.
     legacy = all(not i.unplanned and i.replacement_id is None for i in payload.items)
-    omit = {"items":{"__all__":{"unplanned","replacement_id"}}} if legacy else None
+    fields = {"unplanned","replacement_id"} if legacy else set()
+    if not any(i.extra for i in payload.items):
+        fields.add("extra")
+    omit = {"items":{"__all__":fields}}
     digest = hashlib.sha256(payload.model_dump_json(exclude=omit).encode()).hexdigest()
     if payload.operation_id:
         # Блокировка группы сохраняется даже после закрытия последнего списка.
@@ -426,7 +429,20 @@ def checkout_purchase(session: Session, group_id: int, payload: PurchaseCheckout
             raise ValueError("Товар в списке повторяется")
         seen.add(item.id)
 
-        row = session.get(UserGroupPurchaseProduct, item.id)
+        if item.extra:
+            extra = item.extra
+            if not payload.operation_id or not user_id or not item.unplanned or item.id >= 0 or item.replacement_id:
+                raise ValueError("Проверьте внеплановую покупку")
+            if extra.purchase_id != purchase.id:
+                raise OperationConflict("Закупка изменилась. Обновите список")
+            product, category = catalog.ensure_product(session, extra.name, extra.category,
+                                                       extra.product_id, user_id=user_id)
+            # Не добавляем временную строку в план, даже если куплена часть упаковки.
+            row = UserGroupPurchaseProduct(id_user_group=group_id, id_user_group_purchase=purchase.id,
+                id_product=product.id, product_name=product.name, id_product_category=category.id,
+                id_unit_of_measurement=extra.unit_id)
+        else:
+            row = session.get(UserGroupPurchaseProduct, item.id)
         if (
             row is None
             or row.id_user_group != group_id
@@ -481,6 +497,8 @@ def checkout_purchase(session: Session, group_id: int, payload: PurchaseCheckout
             dict(lot=lot.id, amount=str(actual), line=row.id, unplanned=item.unplanned,
                  replaced=row.product_name if item.replacement_id else None)
         ], cycle_id=purchase.id)
+        if item.extra:
+            continue
         row.is_purchased = True
         # У остатка новый ID: повтор исходного запроса не зачислит его второй раз.
         if actual < row.quantity:

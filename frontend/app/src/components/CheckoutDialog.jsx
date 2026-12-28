@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { pantryApi, shoppingApi } from '../api/client.js'
 import { defaultBestBeforeOf, displayProductName, formatNumber } from '../lib/pantry.js'
 import { DateInput } from './DateInput.jsx'
+import { AddPurchaseDialog } from './AddPurchaseDialog.jsx'
 import { FormAlert } from './FormAlert.jsx'
 import { PackageFields } from './PackageFields.jsx'
 import { packagePayload } from '../lib/packages.js'
@@ -50,9 +51,19 @@ function toRows(items, places) {
   }))
 }
 
-export function CheckoutDialog({ groupId, items, onClose, onDone, title = 'Рассчитать покупки' }) {
+export function CheckoutDialog({ groupId, purchaseId, items, onClose, onDone, title = 'Рассчитать покупки' }) {
+  const [categories, setCategories] = useState(null)
+  const [extraKey] = useState(() => 'extra_' + crypto.getRandomValues(new Uint32Array(4)).join('_'))
+  function addExtra(draft) {
+    const [row] = toRows([draft], places)
+    const {purchase_id, name, category, product_id, unit_id} = draft
+    setRows(current => [...current, {...row, id:Math.min(0,...current.map(r => r.id))-1, unplanned:true,
+      extra:{purchase_id, name, category, product_id, unit_id}}])
+    setCategories(null)
+  }
   const [places, setPlaces] = useState([])
   const [rows, setRows] = useState(() => toRows(items, []))
+  const hasExtras = rows.some(r => r.extra)
   const [formError, setFormError] = useState('')
   const [pending, setPending] = useState(false)
   const [receipt, setReceipt] = useState(null)
@@ -80,14 +91,14 @@ export function CheckoutDialog({ groupId, items, onClose, onDone, title = 'Ра�
 
   useEffect(() => {
     function handleKeyDown(event) {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !categories) {
         onClose()
       }
     }
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [onClose])
+  }, [onClose, categories])
 
   useEffect(() => {
     let cancelled = false
@@ -194,6 +205,7 @@ export function CheckoutDialog({ groupId, items, onClose, onDone, title = 'Ра�
           .filter((row) => row.checked)
           .map((row) => ({
             id: row.id,
+            extra: row.extra,
             replacement_id: row.replacement?.id || null,
             unplanned: !!row.unplanned,
             quantity: row.pack ? null : Number(String(row.quantity).replace(',', '.')),
@@ -206,7 +218,7 @@ export function CheckoutDialog({ groupId, items, onClose, onDone, title = 'Ра�
             best_before: row.bestBefore,
             storage_place_id: Number(row.placeId),
           })),
-        receipt?.key,
+        receipt?.key || (rows.some(r => r.checked && r.extra) ? extraKey : undefined),
       )
       onDone(rows.filter((row) => row.checked).length)
     } catch (error) {
@@ -216,6 +228,8 @@ export function CheckoutDialog({ groupId, items, onClose, onDone, title = 'Ра�
     }
   }
 
+  if (categories) return <AddPurchaseDialog groupId={groupId} purchaseId={purchaseId}
+    draftOnly categories={categories} onClose={() => setCategories(null)} onCreated={addExtra} />
   return (
     <div className="dialog dialog--page" role="dialog" aria-modal="true" aria-labelledby="checkout-title">
       <div className="add">
@@ -229,7 +243,14 @@ export function CheckoutDialog({ groupId, items, onClose, onDone, title = 'Ра�
         </header>
 
         <form className="form add__form" onSubmit={handleSubmit} noValidate>
-          <details className="meals">
+          {purchaseId && <button type="button" disabled={pending || !places.length} onClick={async () => {
+            setPending(true)
+            try { setCategories(await pantryApi.categories()) }
+            catch (e) { setFormError(e.message) }
+            finally { setPending(false) }
+          }}>Добавить внеплановый товар</button>}
+          {hasExtras && <p>Внеплановые товары попадут только в факт покупки. Для нового импорта удалите их.</p>}
+          {!hasExtras && <details className="meals">
             <summary>Сверить с чеком, голосовой заметкой или доставкой</summary>
             <p>Выберите подтверждённый JSON стенда или ответ продавца. Отметки и количества совпавших строк заменятся. Проверьте их перед зачислением.</p>
             <input aria-label="Подтверждённый JSON" type="file" accept=".json,application/json"
@@ -250,7 +271,7 @@ export function CheckoutDialog({ groupId, items, onClose, onDone, title = 'Ра�
                 setRows(toRows(items, places)); setReceipt(null); setFormError('')
               }}>Вернуться к списку без импорта</button>
             </>}
-          </details>
+          </details>}
           {rows.map((row) => (
             <article className={`checkout-card${row.checked ? '' : ' is-off'}`} key={row.id}>
               <div className="checkout-card__head">
@@ -269,8 +290,10 @@ export function CheckoutDialog({ groupId, items, onClose, onDone, title = 'Ра�
                 </button>
                 <h3 className="checkout-card__name">{displayProductName(row.name)}</h3>
               </div>
+              {row.extra && <button type="button" disabled={pending}
+                onClick={() => setRows(current => current.filter(r => r.id !== row.id))}>Убрать внеплановый товар</button>}
               {row.checked ? <div>
-                {!row.fromMeal && !row.replacement && <label><input type="checkbox"
+                {!row.extra && !row.fromMeal && !row.replacement && <label><input type="checkbox"
                   checked={!!row.unplanned} onChange={e => patchRow(row.id,{unplanned:e.target.checked,options:[]})} />
                   Внеплановая покупка</label>}
                 {!row.unplanned && !row.replacement && <button type="button" disabled={pending}

@@ -347,8 +347,18 @@ class PurchaseFinish(BaseModel):
     pending_ids: list[int]
 
 
+class ExtraProduct(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    purchase_id: int = Field(gt=0)
+    name: str = Field(min_length=1, max_length=512)
+    category: str = Field(min_length=1, max_length=512)
+    product_id: int | None = Field(default=None, gt=0)
+    unit_id: int = Field(gt=0)
+
+
 class CheckoutItem(BaseModel):
     id: int
+    extra: ExtraProduct | None = None
     replacement_id: int | None = Field(default=None, gt=0)
     unplanned: bool = False
     brand: str | None = Field(default=None, max_length=128)

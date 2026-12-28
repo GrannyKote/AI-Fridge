@@ -16,7 +16,7 @@ const EMPTY_FORM = {
   quantity: '1',
 }
 
-export function AddPurchaseDialog({ groupId, purchaseId, categories, onClose, onCreated, initial }) {
+export function AddPurchaseDialog({ groupId, purchaseId, categories, onClose, onCreated, initial, draftOnly }) {
   const { bases, aliases } = useCatalog(groupId)
   const [form, setForm] = useState(() => initial ?
     {...EMPTY_FORM, name:initial.name, quantity:initial.quantity} : EMPTY_FORM)
@@ -126,7 +126,7 @@ export function AddPurchaseDialog({ groupId, purchaseId, categories, onClose, on
 
     setPending(true)
     try {
-      const created = await shoppingApi.add(groupId, {
+      const payload = {
         purchase_id: purchaseId,
         meal_source: initial?.source,
         name: displayProductName(form.name),
@@ -134,7 +134,12 @@ export function AddPurchaseDialog({ groupId, purchaseId, categories, onClose, on
         unit_id: Number(form.unitId),
         quantity: Number(form.quantity.replace(',', '.')),
         product_id: form.productId,
-      })
+      }
+      if (draftOnly) {
+        onCreated({...payload,unit:units.find(u => u.id === payload.unit_id)?.name})
+        return
+      }
+      const created = await shoppingApi.add(groupId, payload)
       onCreated(created)
     } catch (error) {
       setFormError(error.message)
@@ -151,7 +156,7 @@ export function AddPurchaseDialog({ groupId, purchaseId, categories, onClose, on
             <ArrowLeftIcon />
           </button>
           <h2 className="add__title" id="buy-title">
-            Добавить в список
+            {draftOnly ? 'Внеплановая покупка' : 'Добавить в список'}
           </h2>
         </header>
 

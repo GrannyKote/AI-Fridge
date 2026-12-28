@@ -101,10 +101,11 @@ def set_plan_date(
 def checkout_purchase(
     group_id: int,
     payload: PurchaseCheckout,
+    user_id: int = Depends(current_user_id),
     session: Session = Depends(get_session),
 ) -> None:
     try:
-        shopping.checkout_purchase(session, group_id, payload)
+        shopping.checkout_purchase(session, group_id, payload, user_id)
     except shopping.OperationConflict as error:
         raise HTTPException(409, str(error)) from error
     except ValueError as error:

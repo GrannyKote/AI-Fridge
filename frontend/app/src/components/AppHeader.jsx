@@ -29,6 +29,7 @@ export function AppHeader({ onToast }) {
   const [dialogProducts, setDialogProducts] = useState([])
   const [planOpen, setPlanOpen] = useState(false)
   const [checkoutOpen, setCheckoutOpen] = useState(false)
+  const [purchaseId, setPurchaseId] = useState(null)
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [newsOpen, setNewsOpen] = useState(false)
   const [unreadNews, setUnreadNews] = useState(0)
@@ -73,6 +74,7 @@ export function AppHeader({ onToast }) {
     ])
 
     setPlanDate(header?.plan_date ?? null)
+    setPurchaseId(header?.id ?? null)
     setItems(purchaseList)
     setAttention(mergeMatchingProducts(reminders))
   }, [groupId])
@@ -230,6 +232,7 @@ export function AppHeader({ onToast }) {
 
       {checkoutOpen && groupId && (
         <CheckoutDialog
+          purchaseId={purchaseId}
           groupId={groupId}
           items={items}
           onClose={() => setCheckoutOpen(false)}

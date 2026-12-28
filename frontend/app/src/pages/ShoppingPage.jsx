@@ -371,6 +371,7 @@ export default function ShoppingPage() {
 
       {topUp && (
         <CheckoutDialog
+          purchaseId={purchase?.id}
           title={purchase?.status === 'partial' ? 'Докупить по текущему списку' : 'Подтвердить покупки'}
           groupId={groupId}
           items={topUp}
