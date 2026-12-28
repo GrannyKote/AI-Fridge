@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { pantryApi, shoppingApi } from '../api/client.js'
-import { defaultBestBeforeOf, displayProductName, formatNumber } from '../lib/pantry.js'
+import { defaultBestBeforeOf, displayProductName, editableQuantity } from '../lib/pantry.js'
 import { DateInput } from './DateInput.jsx'
 import { AddPurchaseDialog } from './AddPurchaseDialog.jsx'
 import { FormAlert } from './FormAlert.jsx'
@@ -37,7 +37,7 @@ function toRows(items, places) {
     name: item.name,
     category: item.category,
     unit: item.unit ?? '',
-    quantity: formatNumber(item.quantity),
+    quantity: editableQuantity(item.quantity),
     needed: Number(item.quantity),
     categoryId:item.category_id,
     baseId:item.base_product_id,

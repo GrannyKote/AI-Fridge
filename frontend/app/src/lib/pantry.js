@@ -153,10 +153,15 @@ export function displayProductName(name) {
   return value ? value[0].toLocaleUpperCase('ru') + value.slice(1) : ''
 }
 
+// Не округлять исходное значение при открытии формы подтверждения.
+export function editableQuantity(value) {
+  return value == null ? '' : String(value)
+}
+
 export function formatNumber(value) {
   const number = Number(value)
 
-  return Number.isInteger(number) ? String(number) : String(Number(number.toFixed(3)))
+  return Number.isInteger(number) ? String(number) : String(Number(number.toPrecision(12)))
 }
 
 // Цену указывать необязательно, поэтому пустое значение превращается в пустую строку.
