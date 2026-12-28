@@ -9,3 +9,12 @@
 .meals button:first-of-type { background: var(--green-soft) }
 .meals button:disabled { opacity: .55 }
 .meals input[type=checkbox] { display: inline-block; width: 18px; min-height: 18px; vertical-align: middle; accent-color: var(--green) }
+.dish-library { margin: 16px 0; padding-block: 8px; border-block: 1px solid var(--border) }
+.dish-row { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 6px; margin: 8px 0; font-size: 14px }
+.dish-row b { white-space: nowrap }
+.dish-library .dish-row button { min-width: 44px; margin: 0 4px; font-size: 16px }
+.dish-library .dish-filters button { background: var(--surface-2); min-height: 44px }
+.dish-library .dish-filters button[aria-pressed=true], .dish-library .dish-choose { background: var(--green); color: #06210f; font-weight: 650 }
+.dish-library .dish-title:first-of-type { text-align: left; width: 100%; background: transparent; padding: 4px 0; font-weight: 650; font-size: 16px }
+.dish-library .dish-title small { font-size: 14px; font-weight: 400 }
+.dish-library .dish-choose { width: 100%; min-height: 46px }

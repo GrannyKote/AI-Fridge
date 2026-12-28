@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { mealsApi } from '../api/client.js'
 import { RecipeSchedule } from './RecipeSchedule.jsx'
+import { DishCatalog } from './DishCatalog.jsx'
 import { recipeText } from '../lib/recipeText.js'
 import { Replenishment } from './Replenishment.jsx'
 import { mealNeeds, shortage, purchaseDraft } from '../lib/mealNeeds.js'
@@ -138,6 +139,7 @@ export function MealCalendar({ groupId, onAdd }) {
   const [start, setStart] = useState(() => day(0))
   const [end, setEnd] = useState(() => day(6))
   const [draft, setDraft] = useState(null)
+  const [catalogOpen, setCatalogOpen] = useState(false)
   const [rows, setRows] = useState(null)
   const [recipes, setRecipes] = useState([])
   const [reviews, setReviews] = useState([])
@@ -239,8 +241,13 @@ export function MealCalendar({ groupId, onAdd }) {
       <button disabled={busy || !draft.name.trim()}>Сохранить</button>
       <button disabled={busy} type="button" onClick={() => setDraft(null)}>Назад</button>
     </form> : <>
+      {catalogOpen && start && end && start <= end && <DishCatalog key={groupId}
+        groupId={groupId} day={start} onClose={() => setCatalogOpen(false)}
+        onChoose={row => { setDraft(row); setCatalogOpen(false) }} />}
+      {!catalogOpen && <button disabled={busy || !start || !end || start > end}
+        onClick={() => setCatalogOpen(true)}>Выбрать из каталога</button>}
       <button disabled={busy || !start || !end || start > end}
-        onClick={() => setDraft({name:'', planned_at:start+'T18:00', portions:2})}>Добавить блюдо</button>
+        onClick={() => {setCatalogOpen(false); setDraft({name:'', planned_at:start+'T18:00', portions:2})}}>Добавить вручную</button>
       {!!recipes.length && start && end && start <= end && <RecipeSchedule groupId={groupId}
         key={start + end} recipes={recipes} start={start} end={end} onSaved={() => refresh(v => v + 1)} />}
       {rows?.length === 0 && <p>На эти дни блюд пока нет</p>}
