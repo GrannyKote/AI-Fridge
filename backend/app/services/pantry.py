@@ -15,7 +15,7 @@ from ..models import (
     UserGroupProductWaste,
 )
 from ..schemas import PantryItemCreate
-from . import catalog, storage
+from . import catalog, storage, units
 
 
 def list_categories(session: Session) -> Sequence[ProductCategory]:
@@ -31,11 +31,14 @@ def list_places(session: Session) -> Sequence[StoragePlace]:
 
 
 def search_products(session: Session, query: str, limit: int = 5):
-    prefix = query.strip().lower()
+    prefix = catalog.name_key(query)
+    key = catalog.sql_key(Product.name)
     statement = (
         select(
             Product.id,
             Product.name,
+            Product.base_product_id,
+            Product.variant_id,
             Product.id_product_category.label("category_id"),
             ProductCategory.name.label("category"),
             Product.expires_in,
@@ -44,7 +47,7 @@ def search_products(session: Session, query: str, limit: int = 5):
             Product.quantity,
         )
         .outerjoin(ProductCategory, ProductCategory.id == Product.id_product_category)
-        .order_by(Product.name)
+        .order_by((key == prefix).desc(), key, Product.id)
         .limit(limit)
     )
 
@@ -52,7 +55,7 @@ def search_products(session: Session, query: str, limit: int = 5):
         # Экранируем спецсимволы LIKE, чтобы они искались буквально.
         for symbol in ("\\", "%", "_"):
             prefix = prefix.replace(symbol, f"\\{symbol}")
-        statement = statement.where(func.lower(Product.name).like(f"{prefix}%", escape="\\"))
+        statement = statement.where(key.like(f"{prefix}%", escape="\\"))
 
     return session.execute(statement).mappings().all()
 
@@ -77,6 +80,8 @@ def _products_statement():
         select(
             UserGroupProduct.id,
             UserGroupProduct.id_product,
+            Product.base_product_id,
+            Product.variant_id,
             UserGroupProduct.product_name,
             UserGroupProduct.quantity,
             UserGroupProduct.price,
@@ -128,6 +133,27 @@ def list_products(session: Session, group_id: int):
         .order_by(UserGroupProduct.best_before, UserGroupProduct.id)
     )
     return session.execute(statement).mappings().all()
+
+
+def base_stock(session: Session, group_id: int):
+    """Сводка по сроку и размерности, не решение о пригодности для блюда."""
+    totals = {}
+    today = date.today()
+    for row in list_products(session, group_id):
+        base = row["base_product_id"]
+        scale = units.scale(row["unit"])
+        if base is None or not scale or row["remaining"] <= 0 or row["best_before"] < today:
+            continue
+        unit, factor = scale
+        key = (base, unit)
+        amounts = totals.setdefault(key, {})
+        variant = row["variant_id"]
+        amounts[variant] = amounts.get(variant, Decimal(0)) + row["remaining"] * factor
+    return [
+        dict(base_product_id=base, unit=unit, quantity=sum(amounts.values()),
+             variants=[dict(variant_id=v, quantity=q) for v, q in amounts.items()])
+        for (base, unit), amounts in totals.items()
+    ]
 
 
 def get_product(session: Session, group_id: int, item_id: int):
@@ -228,8 +254,6 @@ def resolve_unit_and_quantity(
 ) -> tuple[UnitOfMeasurement, Decimal]:
     """Явные unit_id/quantity из запроса или значения по умолчанию из справочника product."""
     resolved_unit_id = unit_id
-    if resolved_unit_id is not None and session.get(UnitOfMeasurement, resolved_unit_id) is None:
-        resolved_unit_id = None
     if (
         resolved_unit_id is None
         and product is not None
@@ -245,8 +269,14 @@ def resolve_unit_and_quantity(
 
     resolved_quantity = quantity
     if resolved_quantity is None and product is not None and product.quantity is not None:
-        resolved_quantity = float(product.quantity)
-    if resolved_quantity is None or resolved_quantity <= 0:
+        resolved_quantity = product.quantity
+        if product.id_unit_of_measurement != unit.id:
+            source = (session.get(UnitOfMeasurement, product.id_unit_of_measurement)
+                      if product.id_unit_of_measurement is not None else None)
+            if source is None:
+                raise ValueError("Укажите количество: исходная единица неизвестна")
+            resolved_quantity = units.convert(resolved_quantity, source.name, unit.name)
+    if resolved_quantity is None or not Decimal(str(resolved_quantity)).is_finite() or resolved_quantity <= 0:
         raise ValueError("Укажите количество больше нуля")
 
     return unit, Decimal(str(resolved_quantity))
@@ -291,10 +321,7 @@ def create_pantry_item(
 
 
 def _names_differ(old: str, new: str) -> bool:
-    return (
-        catalog.capitalized_name(old).strip().lower()
-        != catalog.capitalized_name(new).strip().lower()
-    )
+    return catalog.name_key(old) != catalog.name_key(new)
 
 
 def _mark_lot_mistake(session: Session, group_id: int, lot: list[dict]) -> None:
@@ -348,7 +375,6 @@ def update_pantry_item(
 
     if _names_differ(seed["product_name"], new_name):
         _mark_lot_mistake(session, group_id, lot)
-        session.commit()
         return create_pantry_item(session, group_id, payload, user_id)
 
     product, category = catalog.ensure_product(
@@ -360,6 +386,12 @@ def update_pantry_item(
         unit_id=payload.unit_id,
         quantity=payload.quantity,
     )
+    if unit.id != seed["id_unit_of_measurement"]:
+        # У расхода и списания нет собственного unit_id. Не меняем смысл истории.
+        if any(row["quantity"] != row["remaining"] for row in lot):
+            raise ValueError("У партии уже есть расход или списание. Сохраните исходную единицу.")
+        lot = [dict(row, remaining=units.convert(row["remaining"], seed["unit"], unit.name))
+               for row in lot]
     price = money(payload.price)
     storage_place_id = storage.resolve_storage_place_id(
         session,
@@ -373,6 +405,8 @@ def update_pantry_item(
         record = session.get(UserGroupProduct, row["id"])
         record.id_product = product.id
         record.product_name = new_name
+        if unit.id != seed["id_unit_of_measurement"]:
+            record.quantity = row["remaining"]
         record.id_unit_of_measurement = unit.id
         record.id_product_category = category.id
         record.id_storage_place = storage_place_id

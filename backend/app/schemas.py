@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -23,6 +24,7 @@ class GroupOut(BaseModel):
 
     id: int
     name: str
+    data_mode: Literal["real", "demo", "legacy"]
 
 
 class UserOut(BaseModel):
@@ -48,6 +50,8 @@ class UnitOut(BaseModel):
 
     id: int
     name: str
+    base_unit: str | None = None
+    factor: int | None = None
 
 
 class PlaceOut(BaseModel):
@@ -57,7 +61,48 @@ class PlaceOut(BaseModel):
     name: str
 
 
-class ProductSuggestionOut(BaseModel):
+class BaseProductCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=512)
+    category_id: int = Field(gt=0)
+
+
+class ProductVariantCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=512)
+    fat_percent: Decimal | None = Field(default=None, ge=0, le=100, decimal_places=2)
+
+
+class VariantOut(BaseModel):
+    id: int
+    name: str
+    fat_percent: float | None
+
+
+class BaseProductOut(BaseModel):
+    id: int
+    name: str
+    category_id: int
+    category: str
+    variants: list[VariantOut]
+
+
+class ProductClassification(BaseModel):
+    base_product_id: int | None
+    variant_id: int | None
+
+
+class VariantStockOut(BaseModel):
+    variant_id: int | None
+    quantity: float
+
+
+class BaseStockOut(BaseModel):
+    base_product_id: int
+    unit: str
+    quantity: float
+    variants: list[VariantStockOut]
+
+
+class ProductSuggestionOut(ProductClassification):
     id: int
     name: str
     category_id: int | None = None
@@ -69,7 +114,7 @@ class ProductSuggestionOut(BaseModel):
     quantity: float | None = None
 
 
-class PantryItemOut(BaseModel):
+class PantryItemOut(ProductClassification):
     id: int
     product_id: int | None = None
     name: str
@@ -136,6 +181,7 @@ class UsageSeriesOut(BaseModel):
 
 
 class ProductUsageOut(BaseModel):
+    product_id: int | None = None
     name: str
     category: str | None = None
     category_id: int | None = None
@@ -161,11 +207,11 @@ class PurchaseCreate(BaseModel):
     name: str = Field(min_length=1, max_length=512)
     category: str = Field(min_length=1, max_length=512)
     unit_id: int
-    quantity: float = Field(gt=0)
+    quantity: float = Field(gt=0, allow_inf_nan=False)
     product_id: int | None = None
 
 
-class PurchaseOut(BaseModel):
+class PurchaseOut(ProductClassification):
     id: int
     name: str
     quantity: float

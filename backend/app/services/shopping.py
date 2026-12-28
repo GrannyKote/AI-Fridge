@@ -11,6 +11,7 @@ from ..models import (
     ProductCategory,
     StoragePlace,
     UnitOfMeasurement,
+    UserGroup,
     UserGroupProduct,
     UserGroupPurchase,
     UserGroupPurchaseProduct,
@@ -25,6 +26,8 @@ def _product_statement():
         select(
             UserGroupPurchaseProduct.id,
             UserGroupPurchaseProduct.product_name,
+            Product.base_product_id,
+            Product.variant_id,
             UserGroupPurchaseProduct.quantity,
             UserGroupPurchaseProduct.id_product_category,
             ProductCategory.name.label("category_name"),
@@ -44,7 +47,9 @@ def _product_statement():
     )
 
 
-def _open_purchase(session: Session, group_id: int) -> UserGroupPurchase | None:
+def _open_purchase(
+    session: Session, group_id: int, *, lock: bool = False
+) -> UserGroupPurchase | None:
     statement = (
         select(UserGroupPurchase)
         .where(
@@ -54,13 +59,18 @@ def _open_purchase(session: Session, group_id: int) -> UserGroupPurchase | None:
         .order_by(UserGroupPurchase.id.desc())
         .limit(1)
     )
+    if lock:
+        statement = statement.with_for_update()
     return session.scalars(statement).first()
 
 
 def _ensure_open_purchase(
     session: Session, group_id: int, created_at: datetime
 ) -> UserGroupPurchase:
-    purchase = _open_purchase(session, group_id)
+    # Если списка ещё нет, блокировать можно только строку домохозяйства.
+    if session.scalar(select(UserGroup.id).where(UserGroup.id == group_id).with_for_update()) is None:
+        raise ValueError("Группа не найдена")
+    purchase = _open_purchase(session, group_id, lock=True)
     if purchase is not None:
         return purchase
 
@@ -81,6 +91,7 @@ def list_purchases(session: Session, group_id: int):
     statement = (
         _product_statement()
         .where(
+            UserGroupPurchaseProduct.id_user_group == group_id,
             UserGroupPurchaseProduct.id_user_group_purchase == purchase.id,
             UserGroupPurchaseProduct.is_deleted.is_not(True),
             UserGroupPurchaseProduct.is_purchased.is_not(True),
@@ -134,12 +145,14 @@ def create_purchase(
 
 
 def delete_purchase_product(session: Session, group_id: int, item_id: int) -> bool:
+    purchase = _open_purchase(session, group_id, lock=True)
+    if purchase is None:
+        return False
     item = session.get(UserGroupPurchaseProduct, item_id)
     if item is None or item.id_user_group != group_id or item.is_deleted or item.is_purchased:
         return False
 
-    purchase = session.get(UserGroupPurchase, item.id_user_group_purchase)
-    if purchase is None or purchase.actual_date is not None:
+    if item.id_user_group_purchase != purchase.id:
         return False
 
     item.is_deleted = True
@@ -170,7 +183,8 @@ def set_plan_date(session: Session, group_id: int, plan_date: date) -> UserGroup
 
 
 def checkout_purchase(session: Session, group_id: int, payload: PurchaseCheckout) -> None:
-    purchase = _open_purchase(session, group_id)
+    # Сериализуем подтверждения одного списка до чтения признака is_purchased.
+    purchase = _open_purchase(session, group_id, lock=True)
     if purchase is None:
         raise ValueError("Нет открытого списка покупок")
 
@@ -196,13 +210,14 @@ def checkout_purchase(session: Session, group_id: int, payload: PurchaseCheckout
         if place is None:
             raise ValueError("Место хранения не найдено")
 
+        actual = Decimal(str(item.quantity))
         session.add(
             UserGroupProduct(
                 id_user_group=group_id,
                 id_product=row.id_product,
                 product_name=catalog.capitalized_name(row.product_name),
                 id_unit_of_measurement=row.id_unit_of_measurement,
-                quantity=Decimal(str(item.quantity)),
+                quantity=actual,
                 price=money(item.price),
                 best_before=item.best_before,
                 id_product_category=row.id_product_category,
@@ -210,6 +225,29 @@ def checkout_purchase(session: Session, group_id: int, payload: PurchaseCheckout
             )
         )
         row.is_purchased = True
+        # У остатка новый ID: повтор исходного запроса не зачислит его второй раз.
+        if actual < row.quantity:
+            session.add(UserGroupPurchaseProduct(
+                id_user_group=group_id,
+                id_user_group_purchase=purchase.id,
+                id_product=row.id_product,
+                product_name=row.product_name,
+                id_unit_of_measurement=row.id_unit_of_measurement,
+                id_product_category=row.id_product_category,
+                quantity=row.quantity - actual,
+                create_date_time=now,
+            ))
 
-    purchase.actual_date = now
+    session.flush()
+    pending = session.scalar(
+        select(UserGroupPurchaseProduct.id)
+        .where(
+            UserGroupPurchaseProduct.id_user_group_purchase == purchase.id,
+            UserGroupPurchaseProduct.is_deleted.is_not(True),
+            UserGroupPurchaseProduct.is_purchased.is_not(True),
+        )
+        .limit(1)
+    )
+    if pending is None:
+        purchase.actual_date = now
     session.commit()

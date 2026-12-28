@@ -2,15 +2,17 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from ..database import get_session
-from ..dependencies import current_user_id
+from ..dependencies import current_user_id, require_group_member
 from ..schemas import PlanDateUpdate, PurchaseCheckout, PurchaseCreate, PurchaseHeaderOut, PurchaseOut
 from ..services import catalog, shopping
 
-router = APIRouter(prefix="/api", tags=["shopping"])
+router = APIRouter(prefix="/api", tags=["shopping"], dependencies=[Depends(require_group_member)])
 
 
 def _to_item(row) -> PurchaseOut:
     return PurchaseOut(
+        base_product_id=row["base_product_id"],
+        variant_id=row["variant_id"],
         id=row["id"],
         name=catalog.capitalized_name(row["product_name"]),
         quantity=float(row["quantity"]),

@@ -1,0 +1,71 @@
+"""Изолированная проверка PostgreSQL и двух одновременных подтверждений через API."""
+
+import tempfile
+import unittest
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+from unittest.mock import patch
+
+import pgserver
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+
+import test_shopping
+from app.models import UserGroup, UserGroupUser
+from app.routers import shopping
+
+
+class ConcurrentCheckout(test_shopping.CheckoutTests):
+    def test_same_request_twice(self):
+        self.db.add_all([
+            UserGroup(id=1, name="Тест"),
+            UserGroupUser(id_user=1, id_user_group=1),
+        ])
+        self.db.commit()
+        app = FastAPI()
+        app.include_router(shopping.router)
+        app.dependency_overrides[shopping.current_user_id] = lambda: 1
+
+        def get_session():
+            with Session(self.engine, autoflush=False, expire_on_commit=False) as db:
+                yield db
+
+        app.dependency_overrides[shopping.get_session] = get_session
+        barrier = Barrier(2)
+
+        def submit(_):
+            with TestClient(app) as client:
+                barrier.wait(timeout=10)
+                return client.post("/api/groups/1/purchase/checkout", json={"items": [{
+                    "id": 1, "quantity": 125.5, "storage_place_id": 1,
+                    "best_before": "2027-01-01",
+                }]}).status_code
+
+        with ThreadPoolExecutor(2) as pool:
+            self.assertEqual(sorted(pool.map(submit, range(2))), [204, 422])
+        with TestClient(app) as client:
+            response = client.get("/api/groups/1/purchases")
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(
+                {item["name"]: item["quantity"] for item in response.json()},
+                {"Рис": 174.5, "Гречка": 300},
+            )
+        self.assertEqual(self.stock(), [125.5])
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as directory:
+        server = pgserver.get_server(directory)
+        try:
+            def isolated_database(_):
+                name = "checkout_" + uuid.uuid4().hex
+                server.psql("CREATE DATABASE " + name)
+                return create_engine(server.get_uri(name).replace("postgresql://", "postgresql+psycopg://"))
+
+            with patch.object(test_shopping, "create_engine", isolated_database):
+                unittest.main(verbosity=2)
+        finally:
+            server.cleanup()

@@ -129,6 +129,7 @@ export const authApi = {
 }
 
 export const pantryApi = {
+  bases: () => request('/catalog/bases'),
   categories: () => request('/categories'),
   places: () => request('/places'),
   units: () => request('/units'),

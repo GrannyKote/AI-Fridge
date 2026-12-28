@@ -40,7 +40,10 @@ def create_with_group(
     session.add(user)
     session.flush()
 
-    group = UserGroup(name=settings.default_group_name)
+    group = UserGroup(
+        name=settings.default_group_name,
+        data_mode="demo" if settings.is_demo else "real",
+    )
     session.add(group)
     session.flush()
 

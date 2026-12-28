@@ -12,6 +12,7 @@ def create_access_token(user: User) -> str:
     issued_at = datetime.now().astimezone()
     payload = {
         "sub": str(user.id),
+        "aud": settings.db_schema,
         "login": user.login,
         "iat": issued_at,
         "exp": issued_at + timedelta(hours=settings.jwt_ttl_hours),
@@ -23,7 +24,8 @@ def read_user_id(token: str) -> int:
     """Достаёт id пользователя из токена. ValueError — токен просрочен или подделан."""
     try:
         payload = jwt.decode(
-            token, settings.jwt_secret, algorithms=[settings.jwt_algorithm]
+            token, settings.jwt_secret, algorithms=[settings.jwt_algorithm],
+            audience=settings.db_schema,
         )
     except jwt.ExpiredSignatureError as error:
         raise ValueError("Вход устарел, войдите заново") from error

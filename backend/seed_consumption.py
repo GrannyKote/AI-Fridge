@@ -5,8 +5,7 @@
 не видны в кладовой, но дают данные для вкладки «Потребление».
 
 Использование:
-    python seed_consumption.py                # пользователь demo
-    python seed_consumption.py --login ivan
+    DB_SCHEMA=diplom_demo python seed_consumption.py --login demo
 """
 
 import argparse
@@ -14,7 +13,7 @@ import random
 from datetime import datetime, timedelta
 from decimal import Decimal
 
-from sqlalchemy import delete, or_, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database import engine
@@ -26,7 +25,7 @@ from app.models import (
     UserGroupProductConsumption,
     UserGroupProductWaste,
 )
-from app.services import storage, users
+from app.services import demo, storage, users
 
 WINDOW_DAYS = 90
 
@@ -90,24 +89,6 @@ def reference(session: Session, categories: dict[str, int]) -> tuple[dict, dict]
     return units, products
 
 
-def clear_history(session: Session, group_id: int) -> None:
-    """Удаляет ранее сгенерированную историю: полностью закрытые строки."""
-    closed = select(UserGroupProduct.id).where(
-        UserGroupProduct.id_user_group == group_id,
-        UserGroupProduct.is_over.is_(True),
-        or_(
-            UserGroupProduct.is_consumed.is_(True),
-            UserGroupProduct.is_wasted.is_(True),
-        ),
-    )
-
-    for model in (UserGroupProductConsumption, UserGroupProductWaste):
-        session.execute(delete(model).where(model.id_user_group_product.in_(closed)))
-
-    session.execute(delete(UserGroupProduct).where(UserGroupProduct.id.in_(closed)))
-    session.flush()
-
-
 def generate(session: Session, group_id: int, plan, model, flags: dict, refs, now) -> int:
     """Создаёт закрытые строки кладовой и записи списания к ним."""
     units, products, categories = refs
@@ -162,6 +143,7 @@ def main() -> None:
     parser.add_argument("--login", default="demo")
     parser.add_argument("--seed", type=int, default=7)
     args = parser.parse_args()
+    demo.require_demo_schema()
 
     random.seed(args.seed)
 
@@ -170,10 +152,13 @@ def main() -> None:
         if user is None:
             raise SystemExit(f"Пользователь {args.login} не найден")
 
-        groups = users.list_groups(session, user.id)
-        if not groups:
-            raise SystemExit(f"У пользователя {args.login} нет группы")
-        group = groups[0]
+        group = demo.locked_group(session, user.id)
+        for model in (UserGroupProductConsumption, UserGroupProductWaste):
+            history = select(model.id).join(
+                UserGroupProduct, UserGroupProduct.id == model.id_user_group_product
+            ).where(UserGroupProduct.id_user_group == group.id).limit(1)
+            if session.scalar(history) is not None:
+                raise SystemExit("История уже существует. Используйте новую демо-группу.")
 
         categories = {
             category.name: category.id for category in session.scalars(select(ProductCategory))
@@ -184,7 +169,6 @@ def main() -> None:
 
         units, products = reference(session, categories)
         refs = (units, products, categories)
-        clear_history(session, group.id)
 
         now = datetime.now()
         eaten = generate(

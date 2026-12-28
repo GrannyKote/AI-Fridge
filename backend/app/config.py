@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     postgres_port: int = Field(default=5432, validation_alias="POSTGRES_PORT")
     postgres_db: str = Field(default="diplom", validation_alias="POSTGRES_DB")
     db_schema: str = "diplom_all"
+
     default_group_name: str = "Новая группа пользователей"
     # Ключ подписи JWT. На проде задаётся через JWT_SECRET в .env.
     jwt_secret: str = "dev-secret-change-me"
@@ -30,6 +31,10 @@ class Settings(BaseSettings):
         "http://127.0.0.1",
     ]
     cors_origin_regex: str = r"https?://.*"
+
+    @property
+    def is_demo(self) -> bool:
+        return self.db_schema == "diplom_demo"
 
     @property
     def database_url(self) -> str:

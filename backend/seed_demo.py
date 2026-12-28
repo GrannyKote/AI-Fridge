@@ -1,20 +1,21 @@
 """Наполняет кладовую демо-продуктами.
 
 Использование:
-    python seed_demo.py                      # пользователь demo / demo123
-    python seed_demo.py --login ivan         # для существующего пользователя
+    DB_SCHEMA=diplom_demo python seed_demo.py --login demo
 """
 
 import argparse
 from datetime import date, timedelta
 from decimal import Decimal
 
-from sqlalchemy import delete, select
+from getpass import getpass
+
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database import engine
 from app.models import Product, ProductCategory, UnitOfMeasurement, UserGroupProduct
-from app.services import storage, users
+from app.services import demo, storage, users
 
 UNITS = ["шт", "г", "мл"]
 
@@ -57,11 +58,13 @@ def ensure_units(session: Session) -> dict[str, int]:
 
 
 def ensure_products(session: Session, categories: dict[str, int]) -> dict[str, int]:
+    from app.services.catalog import classify_new
     existing = {product.name: product.id for product in session.scalars(select(Product))}
 
     for name, category, *_ in DEMO_PRODUCTS:
         if name not in existing:
             product = Product(name=name, id_product_category=categories[category])
+            classify_new(session, product)
             session.add(product)
             session.flush()
             existing[name] = product.id
@@ -72,21 +75,22 @@ def ensure_products(session: Session, categories: dict[str, int]) -> dict[str, i
 def main() -> None:
     parser = argparse.ArgumentParser(description="Демо-данные для кладовой")
     parser.add_argument("--login", default="demo")
-    parser.add_argument("--password", default="demo123")
     args = parser.parse_args()
+    demo.require_demo_schema()
 
     with Session(engine) as session:
         user = users.find_by_login(session, args.login)
 
         if user is None:
-            user, group = users.create_with_group(session, args.login, args.password)
-            print(f"Создан пользователь {user.login} с группой «{group.name}»")
-        else:
-            groups = users.list_groups(session, user.id)
-            if not groups:
-                raise SystemExit(f"У пользователя {user.login} нет группы")
-            group = groups[0]
-            print(f"Используем пользователя {user.login} и группу «{group.name}»")
+            password = getpass("Пароль нового демо-пользователя: ")
+            if not 6 <= len(password) <= 256:
+                raise SystemExit("Длина пароля: 6–256 символов")
+            user, _ = users.create_with_group(session, args.login, password)
+        group = demo.locked_group(session, user.id)
+        if session.scalar(select(UserGroupProduct.id).where(
+            UserGroupProduct.id_user_group == group.id
+        ).limit(1)) is not None:
+            raise SystemExit("Группа уже содержит данные. Используйте новую демо-группу.")
 
         categories = {
             category.name: category.id for category in session.scalars(select(ProductCategory))
@@ -97,10 +101,6 @@ def main() -> None:
 
         units = ensure_units(session)
         products = ensure_products(session, categories)
-
-        session.execute(
-            delete(UserGroupProduct).where(UserGroupProduct.id_user_group == group.id)
-        )
 
         today = date.today()
         for name, category, quantity, unit, days in DEMO_PRODUCTS:

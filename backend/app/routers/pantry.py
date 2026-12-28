@@ -4,8 +4,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from ..database import get_session
-from ..dependencies import current_user_id
+from ..dependencies import current_user_id, require_group_member
 from ..schemas import (
+    BaseProductOut,
+    BaseStockOut,
     CategoryOut,
     ConsumptionCreate,
     PantryItemCreate,
@@ -19,12 +21,15 @@ from ..schemas import (
     WasteCreate,
 )
 from ..services import catalog, pantry, stats
+from ..services.units import scale
 
 router = APIRouter(prefix="/api", tags=["pantry"])
 
 
 def _to_item(row) -> PantryItemOut:
     return PantryItemOut(
+        base_product_id=row["base_product_id"],
+        variant_id=row["variant_id"],
         id=row["id"],
         product_id=row["id_product"],
         name=catalog.capitalized_name(row["product_name"]),
@@ -58,12 +63,21 @@ def categories(session: Session = Depends(get_session)) -> list[CategoryOut]:
 
 @router.get("/units", response_model=list[UnitOut])
 def units(session: Session = Depends(get_session)) -> list[UnitOut]:
-    return [UnitOut.model_validate(item) for item in pantry.list_units(session)]
+    result = []
+    for item in pantry.list_units(session):
+        base, factor = scale(item.name) or (None, None)
+        result.append(UnitOut(id=item.id, name=item.name, base_unit=base, factor=factor))
+    return result
 
 
 @router.get("/places", response_model=list[PlaceOut])
 def places(session: Session = Depends(get_session)) -> list[PlaceOut]:
     return [PlaceOut.model_validate(item) for item in pantry.list_places(session)]
+
+
+@router.get("/catalog/bases", response_model=list[BaseProductOut])
+def base_products(session: Session = Depends(get_session)):
+    return catalog.hierarchy(session)
 
 
 @router.get("/products/search", response_model=list[ProductSuggestionOut])
@@ -77,6 +91,8 @@ def search_products(
         quantity = row.get("quantity")
         items.append(
             ProductSuggestionOut(
+                base_product_id=row["base_product_id"],
+                variant_id=row["variant_id"],
                 id=row["id"],
                 name=catalog.capitalized_name(row["name"]),
                 category_id=row.get("category_id"),
@@ -90,22 +106,25 @@ def search_products(
     return items
 
 
-@router.get("/groups/{group_id}/products", response_model=list[PantryItemOut])
+group_router = APIRouter(dependencies=[Depends(require_group_member)])
+
+
+@group_router.get("/groups/{group_id}/products", response_model=list[PantryItemOut])
 def products(group_id: int, session: Session = Depends(get_session)) -> list[PantryItemOut]:
     return [_to_item(row) for row in pantry.merge_lots(pantry.list_products(session, group_id))]
 
 
-@router.get("/groups/{group_id}/reminders", response_model=list[PantryItemOut])
+@group_router.get("/groups/{group_id}/reminders", response_model=list[PantryItemOut])
 def reminders(group_id: int, session: Session = Depends(get_session)) -> list[PantryItemOut]:
     return [_to_item(row) for row in pantry.merge_lots(pantry.list_reminders(session, group_id))]
 
 
-@router.post("/groups/{group_id}/reminders/seen", status_code=status.HTTP_204_NO_CONTENT)
+@group_router.post("/groups/{group_id}/reminders/seen", status_code=status.HTTP_204_NO_CONTENT)
 def reminders_seen(group_id: int, session: Session = Depends(get_session)) -> None:
     pantry.mark_reminders_seen(session, group_id)
 
 
-@router.post(
+@group_router.post(
     "/groups/{group_id}/products",
     response_model=PantryItemOut,
     status_code=status.HTTP_201_CREATED,
@@ -124,7 +143,7 @@ def add_product(
     return _to_item(created)
 
 
-@router.patch("/groups/{group_id}/products/{item_id}", response_model=PantryItemOut)
+@group_router.patch("/groups/{group_id}/products/{item_id}", response_model=PantryItemOut)
 def update_product(
     group_id: int,
     item_id: int,
@@ -143,7 +162,7 @@ def update_product(
     return _to_item(updated)
 
 
-@router.post("/groups/{group_id}/products/move", response_model=list[PantryItemOut])
+@group_router.post("/groups/{group_id}/products/move", response_model=list[PantryItemOut])
 def move_products(
     group_id: int,
     payload: PantryMoveCreate,
@@ -162,7 +181,7 @@ def move_products(
     return [_to_item(row) for row in updated]
 
 
-@router.post(
+@group_router.post(
     "/groups/{group_id}/products/{item_id}/consumption",
     response_model=PantryItemOut,
     status_code=status.HTTP_201_CREATED,
@@ -184,7 +203,7 @@ def consume_product(
     return _to_item(updated)
 
 
-@router.get("/groups/{group_id}/usage", response_model=UsageStatsOut)
+@group_router.get("/groups/{group_id}/usage", response_model=UsageStatsOut)
 def usage_stats(
     group_id: int,
     period: Literal["day", "week", "month", "quarter", "year"] = "week",
@@ -193,7 +212,7 @@ def usage_stats(
     return UsageStatsOut(**stats.usage(session, group_id, period))
 
 
-@router.post(
+@group_router.post(
     "/groups/{group_id}/products/{item_id}/waste",
     response_model=PantryItemOut,
     status_code=status.HTTP_201_CREATED,
@@ -215,3 +234,11 @@ def waste_product(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Продукт не найден")
 
     return _to_item(updated)
+
+
+@group_router.get("/groups/{group_id}/base-stock", response_model=list[BaseStockOut])
+def base_stock(group_id: int, session: Session = Depends(get_session)):
+    return pantry.base_stock(session, group_id)
+
+
+router.include_router(group_router)

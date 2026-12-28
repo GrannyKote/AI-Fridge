@@ -6,7 +6,8 @@ from datetime import datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .catalog import capitalized_name
+from .catalog import capitalized_name, name_key
+from .units import scale
 from ..models import (
     ProductCategory,
     UnitOfMeasurement,
@@ -32,6 +33,7 @@ def _fetch(session: Session, model, group_id: int, since: datetime):
             model.quantity,
             model.date_time,
             UserGroupProduct.product_name,
+            UserGroupProduct.id_product,
             UserGroupProduct.id_product_category,
             ProductCategory.name.label("category"),
             UnitOfMeasurement.name.label("unit"),
@@ -51,29 +53,32 @@ def _fetch(session: Session, model, group_id: int, since: datetime):
         )
     )
 
-    return session.execute(statement).mappings().all()
+    return [_normalized(row) for row in session.execute(statement).mappings()]
+
+
+def _normalized(row):
+    base, factor = scale(row["unit"]) or (row["unit"], 1)
+    return dict(row, unit=base, quantity=row["quantity"] * factor)
+
+
+def _product_key(row):
+    return (row["id_product"], row["id_product_category"],
+            name_key(row["product_name"]), row["unit"])
 
 
 def _categories(eaten, wasted) -> list[dict]:
-    totals: dict[tuple[int | None, str], dict[str, float]] = defaultdict(
+    totals = defaultdict(
         lambda: {"consumed": 0.0, "wasted": 0.0}
-    )
-    units: dict[tuple[int | None, str], dict[str | None, float]] = defaultdict(
-        lambda: defaultdict(float)
     )
 
     for rows, key_name in ((eaten, "consumed"), (wasted, "wasted")):
         for row in rows:
-            key = (row["id_product_category"], row["category"] or "Без категории")
+            key = (row["id_product_category"], row["category"] or "Без категории", row["unit"])
             quantity = float(row["quantity"])
             totals[key][key_name] += quantity
-            units[key][row["unit"]] += quantity
 
     result = []
-    for (category_id, name), amounts in totals.items():
-        # У категории могут встречаться разные единицы измерения — берём ту,
-        # в которой прошло больше всего.
-        unit = max(units[(category_id, name)].items(), key=lambda item: item[1])[0]
+    for (category_id, name, unit), amounts in totals.items():
         result.append(
             {
                 "id": category_id,
@@ -87,17 +92,17 @@ def _categories(eaten, wasted) -> list[dict]:
     return sorted(result, key=lambda item: item["consumed"] + item["wasted"], reverse=True)
 
 
-def _series(rows, start: datetime, period_days: int) -> dict[str, dict]:
+def _series(rows, start: datetime, period_days: int) -> dict[tuple, dict]:
     bucket_seconds = period_days * 86_400 / BUCKETS
-    series: dict[str, dict] = {}
+    series = {}
 
     for row in rows:
-        name = capitalized_name(row["product_name"])
-        item = series.get(name)
+        key = _product_key(row)
+        item = series.get(key)
 
         if item is None:
             item = {"entries": 0, "total": 0.0, "buckets": [0.0] * BUCKETS}
-            series[name] = item
+            series[key] = item
 
         quantity = float(row["quantity"])
         index = int((row["date_time"] - start).total_seconds() / bucket_seconds)
@@ -118,20 +123,21 @@ def _series(rows, start: datetime, period_days: int) -> dict[str, dict]:
 def _products(eaten, wasted, start: datetime, period_days: int) -> list[dict]:
     consumption = _series(eaten, start, period_days)
     waste = _series(wasted, start, period_days)
-    view: dict[str, dict] = {}
+    view = {}
 
     for rows in (eaten, wasted):
         for row in rows:
-            name = capitalized_name(row["product_name"])
+            key = _product_key(row)
 
-            if name not in view:
-                view[name] = {
-                    "name": name,
+            if key not in view:
+                view[key] = {
+                    "product_id": row["id_product"],
+                    "name": capitalized_name(row["product_name"]),
                     "category": row["category"],
                     "category_id": row["id_product_category"],
                     "unit": row["unit"],
-                    "consumption": consumption.get(name),
-                    "waste": waste.get(name),
+                    "consumption": consumption.get(key),
+                    "waste": waste.get(key),
                 }
 
     return sorted(

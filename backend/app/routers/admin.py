@@ -5,6 +5,9 @@ from sqlalchemy.orm import Session
 from ..database import get_session
 from ..dependencies import current_admin_id
 from ..schemas import (
+    ProductClassification,
+    BaseProductCreate,
+    ProductVariantCreate,
     AdminFeedbackDetailOut,
     AdminFeedbackListItemOut,
     AdminFeedbackReplyCreate,
@@ -16,11 +19,42 @@ from ..schemas import (
     AdminUserListItemOut,
     AdminUserPasswordUpdate,
 )
+from ..services import catalog
 from ..services import feedback as feedback_service
 from ..services import news as news_service
 from ..services import users as users_service
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
+
+
+@router.post("/catalog/bases", status_code=201)
+def create_base(payload: BaseProductCreate, session: Session = Depends(get_session),
+                _: int = Depends(current_admin_id)):
+    try:
+        return catalog.add_entry(session, payload)
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
+
+
+@router.post("/catalog/bases/{base_id}/variants", status_code=201)
+def create_variant(base_id: int, payload: ProductVariantCreate,
+                   session: Session = Depends(get_session), _: int = Depends(current_admin_id)):
+    try:
+        return catalog.add_entry(session, payload, base_id)
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
+
+
+@router.put("/products/{product_id}/classification", status_code=204)
+def set_classification(
+    product_id: int, payload: ProductClassification,
+    session: Session = Depends(get_session), _: int = Depends(current_admin_id),
+) -> Response:
+    try:
+        catalog.bind_product(session, product_id, payload.base_product_id, payload.variant_id)
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
+    return Response(status_code=204)
 
 
 @router.get("/users", response_model=list[AdminUserListItemOut])

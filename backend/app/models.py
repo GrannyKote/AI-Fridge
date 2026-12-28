@@ -3,8 +3,11 @@ from decimal import Decimal
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     Date,
     DateTime,
+    ForeignKey,
+    ForeignKeyConstraint,
     Integer,
     LargeBinary,
     Numeric,
@@ -12,6 +15,7 @@ from sqlalchemy import (
     String,
     Text,
     Time,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -61,10 +65,18 @@ class LoginAttempt(Base):
 # заполняется из последовательности и однозначно определяет строку.
 class UserGroup(Base):
     __tablename__ = "user_group"
-    __table_args__ = {"schema": SCHEMA}
+    __table_args__ = (
+        CheckConstraint(
+            "data_mode IN ('legacy', 'demo')" if settings.is_demo
+            else "data_mode IN ('legacy', 'real')",
+            name="ck_user_group_data_mode",
+        ),
+        {"schema": SCHEMA},
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     name: Mapped[str] = mapped_column(String(256), nullable=False)
+    data_mode: Mapped[str] = mapped_column(String(8), nullable=False, server_default="legacy")
 
 
 class UserGroupUser(Base):
@@ -84,9 +96,47 @@ class ProductCategory(Base):
     name: Mapped[str] = mapped_column(String(512), nullable=False)
 
 
+class BaseProduct(Base):
+    __tablename__ = "base_product"
+    __table_args__ = (
+        UniqueConstraint("id_product_category", "name"),
+        UniqueConstraint("id", "id_product_category"),
+        {"schema": SCHEMA},
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(512))
+    id_product_category: Mapped[int] = mapped_column(ForeignKey(f"{SCHEMA}.product_category.id"))
+
+
+class ProductVariant(Base):
+    __tablename__ = "product_variant"
+    __table_args__ = (
+        UniqueConstraint("base_product_id", "name"),
+        UniqueConstraint("id", "base_product_id"),
+        CheckConstraint("fat_percent BETWEEN 0 AND 100"),
+        {"schema": SCHEMA},
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    base_product_id: Mapped[int] = mapped_column(ForeignKey(f"{SCHEMA}.base_product.id"))
+    name: Mapped[str] = mapped_column(String(512))
+    fat_percent: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
+
+
 class Product(Base):
     __tablename__ = "product"
-    __table_args__ = {"schema": SCHEMA}
+    __table_args__ = (
+        ForeignKeyConstraint(["base_product_id", "id_product_category"],
+                             [f"{SCHEMA}.base_product.id", f"{SCHEMA}.base_product.id_product_category"]),
+        ForeignKeyConstraint(["variant_id", "base_product_id"],
+                             [f"{SCHEMA}.product_variant.id", f"{SCHEMA}.product_variant.base_product_id"]),
+        CheckConstraint("variant_id IS NULL OR base_product_id IS NOT NULL"),
+        {"schema": SCHEMA},
+    )
+
+    base_product_id: Mapped[int | None] = mapped_column(Integer)
+    variant_id: Mapped[int | None] = mapped_column(Integer)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     name: Mapped[str] = mapped_column(String(512), nullable=False)

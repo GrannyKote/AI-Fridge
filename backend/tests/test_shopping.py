@@ -1,0 +1,90 @@
+"""Регрессия частичной покупки. Тесты не подключаются к базе приложения."""
+
+import unittest
+from datetime import date, datetime
+from decimal import Decimal
+
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session
+
+from app.database import Base
+from app.models import (
+    SCHEMA, Product, ProductCategory, StoragePlace, UnitOfMeasurement,
+    UserGroupProduct, UserGroupPurchase, UserGroupPurchaseProduct,
+)
+from app.schemas import PurchaseCheckout
+from app.services import shopping
+
+
+class CheckoutTests(unittest.TestCase):
+    def setUp(self):
+        self.engine = create_engine("sqlite://").execution_options(
+            schema_translate_map={SCHEMA: None}
+        )
+        self.addCleanup(self.engine.dispose)
+        Base.metadata.create_all(self.engine)
+        self.db = Session(self.engine, autoflush=False, expire_on_commit=False)
+        self.addCleanup(self.db.close)
+        now = datetime.now()
+        self.db.add_all([
+            UnitOfMeasurement(id=1, name="г"),
+            ProductCategory(id=1, name="Крупы"),
+            StoragePlace(id=1, name="Шкаф"),
+            UserGroupPurchase(id=1, id_user_group=1, plan_date=date.today(), create_date_time=now),
+        ])
+        for key, name in [(1, "Рис"), (2, "Гречка")]:
+            self.db.add(Product(id=key, name=name, id_product_category=1))
+            self.db.add(UserGroupPurchaseProduct(
+                id_user_group=1, id_user_group_purchase=1, id_product=key,
+                product_name=name, id_unit_of_measurement=1, id_product_category=1,
+                quantity=Decimal("300"), create_date_time=now,
+            ))
+        self.db.commit()
+
+    def checkout(self, *items):
+        payload = PurchaseCheckout(items=[
+            dict(id=key, quantity=amount, storage_place_id=1, best_before=date.today())
+            for key, amount in items
+        ])
+        shopping.checkout_purchase(self.db, 1, payload)
+        self.db.expire_all()
+
+    def remaining(self):
+        return {r["product_name"]: r["quantity"] for r in shopping.list_purchases(self.db, 1)}
+
+    def stock(self):
+        return list(self.db.scalars(select(UserGroupProduct.quantity).order_by(UserGroupProduct.id)))
+
+    def test_partial_then_retry_then_finish(self):
+        self.checkout((1, 300))
+        self.assertEqual(self.remaining(), {"Гречка": 300})
+        self.assertEqual(shopping.get_purchase_header(self.db, 1).id, 1)
+        with self.assertRaises(ValueError):
+            self.checkout((1, 300))
+        self.db.rollback()
+        self.assertEqual(self.stock(), [300])
+        self.checkout((2, 500))
+        self.assertEqual(self.stock(), [300, 500])
+        self.assertIsNone(shopping.get_purchase_header(self.db, 1))
+
+    def test_short_quantity_keeps_only_difference(self):
+        self.checkout((1, 125.5), (2, 300))
+        self.assertEqual(self.remaining(), {"Рис": Decimal("174.5")})
+        rest = shopping.list_purchases(self.db, 1)[0]
+        self.assertNotEqual(rest["id"], 1)
+        self.checkout((rest["id"], 174.5))
+        self.assertEqual(self.stock(), [Decimal("125.5"), 300, Decimal("174.5")])
+        self.assertIsNone(shopping.get_purchase_header(self.db, 1))
+
+    def test_deleted_line_does_not_keep_list_open(self):
+        shopping.delete_purchase_product(self.db, 1, 2)
+        self.checkout((1, 350))
+        self.assertIsNone(shopping.get_purchase_header(self.db, 1))
+        self.assertEqual(self.stock(), [350])
+
+    def test_invalid_batch_rolls_back(self):
+        with self.assertRaises(ValueError):
+            self.checkout((1, 100), (999, 300))
+        self.db.rollback()
+        self.assertEqual(self.stock(), [])
+        self.assertEqual(self.remaining(), {"Рис": 300, "Гречка": 300})

@@ -191,6 +191,16 @@ export function defaultQuantityForUnit(unitName) {
   return DEFAULT_QUANTITY_BY_UNIT[unitName] ?? '1'
 }
 
+export function quantityForUnitChange(form, units, target, editing = false) {
+  const source = units.find((item) => String(item.id) === form.unitId)
+  if (!source?.base_unit || source.base_unit !== target?.base_unit) {
+    return editing || !target ? '' : defaultQuantityForUnit(target.name)
+  }
+  const value = Number(form.quantity.replace(',', '.'))
+  if (!Number.isFinite(value) || value <= 0) return ''
+  return String(Number(((value * source.factor) / target.factor).toPrecision(15)))
+}
+
 // В карточке показываем остаток: часть продукта могли уже употребить или списать.
 export function formatAmount(item) {
   const value = formatNumber(item.remaining ?? item.quantity)

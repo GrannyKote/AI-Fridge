@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { pantryApi, shoppingApi } from '../api/client.js'
-import { defaultQuantityForUnit, displayProductName } from '../lib/pantry.js'
+import { withCatalog } from '../lib/catalog.js'
+import { useCatalog } from '../lib/useCatalog.js'
+import { displayProductName, quantityForUnitChange } from '../lib/pantry.js'
 import { FormAlert } from './FormAlert.jsx'
 import { SuggestInput } from './SuggestInput.jsx'
 import { ArrowLeftIcon } from './icons.jsx'
@@ -15,6 +17,7 @@ const EMPTY_FORM = {
 }
 
 export function AddPurchaseDialog({ groupId, categories, onClose, onCreated }) {
+  const bases = useCatalog()
   const [form, setForm] = useState(EMPTY_FORM)
   const [units, setUnits] = useState([])
   const [nameSuggestions, setNameSuggestions] = useState([])
@@ -64,24 +67,26 @@ export function AddPurchaseDialog({ groupId, categories, onClose, onCreated }) {
       return undefined
     }
 
+    let active = true
     const timer = setTimeout(async () => {
       try {
-        const found = await pantryApi.searchProducts(query)
+        const found = withCatalog(await pantryApi.searchProducts(query), bases, query)
+        if (!active) return
         setNameSuggestions(
           found.map((product) => ({
-            key: product.id,
+            key: product.id ?? product.suggestionKey,
             label: displayProductName(product.name),
-            meta: product.category ?? '',
+            meta: [product.category, product.hint].filter(Boolean).join(' · '),
             product,
           })),
         )
       } catch {
-        setNameSuggestions([])
+        if (active) setNameSuggestions([])
       }
     }, 250)
 
-    return () => clearTimeout(timer)
-  }, [form.name])
+    return () => { active = false; clearTimeout(timer) }
+  }, [form.name, bases])
 
   function update(patch) {
     setForm((current) => ({ ...current, ...patch }))
@@ -180,7 +185,7 @@ export function AddPurchaseDialog({ groupId, categories, onClose, onCreated }) {
                 className="field__input field__select"
                 value={form.category}
                 onChange={(event) => {
-                  update({ category: event.target.value })
+                  update({ category: event.target.value, productId: null })
                   clearError('category')
                 }}
               >
@@ -230,7 +235,7 @@ export function AddPurchaseDialog({ groupId, categories, onClose, onCreated }) {
                     const unit = units.find((item) => String(item.id) === unitId)
                     update({
                       unitId,
-                      quantity: defaultQuantityForUnit(unit?.name),
+                      quantity: quantityForUnitChange(form, units, unit),
                     })
                     clearError('unitId')
                     clearError('quantity')

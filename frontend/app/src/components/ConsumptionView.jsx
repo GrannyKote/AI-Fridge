@@ -196,7 +196,7 @@ export function ConsumptionView({ groupId, refreshKey }) {
 
             <ul className="usage__list">
               {categories.map((category) => (
-                <li className="usage__row" key={category.name}>
+                <li className="usage__row" key={JSON.stringify([category.id, category.name, category.unit])}>
                   <span className="usage__emoji" aria-hidden="true">
                     {categoryView(category.name, category.id ?? 0).emoji}
                   </span>
@@ -233,7 +233,7 @@ export function ConsumptionView({ groupId, refreshKey }) {
                 const onlyWaste = !product.consumption && product.waste
 
                 return (
-                  <article className="ucard" key={product.name}>
+                  <article className="ucard" key={JSON.stringify([product.product_id, product.category_id, product.name, product.unit])}>
                     <header className="ucard__head">
                       <span className="usage__emoji" aria-hidden="true">
                         {categoryView(product.category, product.category_id ?? 0).emoji}

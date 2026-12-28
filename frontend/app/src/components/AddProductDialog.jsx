@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { pantryApi } from '../api/client.js'
+import { withCatalog } from '../lib/catalog.js'
+import { useCatalog } from '../lib/useCatalog.js'
 import {
   FALLBACK_UNITS,
   dateAfterDays,
@@ -7,6 +9,7 @@ import {
   defaultQuantityForUnit,
   displayProductName,
   formatNumber,
+  quantityForUnitChange,
 } from '../lib/pantry.js'
 import { DateInput } from './DateInput.jsx'
 import { FormAlert } from './FormAlert.jsx'
@@ -108,7 +111,7 @@ function suggestionOf(product, key) {
   return {
     key,
     label: displayProductName(product.name),
-    meta: product.category ?? '',
+    meta: [product.category, product.hint].filter(Boolean).join(' · '),
     product,
   }
 }
@@ -181,6 +184,7 @@ export function AddProductDialog({
   onUpdated,
 }) {
   const isEdit = editProduct != null
+  const bases = useCatalog()
   const initialUnits = catalogUnitsOf(unitsProp)
   const [form, setForm] = useState(() =>
     isEdit
@@ -278,19 +282,21 @@ export function AddProductDialog({
 
     setNameSuggestions(localSuggestions(products, query))
 
+    let active = true
     const timer = setTimeout(async () => {
       try {
-        const found = await pantryApi.searchProducts(query)
+        const found = withCatalog(await pantryApi.searchProducts(query), bases, query)
+        if (!active) return
         if (found.length > 0) {
-          setNameSuggestions(found.map((product) => suggestionOf(product, product.id)))
+          setNameSuggestions(found.map((product) => suggestionOf(product, product.id ?? product.suggestionKey)))
         }
       } catch {
-        setNameSuggestions(localSuggestions(products, query))
+        if (active) setNameSuggestions(localSuggestions(products, query))
       }
     }, 250)
 
-    return () => clearTimeout(timer)
-  }, [form.name, products])
+    return () => { active = false; clearTimeout(timer) }
+  }, [form.name, products, bases])
 
   useEffect(() => {
     const typed = form.name.trim().toLowerCase()
@@ -298,12 +304,14 @@ export function AddProductDialog({
       return
     }
 
-    const match = nameSuggestions.find(
-      (item) => item.label.trim().toLowerCase() === typed,
+    const matches = nameSuggestions.filter(
+      (item) => item.label.trim().toLowerCase() === typed &&
+        (!form.category || item.product.category === form.category),
     )
-    if (!match) {
+    if (matches.length !== 1 || form.productId != null) {
       return
     }
+    const match = matches[0]
 
     const nextProductId = match.product.id ?? null
     const nextCategory = match.product.category ?? ''
@@ -527,7 +535,7 @@ export function AddProductDialog({
                 className="field__input field__select"
                 value={form.category}
                 onChange={(event) => {
-                  update({ category: event.target.value })
+                  update({ category: event.target.value, productId: null })
                   clearError('category')
                 }}
               >
@@ -577,14 +585,7 @@ export function AddProductDialog({
                     setAmountTouched(true)
                     const unitId = event.target.value
                     const unit = units.find((item) => String(item.id) === unitId)
-                    update(
-                      isEdit
-                        ? { unitId }
-                        : {
-                            unitId,
-                            quantity: defaultQuantityForUnit(unit?.name),
-                          },
-                    )
+                    update({ unitId, quantity: quantityForUnitChange(form, units, unit, isEdit) })
                     clearError('unitId')
                     clearError('quantity')
                   }}
