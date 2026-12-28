@@ -40,6 +40,7 @@
     <fieldset id="sources">
       <div class="grid">
         <label>Снять чек на камеру<input id="photo" type="file" accept="image/*" capture="environment"></label>
+        <label>Фото этикетки продукта (читаемый текст)<input id="label" type="file" accept="image/*"></label>
         <label>Выбрать фото или PDF<input id="file" type="file" accept="image/*,application/pdf,.pdf"></label>
         <label>Выбрать аудиофайл<input id="voice" type="file" accept="audio/*,.webm"></label>
       </div>
@@ -93,6 +94,13 @@
       </div>
       <p class="scores meta"></p>
       <p class="amount meta"></p>
+      <div class="row">
+        <label>Количество<input class="qty" inputmode="decimal"></label>
+        <label>Единица<select class="unit"><option value="">Не указана</option>
+          <option>г</option><option>кг</option><option>мл</option><option>л</option>
+          <option>шт</option><option>уп</option><option>бут</option></select></label>
+        <label>Стоимость строки<input class="price" inputmode="decimal"></label>
+      </div>
       <label>Итоговое название<input class="name" type="text"></label>
       <div class="row">
         <label><input class="selected" type="checkbox"> Включить в результат</label>
@@ -104,7 +112,7 @@
 <script>
   'use strict';
   const $ = id => document.getElementById(id);
-  const sources = {photo: 'Камера', file: 'Файл', voice: 'Голос'};
+  const sources = {photo: 'Камера', file: 'Файл', voice: 'Голос', label: 'Этикетка'};
   const methods = {pdf_text: 'текст PDF, без OCR', manual: 'ручной ввод', asr: 'нет оценки слов', ocr: 'нет оценки OCR'};
   const micAvailable = Boolean(window.MediaRecorder && navigator.mediaDevices?.getUserMedia);
   let draft = null, busy = false, recorder = null, recorded = null;
@@ -196,7 +204,16 @@
     const match = manual ? null : percent(line.match_score);
     const below = match !== null && !line.proposed_name ? ' (ниже порога)' : '';
     field('scores').textContent = `Чтение: ${read ?? reason} · Совпадение с каталогом: ${match ?? 'нет кандидата'}${below}`;
-    field('amount').textContent = `Количество: ${line.quantity ?? '—'} · Единица: ${line.unit || '—'} · Цена: ${line.price ?? '—'}`;
+    const numeric = input => {
+      const value = input.value.trim().replace(',', '.');
+      return !value ? null : /^\d+(\.\d+)?$/.test(value) ? Number(value) : 'invalid';
+    };
+    field('qty').value = line.quantity ?? '';
+    field('unit').value = line.unit ?? '';
+    field('price').value = line.price ?? '';
+    for (const key of ['qty','unit','price']) field(key).oninput = () => edit(line.id, {
+      amount: {quantity:numeric(field('qty')), unit:field('unit').value || null, price:numeric(field('price'))}
+    });
     const name = field('name'), selected = field('selected');
     name.value = line.final_name ?? '';
     selected.checked = Boolean(line.selected);
@@ -268,7 +285,7 @@
     if (blob === recorded) recorded = null;
     await listDrafts();
   }
-  for (const [id, source] of Object.entries({photo: 'photo', file: 'file', voice: 'voice'})) {
+  for (const [id, source] of Object.entries({photo: 'photo', file: 'file', voice: 'voice', label: 'label'})) {
     $(id).onchange = () => {
       const blob = $(id).files[0];
       $(id).value = '';

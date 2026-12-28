@@ -383,6 +383,15 @@ def recognize(path: Path, source: str) -> tuple[str, list[dict]]:
         segments, _ = _whisper().transcribe(str(path), language="ru", word_timestamps=True)
         engine = f"faster-whisper/{version('faster-whisper')}:{_WHISPER_MODEL}-int8"
         rows = _voice(segments)
+    elif source == "label":
+        engine = f"easyocr/{version('easyocr')}:label"
+        rows = []
+        for raw, scores in _ocr(prepare._gray(path)):
+            measure = _QUANTITY.search(raw)
+            qty, unit = _parts(measure[0])[1:3] if measure else (None, None)
+            row = _row(raw, scores, "ocr", (raw, qty, unit, None))
+            if row["proposed_name"]:
+                rows.append(row)
     elif source == "file" and path.suffix.lower() == ".pdf":
         engine, rows = _pdf(path)
     elif source in {"file", "photo"}:

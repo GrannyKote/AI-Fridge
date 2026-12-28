@@ -24,7 +24,7 @@ def suffix(data: bytes, source: str) -> str:
         >>> suffix(b'%PDF-1.7', 'file')
         '.pdf'
     """
-    if source not in ("photo", "file", "voice") or not data:
+    if source not in ("photo", "file", "voice", "label") or not data:
         abort(400, "Выберите файл и способ ввода")
     if source == "voice":
         return ".audio"  # PyAV определяет контейнер по содержимому.
@@ -131,7 +131,7 @@ def create_app(db_path: Path | None = None):
                 abort(503, "Не удалось выполнить распознавание. Проверьте файл, веса и журнал запуска.")
             with store.connection(path, write=True) as db:
                 draft_id = store.create_draft(db, source, version, MATCHER_VERSION, lines)
-                if source != "voice":
+                if source in ("file", "photo"):
                     shutil.copyfile(tmp.name, inbox / f"{draft_id}{ext}")
                 payload = with_keep(store.detail(db, draft_id))
                 return payload, 201
@@ -168,13 +168,26 @@ def create_app(db_path: Path | None = None):
     @app.patch("/api/drafts/<int:draft_id>/lines/<int:line_id>")
     def edit(draft_id, line_id):
         """Сохранить правку на месте; удалённая строка не может воскреснуть."""
-        patch = fields("final_name", "selected", "deleted")
+        patch = fields("final_name", "selected", "deleted", "amount")
         with store.connection(path, write=True) as db:
             check_open(db, draft_id)
             row = db.execute("SELECT deleted FROM line WHERE draft_id=? AND id=?",
                              (draft_id, line_id)).fetchone()
             if not row or (row["deleted"] and patch != {"deleted": True}):
                 abort(404, "Активная строка не найдена")
+            if "amount" in patch:
+                amount = patch.pop("amount")
+                if not isinstance(amount, dict) or set(amount) != {"quantity", "unit", "price"}:
+                    abort(400, "Проверьте поля количества и цены")
+                qty, unit, price = amount["quantity"], amount["unit"], amount["price"]
+                if unit not in (None, "г", "кг", "л", "мл", "шт", "бут", "уп"):
+                    abort(400, "Неизвестная единица")
+                if qty is not None and (type(qty) not in (int, float) or not 0 < qty <= 1e9):
+                    abort(400, "Проверьте количество")
+                if price is not None and (type(price) not in (int, float) or not 0 <= price <= 1e9):
+                    abort(400, "Проверьте цену")
+                db.execute("INSERT OR REPLACE INTO corrected_amount VALUES (?,?,?,?)",
+                           (line_id, qty, unit, price))
             for key, value in patch.items():  # ключи проверены в fields()
                 db.execute(f"UPDATE line SET {key}=? WHERE draft_id=? AND id=?",
                            (value, draft_id, line_id))

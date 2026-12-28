@@ -17,6 +17,9 @@ CREATE TABLE IF NOT EXISTS line (
     final_name TEXT NOT NULL, selected INTEGER NOT NULL, deleted INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS line_draft ON line(draft_id);
+CREATE TABLE IF NOT EXISTS corrected_amount (
+    line_id INTEGER PRIMARY KEY REFERENCES line(id), quantity REAL, unit TEXT, price REAL
+);
 CREATE TABLE IF NOT EXISTS receipt_export (
     draft_id INTEGER PRIMARY KEY REFERENCES draft(id), operation_id TEXT NOT NULL UNIQUE
 );
@@ -64,10 +67,16 @@ def detail(db, draft_id):
     if draft is None:
         raise KeyError("Разбор не найден")
     rows = db.execute(
-        "SELECT * FROM line WHERE draft_id=? AND NOT deleted ORDER BY id", (draft_id,)
+        """SELECT l.*, c.line_id AS corrected, c.quantity AS fixed_quantity,
+                  c.unit AS fixed_unit, c.price AS fixed_price
+           FROM line l LEFT JOIN corrected_amount c ON c.line_id=l.id
+           WHERE l.draft_id=? AND NOT l.deleted ORDER BY l.id""", (draft_id,)
     )
     return dict(draft, confirmed=bool(draft["confirmed"]),
-                lines=[dict(r, selected=bool(r["selected"])) for r in rows])
+                lines=[dict(r, selected=bool(r["selected"]), **{
+                    k: r["fixed_" + k] if r["corrected"] else r[k]
+                    for k in ("quantity", "unit", "price")
+                }) for r in rows])
 
 
 def feedback(db):

@@ -30,6 +30,26 @@ class ReviewTest(unittest.TestCase):
         draft = response.get_json()
         return f"/api/drafts/{draft['id']}", [r["id"] for r in draft["lines"]]
 
+    def test_label_corrections(self):
+        with patch("recognize.prepare._gray", return_value=None), patch(
+            "recognize._ocr", return_value=[("МОЛОКО 900 мл", [.98]), ("Рис 1 кг", [.95])]
+        ):
+            result = self.client.post("/api/drafts?source=label", data=b"\xff\xd8\xfffixture").json
+        self.assertFalse(result["has_original"])
+        milk, rice = result["lines"]
+        self.assertEqual((milk["quantity"], milk["unit"], milk["price"]), (900, "мл", None))
+        url = f"/api/drafts/{result['id']}"
+        line = url + f"/lines/{milk['id']}"
+        amount = dict(quantity=0.93, unit="л", price=79)
+        for bad in [dict(quantity=-1), dict(price=True), dict(unit="???")]:
+            self.assertEqual(self.client.patch(line, json={"amount":amount | bad}).status_code, 400)
+        self.assertEqual(self.client.patch(line, json={"amount":amount}).status_code, 200)
+        self.client.patch(url + f"/lines/{rice['id']}", json={"deleted":True})
+        self.client = create_app(self.db).test_client()
+        item, = self.client.post(url + "/confirm").json["items"]
+        self.assertEqual(item, dict(amount, name="молоко", line_id=milk["id"]))
+        self.assertEqual(self.client.patch(line, json={"amount":amount}).status_code, 409)
+
     def test_correct_restart_repeat_confirm(self):
         """Проверить автосохранение, неизменность предсказания и повторную выдачу."""
         url, (i,) = self.open([prediction("малако")])
