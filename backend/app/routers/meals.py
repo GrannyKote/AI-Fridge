@@ -1,7 +1,8 @@
 """Календарное время задаётся в местном времени семьи."""
 from datetime import date, datetime, time
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, Field, NaiveDatetime
+from pydantic import BaseModel, ConfigDict, Field, NaiveDatetime, model_validator
+from typing import Literal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -13,16 +14,48 @@ router = APIRouter(prefix="/api/groups/{group_id}/meals", tags=["meals"],
                    dependencies=[Depends(require_group_member)])
 
 
+class Ingredient(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    name: str = Field(min_length=1, max_length=120)
+    amount: float | None = Field(default=None, gt=0, le=1e9, allow_inf_nan=False)
+    unit: Literal["г", "кг", "мл", "л", "шт"]
+
+
 class Plan(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
     name: str = Field(min_length=1, max_length=120)
     portions: int = Field(gt=0, le=1000, strict=True)
     planned_at: NaiveDatetime
+    ingredients: list[Ingredient] = Field(default_factory=list, max_length=150)
+    base_portions: int | None = Field(default=None, gt=0, le=1000, strict=True)
+    save_recipe: bool = False
+
+    @model_validator(mode="after")
+    def validate_recipe(self):
+        if self.save_recipe and not self.ingredients:
+            raise ValueError("Для рецепта нужны ингредиенты")
+        return self
+
+    def snapshot(self):
+        data = self.model_dump(mode="json", exclude={"save_recipe"})
+        data["base_portions"] = self.base_portions or self.portions
+        return data
 
 
 def view(row):
+    data = row.current
+    amounts = [None if i["amount"] is None else
+               i["amount"] * data["portions"] / data["base_portions"]
+               for i in data.get("ingredients", [])]
     return dict(id=row.id, version=row.version, cancelled=row.cancelled,
-                original=row.original, **row.current)
+                original=row.original, amounts=amounts, **data)
+
+
+@router.get("/recipes")
+def recipes(group_id: int, session: Session = Depends(get_session)):
+    rows = session.execute(select(Meal.id, Meal.recipe).where(
+        Meal.group_id == group_id, Meal.recipe.is_not(None)).order_by(Meal.id.desc()))
+    return [dict(meal_id=key, **recipe) for key, recipe in rows if recipe]
 
 
 @router.get("")
@@ -37,9 +70,10 @@ def period(group_id: int, start: date, end: date, session: Session = Depends(get
 
 @router.post("", status_code=201)
 def create(group_id: int, body: Plan, session: Session = Depends(get_session)):
-    data = body.model_dump(mode="json")
+    data = body.snapshot()
     row = Meal(group_id=group_id, planned_at=body.planned_at, original=data,
-               current=data, version=1, cancelled=False)
+               current=data, version=1, cancelled=False,
+               recipe=data if body.save_recipe else None)
     session.add(row)
     session.commit()
     return view(row)
@@ -60,7 +94,11 @@ def locked(session, group_id, meal_id, version):
 def change(group_id: int, meal_id: int, version: int, body: Plan,
            session: Session = Depends(get_session)):
     row = locked(session, group_id, meal_id, version)
-    row.current = body.model_dump(mode="json")
+    row.current = body.snapshot()
+    if body.save_recipe:
+        if row.recipe:
+            raise HTTPException(409, "Рецепт уже сохранён. Создайте новое блюдо для другой версии")
+        row.recipe = row.current
     row.planned_at = body.planned_at
     session.commit()
     return view(row)

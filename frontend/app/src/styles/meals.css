@@ -8,3 +8,4 @@
 .meals input, .meals select { display: block; width: 100%; min-width: 0; box-sizing: border-box; font-size: 16px }
 .meals button:first-of-type { background: var(--green-soft) }
 .meals button:disabled { opacity: .55 }
+.meals input[type=checkbox] { display: inline-block; width: 18px; min-height: 18px; vertical-align: middle; accent-color: var(--green) }

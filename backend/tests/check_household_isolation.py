@@ -553,11 +553,13 @@ def check_schema():
             assert "непустой журнал" in str(exc)
         else:
             raise AssertionError("Откат уничтожил бы журнал")
-        assert sql("SELECT version_num FROM alembic_version").scalar() == "0027"
+        assert sql("SELECT version_num FROM alembic_version").scalar() == "0028"
         url = f"/api/groups/{group}/meals"
-        meal = dict(name="Рис", portions=2, planned_at="2027-01-01T12:00:00")
+        meal = dict(name="Рис", portions=2, planned_at="2027-01-01T12:00:00",
+                    ingredients=[dict(name="Рис", amount=150, unit="г"),
+                                 dict(name="Соль", amount=None, unit="г")], base_portions=2)
         assert client.post(url, headers=headers, json=dict(meal, portions=0)).status_code == 422
-        created = client.post(url, headers=headers, json=meal)
+        created = client.post(url, headers=headers, json=dict(meal, save_recipe=True))
         assert created.status_code == 201, created.text
         edit = url + f"/{created.json()['id']}"
         change = dict(meal, portions=4, planned_at="2027-01-02T13:00:00")
@@ -566,12 +568,21 @@ def check_schema():
                           headers=other, json=change).status_code == 404
         updated = client.put(edit+"?version=1", headers=headers, json=change).json()
         assert updated["original"] == meal and updated["portions"] == 4
+        assert updated["amounts"] == [300, None]
         assert client.put(edit+"?version=1", headers=headers, json=meal).status_code == 409
         def day(d):
             return client.get(url+f"?start={d}&end={d}", headers=headers).json()
         assert day("2027-01-01") == [] and day("2027-01-02") == [updated]
         assert client.post(edit+"/cancel?version=2", headers=headers).json()["cancelled"]
         assert day("2027-01-02")[0]["original"] == meal
+        recipe, = client.get(url+"/recipes", headers=headers).json()
+        assert recipe.pop("meal_id") == created.json()["id"] and recipe == meal
+        modified = dict(recipe, ingredients=[dict(name="Рис", amount=180, unit="г")])
+        assert client.post(url, headers=headers, json=modified).json()["amounts"] == [180]
+        assert client.get(url+"/recipes", headers=headers).json()[0]["ingredients"] == meal["ingredients"]
+        assert client.get(url+"/recipes", headers=other).status_code == 403
+        assert client.get(f"/api/groups/{second}/meals/recipes", headers=other).json() == []
+        print(schema, "recipe reuse / portions / unknown amount OK", flush=True)
         print(schema, "meal calendar / stale edits / isolation OK", flush=True)
         print(schema, "purchase status / cancellation / stale request OK", flush=True)
     print(schema, "registration / access / parallel plan / seeds OK", flush=True)

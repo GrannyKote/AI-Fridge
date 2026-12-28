@@ -262,6 +262,7 @@ export const shoppingApi = {
     }),
 }
 export const mealsApi = {
+  recipes: g => request('/groups/' + g + '/meals/recipes'),
   list: (g, start, end) => request('/groups/' + g + '/meals?start=' + start + '&end=' + end),
   save: (g, row, body) => request('/groups/' + g + '/meals' +
     (row.id ? '/' + row.id + '?version=' + row.version : ''),

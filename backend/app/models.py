@@ -295,6 +295,7 @@ class Meal(Base):
     group_id: Mapped[int] = mapped_column(ForeignKey(f"{SCHEMA}.user_group.id"))
     planned_at: Mapped[datetime]
     original: Mapped[dict] = mapped_column(JSON)
+    recipe: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
     current: Mapped[dict] = mapped_column(JSON)
     version: Mapped[int]
     cancelled: Mapped[bool]
