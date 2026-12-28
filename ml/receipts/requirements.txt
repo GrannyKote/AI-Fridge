@@ -1,0 +1,6 @@
+Flask>=3.1,<4
+easyocr==1.7.2
+pypdfium2>=4.30,<6
+faster-whisper==1.2.1
+# PyAV 19 убрал metadata_errors из av.open(), используемого faster-whisper 1.2.1.
+av==16.0.1
