@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { mealsApi } from '../api/client.js'
-import { mealNeeds } from '../lib/mealNeeds.js'
+import { mealNeeds, shortage } from '../lib/mealNeeds.js'
+import { usePurchaseChanged } from '../lib/purchaseEvents.js'
 import '../styles/meals.css'
 
 function StockCheck({ groupId, group, history, onSaved }) {
@@ -31,7 +32,11 @@ function StockCheck({ groupId, group, history, onSaved }) {
     return (r.changed ? 'Данные изменились, было: ' : 'Подтверждено: ') +
       r.amount + ' ' + r.unit + (r.best_before ? ' до ' + r.best_before : '')
   }
-  return <details>
+  const result = shortage(group, history[0], day(0))
+  return <>
+    <p>{result.reason || ('Учтено: ' + result.used.toLocaleString('ru-RU') + ' ' + group.unit +
+      ' · Докупить: ' + result.missing.toLocaleString('ru-RU', {maximumFractionDigits:6}) + ' ' + group.unit)}</p>
+    <details>
     <summary>{label(history[0])} · Сверить</summary>
     <form onSubmit={save}>
       <small>Для расчёта, без изменения кладовой. Если продукта нет, укажите 0.</small>
@@ -43,7 +48,8 @@ function StockCheck({ groupId, group, history, onSaved }) {
       {error && <p role="alert">{error}</p>}
     </form>
     {history.map(r => <small key={r.id}>{new Date(r.checked_at).toLocaleString('ru-RU')} · {label(r)}</small>)}
-  </details>
+    </details>
+  </>
 }
 
 function Needs({ rows, groupId, reviews, onSaved }) {
@@ -86,6 +92,7 @@ export function MealCalendar({ groupId }) {
   const [busy, setBusy] = useState(false)
   const [revision, refresh] = useState(0)
   const [open, setOpen] = useState(false)
+  usePurchaseChanged(() => { setRows(null); refresh(v => v + 1) })
   useEffect(() => {
     if (!open || !start || !end || start > end) return
     let active = true

@@ -26,3 +26,13 @@ export function mealNeeds(rows) {
     ...g, incompatible:dimensions.get(g.key).size > 1,
   }))}
 }
+export function shortage(group, review, today) {
+  if (group.total == null || group.incompatible) return {reason:'Уточните состав и единицы'}
+  if (!review || review.state !== 'confirmed' || review.changed)
+    return {reason:'Уточните остаток'}
+  if (review.amount > 0 && !review.best_before) return {reason:'Уточните срок годности'}
+  const eligible = group.parts.reduce((sum, part) =>
+    review.best_before >= today && review.best_before >= part.date ? sum + part.amount : sum, 0)
+  const used = Math.min(review.amount, eligible)
+  return {used, missing: Math.max(0, Number((group.total - used).toFixed(9)))}
+}
