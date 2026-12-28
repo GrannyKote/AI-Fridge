@@ -286,6 +286,27 @@ def check_packages(client, group, headers, sql):
     print("packages / brands / conversion / consumption / actual purchase / retry OK", flush=True)
 
 
+def check_admin(client, user, admin):
+    for endpoint in ("users", "feedback", "news"):
+        url = "/api/admin/" + endpoint
+        assert client.get(url, headers=user).status_code == 403
+        assert client.get(url, headers=admin).status_code == 200
+    message = {"header":"Сверка: гречка и пшено", "body":"Ёмкость 0,5 л. Осталось 250 г из 400 г."}
+    url = "/api/admin/news"
+    assert client.post(url, headers=user, json=message).status_code == 403
+    created = client.post(url, headers=admin, json=message)
+    assert created.status_code == 201, created.text
+    key = created.json()["id"]
+    seen = client.post(f"/api/news/{key}/seen", headers=user).json()
+    assert seen["body"] == message["body"] and seen["header"] == message["header"]
+    viewers = client.get(f"{url}/{key}/seen", headers=admin).json()
+    assert any(v["login"] == "demo" for v in viewers)
+    changed = dict(message, body="Исправление: ½ упаковки, 250 г")
+    assert client.patch(f"{url}/{key}", headers=admin, json=changed).json()["body"] == changed["body"]
+    assert client.delete(f"{url}/{key}", headers=admin).status_code == 204
+    print("admin access / UTF-8 / news / seen OK", flush=True)
+
+
 def check_schema():
     from alembic import command
     from alembic.config import Config
@@ -296,7 +317,7 @@ def check_schema():
 
     from app.config import settings
     from app.database import engine
-    from app.routers import admin, auth, meals, pantry, shopping
+    from app.routers import admin, auth, feedback, meals, news, pantry, shopping
     import seed_consumption
     import seed_demo
 
@@ -399,7 +420,7 @@ def check_schema():
     print(schema, "migration / rollback / constraints OK", flush=True)
 
     app = FastAPI()
-    for module in (auth, pantry, shopping, admin, meals):
+    for module in (auth, pantry, shopping, admin, meals, news, feedback):
         app.include_router(module.router)
     with TestClient(app) as client:
         def register(login):
@@ -689,6 +710,8 @@ def check_schema():
             json=dict(remaining=0, expected=250, expected_review=False)).status_code == 200
         assert not any(p["id"] == test_lot["id"] for p in client.get(path+"/products", headers=headers).json())
         print(schema, "unknown / correction / zero without fake consumption OK", flush=True)
+        sql("""UPDATE "user" SET is_admin=true WHERE login='second'""")
+        check_admin(client, headers, other)
         print(schema, "meal calendar / stale edits / isolation OK", flush=True)
         print(schema, "purchase status / cancellation / stale request OK", flush=True)
     print(schema, "registration / access / parallel plan / seeds OK", flush=True)
