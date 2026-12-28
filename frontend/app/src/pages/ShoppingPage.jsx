@@ -7,7 +7,7 @@ import { AppHeader } from '../components/AppHeader.jsx'
 import { CheckoutDialog } from '../components/CheckoutDialog.jsx'
 import { PantryDock } from '../components/PantryDock.jsx'
 import { PlanPurchaseDialog } from '../components/PlanPurchaseDialog.jsx'
-import { BagIcon, CalendarIcon, ShareIcon, SparkIcon, TrashIcon } from '../components/icons.jsx'
+import { BagIcon, CalendarIcon, PencilIcon, ShareIcon, TrashIcon } from '../components/icons.jsx'
 import { displayProductName, formatAmount } from '../lib/pantry.js'
 import { notifyPurchaseChanged, usePurchaseChanged } from '../lib/purchaseEvents.js'
 import { useToast } from '../lib/useToast.js'
@@ -37,6 +37,7 @@ export default function ShoppingPage() {
   const startingNew = confirmation?.action === 'next'
   const [topUp, setTopUp] = useState(null)
   const active = purchase?.status === 'planned' || purchase?.status === 'partial'
+  const planDate = active && purchase.plan_date
   const [categories, setCategories] = useState([])
   const [state, setState] = useState('loading')
   const [error, setError] = useState('')
@@ -119,7 +120,7 @@ export default function ShoppingPage() {
   async function versionAction(version) {
     if (saving || !purchase) return
     if (!window.confirm(version ? 'Перенести количества как ручной список без старых дат и блюд? Кладовая не изменится.' :
-      'Утвердить текущие позиции и количества для семьи?')) return
+      'Согласовать текущие позиции и количества для семьи?')) return
     setSaving(true)
     try {
       if (version) await shoppingApi.repeat(groupId,purchase.id,version.id)
@@ -172,76 +173,87 @@ export default function ShoppingPage() {
 
         <main className="content">
           {groupId && <MealCalendar key={groupId} groupId={groupId} onAdd={setAddOpen} />}
-          <div className="shop__toolbar">
-            <button
-              className="icon-btn icon-btn--round"
-              type="button"
-              onClick={exportList}
-              disabled={!active || !items.length}
-              aria-label="Скачать список для продавца"
-            >
-              <ShareIcon />
-            </button>
-          </div>
-
-          {state === 'ready' && purchase && (
+          {state === 'ready' && (
             <section className="shop__status" aria-label="Статус закупки">
               <div className="shop__status-row">
                 <div aria-live="polite">
-                  <small>{active ? 'Текущая закупка' : 'Последняя закупка'} №{purchase.id}</small>
-                  <strong>{statusLabels[purchase.status]}</strong>
+                  <strong>Позиций: {items.length}</strong>
+                  {purchase && <small>{statusLabels[purchase.status]}</small>}
                 </div>
-                {purchase.status === 'planned' && items.length > 0 && !confirming && (
-                  <button type="button" className="btn btn--primary" disabled={!!deletingId}
-                    onClick={() => setTopUp(items)}>Подтвердить покупки</button>
-                )}
+                <button className="btn btn--ghost" type="button" onClick={() => setPlanOpen(true)}
+                  title={planDate ? 'Изменить дату покупки' : 'Запланировать день покупок'}>
+                  <CalendarIcon />
+                  {planDate
+                    ? <time dateTime={planDate}>{new Date(`${planDate}T00:00:00`).toLocaleDateString('ru-RU',
+                      { weekday: 'short', day: 'numeric', month: 'long' })}</time>
+                    : 'Назначить дату'}
+                </button>
               </div>
-              {active && items.length > 0 && !confirming && <button className="btn btn--ghost"
-                type="button" disabled={saving} onClick={() => versionAction(null)}>Утвердить список</button>}
-              {versions === null && <p role="alert">Не удалось загрузить версии списка</p>}
-              {!!versions?.length && <details className="meals">
-                <summary>Утверждённые списки · {versions.length}</summary>
-                {versions.map(v => <article key={v.id}>
-                  <strong>Закупка №{v.purchase_id} · версия {v.id}</strong>
-                  <small>{v.author} · {new Date(v.approved_at).toLocaleString('ru-RU')}</small>
-                  {v.purchase_id === purchase.id && active &&
-                    <p>{v.items.length === items.length && v.items.every((r,i) => r.id === items[i].id)
-                      ? v.items.some((r,i) => (r.plan_check ?? null) !== (items[i].plan_check ?? null))
-                        ? 'Строки те же, но расчёт по блюдам изменился'
-                        : 'Соответствует текущему списку'
-                      : 'После утверждения список изменился'}</p>}
-                  {v.items.map(r => <p key={r.id}>{r.name}: {formatAmount(r)}
-                    {r.source && ' · по плану: '+r.source.ingredient}
-                    {r.plan_check && <span className="shop__meta"> · При утверждении: {r.plan_check}</span>}</p>)}
-                  {!items.length && purchase.status !== 'partial' && <button type="button" disabled={saving}
-                    onClick={() => versionAction(v)}>Использовать снова</button>}
-                </article>)}
-              </details>}
-              {purchase.status === 'partial' && !confirming && (
-                <div className="shop__status-row">
-                  {items.length > 0 && (
-                    <button type="button" className="btn btn--primary" disabled={!!deletingId}
-                      onClick={() => setTopUp(items)}>Докупить</button>
-                  )}
-                  <button type="button" className="btn btn--ghost" disabled={!!deletingId}
-                    onClick={() => setConfirmation({ action: 'next', id: purchase.id, items })}>
-                    Новая закупка
+              {!confirming && (
+                <div className="shop__actions">
+                  <button className={`btn ${items.length ? 'btn--ghost' : 'btn--primary'}`}
+                    type="button" onClick={() => setAddOpen(true)}>
+                    Добавить в список
                   </button>
+                  {active && items.length > 0 && (
+                    <button type="button" className="btn btn--primary" disabled={!!deletingId}
+                      onClick={() => setTopUp(items)}>Начать покупки</button>
+                  )}
                 </div>
               )}
-              {active && !confirming && (
-                <div className="shop__status-row">
-                  {purchase.status === 'partial' && (
-                    <button type="button" className="btn btn--ghost" disabled={!!deletingId}
-                      onClick={() => setConfirmation({ action: 'finish', id: purchase.id, items })}>
-                      Завершить закупку
-                    </button>
+              {purchase && !confirming && (
+                <details className="shop__more">
+                  <summary>Ещё</summary>
+                  <small>{active ? 'Текущая закупка' : 'Последняя закупка'} №{purchase.id}</small>
+                  {active && items.length > 0 && (
+                    <div className="shop__status-row">
+                      <button className="btn btn--ghost" type="button" disabled={saving}
+                        onClick={() => versionAction(null)}>Согласовать список</button>
+                      <button className="btn btn--ghost" type="button" onClick={exportList}>
+                        <ShareIcon /> Скачать список для продавца
+                      </button>
+                    </div>
                   )}
-                  <button type="button" className="btn btn--ghost" disabled={!!deletingId}
-                    onClick={() => setConfirmation({ action: 'cancel', id: purchase.id })}>
-                    Отменить закупку
-                  </button>
-                </div>
+                  {versions === null && <p role="alert">Не удалось загрузить версии списка</p>}
+                  {!!versions?.length && <details className="meals">
+                    <summary>Согласованные списки · {versions.length}</summary>
+                    {versions.map(v => <article key={v.id}>
+                      <strong>Закупка №{v.purchase_id} · версия {v.id}</strong>
+                      <small>{v.author} · {new Date(v.approved_at).toLocaleString('ru-RU')}</small>
+                      {v.purchase_id === purchase.id && active &&
+                        <p>{v.items.length === items.length && v.items.every((r,i) => r.id === items[i].id)
+                          ? v.items.some((r,i) => (r.plan_check ?? null) !== (items[i].plan_check ?? null))
+                            ? 'Строки те же, но расчёт по блюдам изменился'
+                            : 'Соответствует текущему списку'
+                          : 'После согласования список изменился'}</p>}
+                      {v.items.map(r => <p key={r.id}>{r.name}: {formatAmount(r)}
+                        {r.source && ' · по плану: '+r.source.ingredient}
+                        {r.plan_check && <span className="shop__meta"> · При согласовании: {r.plan_check}</span>}</p>)}
+                      {!items.length && purchase.status !== 'partial' && <button type="button" disabled={saving}
+                        onClick={() => versionAction(v)}>Использовать снова</button>}
+                    </article>)}
+                  </details>}
+                  {active && (
+                    <div className="shop__status-row">
+                      {purchase.status === 'partial' && (
+                        <>
+                          <button type="button" className="btn btn--ghost" disabled={!!deletingId}
+                            onClick={() => setConfirmation({ action: 'next', id: purchase.id, items })}>
+                            Новая закупка
+                          </button>
+                          <button type="button" className="btn btn--ghost" disabled={!!deletingId}
+                            onClick={() => setConfirmation({ action: 'finish', id: purchase.id, items })}>
+                            Завершить закупку
+                          </button>
+                        </>
+                      )}
+                      <button type="button" className="btn btn--ghost shop__cancel" disabled={!!deletingId}
+                        onClick={() => setConfirmation({ action: 'cancel', id: purchase.id })}>
+                        Отменить закупку
+                      </button>
+                    </div>
+                  )}
+                </details>
               )}
               {active && confirming && (
                 <>
@@ -275,36 +287,6 @@ export default function ShoppingPage() {
             </section>
           )}
 
-          <div className="shop__actions">
-            <button
-              className="btn btn--accent"
-              type="button"
-              onClick={() => {
-                const plan = document.getElementById('meal-plan')
-                if (!plan) return
-                plan.open = true
-                plan.querySelector('summary')?.focus()
-                plan.scrollIntoView({block:'center'})
-              }}
-              disabled={!groupId}
-            >
-              <SparkIcon />
-              Список по блюдам
-            </button>
-
-            <button
-              className="btn btn--ghost"
-              type="button"
-              onClick={() => setPlanOpen(true)}
-            >
-              <CalendarIcon />
-              Запланировать день покупок
-            </button>
-            <button className="btn btn--primary" type="button" onClick={() => setAddOpen(true)}>
-              Добавить в список
-            </button>
-          </div>
-
           {state === 'loading' && <p className="pantry__message">Загружаем список...</p>}
 
           {state === 'error' && (
@@ -322,7 +304,7 @@ export default function ShoppingPage() {
                 <BagIcon />
               </div>
               <p className="empty__title">Список пуст</p>
-              <p className="empty__hint">Выберите «Список по блюдам» и сверьте нужные продукты. Для ручной покупки нажмите «Добавить в список».</p>
+              <p className="empty__hint">Откройте «План блюд» и сверьте нужные продукты. Для ручной покупки нажмите «Добавить в список».</p>
             </div>
           )}
 
@@ -330,22 +312,18 @@ export default function ShoppingPage() {
             <ul className="shop__list">
               {items.map((item) => (
                 <li className="shop__item" key={item.id}>
-                  <span className="shop__body">
-                    <span className="shop__name">{displayProductName(item.name)}</span>
-                    <span className="shop__meta">{formatAmount(item)} · {item.meal_source
-                      ? 'По плану: ' + item.meal_source.ingredient : 'Вручную'}</span>
-                    {item.author && <span className="shop__meta">Автор строки: {item.author}</span>}
-                    {item.edits?.map(edit => <span key={edit.at} className="shop__meta">
-                      {edit.author}: {edit.previous} → {edit.quantity} {item.unit}
-                    </span>)}
-                    <button type="button" disabled={confirming || !!deletingId}
-                      onClick={() => revise(item)}>Изменить количество</button>
-                    {item.plan_check && <span className="shop__meta">{item.plan_check}</span>}
-                    {item.meal_source?.meals?.map(meal =>
-                      <span className="shop__meta" key={meal.id}>
-                        {meal.name} · при добавлении на {meal.planned_at.slice(0,10).split('-').reverse().join('.')} в {meal.planned_at.slice(11,16)}
-                      </span>)}
-                  </span>
+                  <div className="shop__body">
+                    <span className="shop__name">{displayProductName(item.name)} · {formatAmount(item)}</span>
+                    <span className="shop__meta">
+                      {item.meal_source ? 'По плану: ' + item.meal_source.ingredient : 'Вручную'}
+                      {item.author && ' · ' + item.author}
+                    </span>
+                  </div>
+                  <button type="button" className="icon-btn" disabled={confirming || !!deletingId}
+                    title="Изменить количество" aria-label={`Изменить количество «${displayProductName(item.name)}»`}
+                    onClick={() => revise(item)}>
+                    <PencilIcon />
+                  </button>
                   <button
                     className="icon-btn icon-btn--danger"
                     type="button"
@@ -355,6 +333,19 @@ export default function ShoppingPage() {
                   >
                     <TrashIcon />
                   </button>
+                  {item.plan_check && <p className="shop__plan-check">{item.plan_check}</p>}
+                  {(!!item.edits?.length || !!item.meal_source?.meals?.length) && (
+                    <details className="shop__history">
+                      <summary>История позиции</summary>
+                      {item.edits?.map(edit => <p key={edit.at} className="shop__meta">
+                        {edit.author}: {edit.previous} → {edit.quantity} {item.unit}
+                      </p>)}
+                      {item.meal_source?.meals?.map(meal =>
+                        <p className="shop__meta" key={meal.id}>
+                          {meal.name} · при добавлении на {meal.planned_at.slice(0,10).split('-').reverse().join('.')} в {meal.planned_at.slice(11,16)}
+                        </p>)}
+                    </details>
+                  )}
                 </li>
               ))}
             </ul>
@@ -367,7 +358,6 @@ export default function ShoppingPage() {
       {topUp && (
         <CheckoutDialog
           purchaseId={purchase?.id}
-          title={purchase?.status === 'partial' ? 'Докупить по текущему списку' : 'Подтвердить покупки'}
           groupId={groupId}
           items={topUp}
           onClose={() => setTopUp(null)}

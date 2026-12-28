@@ -42,6 +42,7 @@ function toRows(items, places) {
     categoryId:item.category_id,
     baseId:item.base_product_id,
     fromMeal:!!item.meal_source,
+    planCheck: item.plan_check,
     price: '',
     // Справочник знает срок хранения — предлагаем срок годности сами.
     bestBefore: defaultBestBeforeOf(item),
@@ -51,7 +52,7 @@ function toRows(items, places) {
   }))
 }
 
-export function CheckoutDialog({ groupId, purchaseId, items, onClose, onDone, title = 'Рассчитать покупки' }) {
+export function CheckoutDialog({ groupId, purchaseId, items, onClose, onDone }) {
   const [categories, setCategories] = useState(null)
   const [extraKey] = useState(() => 'extra_' + crypto.getRandomValues(new Uint32Array(4)).join('_'))
   function addExtra(draft) {
@@ -238,7 +239,7 @@ export function CheckoutDialog({ groupId, purchaseId, items, onClose, onDone, ti
             <ArrowLeftIcon />
           </button>
           <h2 className="add__title" id="checkout-title">
-            {title}
+            Зачислить в кладовую
           </h2>
         </header>
 
@@ -290,6 +291,7 @@ export function CheckoutDialog({ groupId, purchaseId, items, onClose, onDone, ti
                 </button>
                 <h3 className="checkout-card__name">{displayProductName(row.name)}</h3>
               </div>
+              {row.planCheck && <p className="shop__plan-check">{row.planCheck}</p>}
               {row.extra && <button type="button" disabled={pending}
                 onClick={() => setRows(current => current.filter(r => r.id !== row.id))}>Убрать внеплановый товар</button>}
               {row.checked ? <div>
@@ -387,7 +389,7 @@ export function CheckoutDialog({ groupId, purchaseId, items, onClose, onDone, ti
 
                 <div className={`field${row.errors.price ? ' field--invalid' : ''}`}>
                   <label className="field__label" htmlFor={`price-${row.id}`}>
-                    Цена
+                    Цена (необязательно)
                   </label>
                   <div className="field__control">
                     <input
@@ -395,7 +397,6 @@ export function CheckoutDialog({ groupId, purchaseId, items, onClose, onDone, ti
                       className="field__input field__input--with-suffix"
                       type="text"
                       inputMode="decimal"
-                      placeholder="Необязательно"
                       value={row.price}
                       disabled={!row.checked}
                       onChange={(event) =>
@@ -415,8 +416,8 @@ export function CheckoutDialog({ groupId, purchaseId, items, onClose, onDone, ti
 
           <FormAlert>{formError}</FormAlert>
 
-          <button className="btn btn--primary" type="submit" disabled={pending}>
-            {pending ? 'Добавляем...' : 'Добавить'}
+          <button className="btn btn--primary checkout-submit" type="submit" disabled={pending}>
+            {pending ? 'Зачисляем...' : `Зачислить в кладовую · ${rows.filter(row => row.checked).length} из ${rows.length}`}
           </button>
         </form>
       </div>

@@ -49,7 +49,7 @@ function formatCountdown(planDate) {
   return `${-days} ${daysWord(-days)} назад`
 }
 
-export function PlannedPurchaseBanner({ planDate, onChangeDate, onCalculate }) {
+export function PlannedPurchaseBanner({ planDate, onChangeDate, onStartShopping }) {
   return (
     <section className="plan-banner" aria-label="Запланированная покупка">
       <div className="plan-card">
@@ -63,9 +63,9 @@ export function PlannedPurchaseBanner({ planDate, onChangeDate, onCalculate }) {
           </span>
         </button>
 
-        <button className="plan-card__calc" type="button" onClick={onCalculate}>
+        <button className="plan-card__calc" type="button" onClick={onStartShopping}>
           <CartIcon />
-          Рассчитать
+          Начать покупки
         </button>
       </div>
     </section>

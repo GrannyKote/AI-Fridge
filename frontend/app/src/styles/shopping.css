@@ -6,18 +6,18 @@
 
 .pantry--shop .content {
   flex: 1;
+  gap: 12px;
 }
 
-.shop__toolbar {
-  display: flex;
-  justify-content: flex-end;
+.pantry--shop #meal-plan {
+  margin: 0;
 }
 
 .shop__status {
-  margin-bottom: 16px;
-  padding: 12px;
-  background: var(--green-soft);
-  border-radius: var(--radius);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  overflow-wrap: anywhere;
 }
 
 .shop__status-row {
@@ -35,43 +35,49 @@
 .shop__status small {
   display: block;
   color: var(--muted);
-  margin-bottom: 4px;
+  font-size: 0.8125rem;
 }
 
 .shop__status .btn {
   width: auto;
-  font-size: 13px;
-  min-height: 42px;
-  padding: 0 10px;
+  height: auto;
+  min-height: 44px;
+  font-size: 0.875rem;
+  padding: 6px 10px;
+}
+
+.shop__status .btn svg {
+  flex-shrink: 0;
 }
 
 .shop__actions {
   display: flex;
-  flex-direction: column;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .shop__actions .btn {
-  height: 48px;
-  font-size: 14px;
+  flex: 1 1 8rem;
 }
 
-.btn--accent {
-  border: 1px solid rgba(39, 221, 109, 0.35);
-  background: var(--green-soft);
-  color: var(--text);
+.shop__more > summary,
+.shop__history > summary {
+  cursor: pointer;
+  font-size: 0.875rem;
+  font-weight: 600;
+  padding: 12px 0;
 }
 
-.btn--accent svg {
-  color: var(--green);
+.shop__more > summary {
+  text-align: right;
 }
 
-.btn--accent:hover {
-  background: rgba(39, 221, 109, 0.2);
+.shop__more > small {
+  margin-bottom: 8px;
 }
 
-.shop__actions .btn--ghost {
-  color: var(--muted);
+.shop__cancel {
+  border-color: var(--red);
 }
 
 /* ---------- Пустой список ---------- */
@@ -128,9 +134,10 @@
 
 .shop__item {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
+  overflow-wrap: anywhere;
   padding: 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -145,16 +152,30 @@
 }
 
 .shop__name {
-  overflow: hidden;
-  font-size: 14px;
+  font-size: 1rem;
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .shop__meta {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.875rem;
+}
+
+.shop__history,
+.shop__plan-check {
+  grid-column: 1 / -1;
+}
+
+.shop__history {
+  margin-bottom: -8px;
+}
+
+.shop__plan-check {
+  margin: 0;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+  border-inline-start: 3px solid var(--green);
+  padding-inline-start: 8px;
 }
 
 /* ---------- Планировщик покупок ---------- */
@@ -281,11 +302,15 @@
 .checkout-card__name {
   margin: 0;
   min-width: 0;
-  overflow: hidden;
-  font-size: 15px;
+  overflow-wrap: anywhere;
+  font-size: 1rem;
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+.checkout-submit {
+  min-height: var(--control-h);
+  height: auto;
+  padding-block: 10px;
 }
 
 .add__form .checkout-card .field__label {

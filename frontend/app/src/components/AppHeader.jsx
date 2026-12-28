@@ -16,6 +16,7 @@ import { BellIcon, FeedbackIcon, NewsIcon } from './icons.jsx'
 export function AppHeader({ onToast }) {
   const { user } = useAuth()
   const { pathname } = useLocation()
+  const title = pathname === '/shopping' ? 'Покупки' : pathname === '/' ? 'Кладовая' : user.login
   const navigate = useNavigate()
   const groupId = user.groups?.[0]?.id
   const showPlan = pathname !== '/settings'
@@ -106,7 +107,7 @@ export function AppHeader({ onToast }) {
     <>
       <header className="app-header">
         <div className="topbar">
-          <h1 className="topbar__name">{user.login}</h1>
+          <h1 className="topbar__name">{title}</h1>
 
           <div className="topbar__actions">
             <button
@@ -152,12 +153,12 @@ export function AppHeader({ onToast }) {
           </div>
         </div>
 
-        {showPlan && planDate && (
+        {showPlan && pathname !== '/shopping' && planDate && (
           <div className="app-header__plan">
             <PlannedPurchaseBanner
               planDate={planDate}
               onChangeDate={() => setPlanOpen(true)}
-              onCalculate={() => {
+              onStartShopping={() => {
                 if (items.length === 0) {
                   toast('Сначала добавьте товары в список')
                   return
