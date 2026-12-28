@@ -9,6 +9,8 @@ import '../styles/pantry.css'
 import '../styles/settings.css'
 import '../styles/meals.css'
 import { Link } from 'react-router-dom'
+import { useState } from 'react'
+import { reminderKey, readReminder, writeReminder } from '../lib/repeatReminder.js'
 
 export default function SettingsPage() {
   const { user, signOut } = useAuth()
@@ -17,6 +19,8 @@ export default function SettingsPage() {
 
   const letter = (user.login?.trim()?.[0] ?? '?').toUpperCase()
   const groupName = user.groups?.[0]?.name ?? ''
+  const key = reminderKey(user)
+  const [interval, setIntervalDays] = useState(() => readReminder(key).days)
 
   return (
     <div className="pantry pantry--settings">
@@ -59,6 +63,20 @@ export default function SettingsPage() {
             </div>
           </section>
 
+          {key && <section className="settings-block">
+            <label>Напомнить о следующей закупке
+              <select value={interval} onChange={e => {
+                const days = Number(e.target.value)
+                if (writeReminder(key,{days})) setIntervalDays(days)
+                else setToast('Нет доступа к настройкам браузера')
+              }}>
+                <option value="0">Не напоминать</option>
+                <option value="7">Через 7 дней</option>
+                <option value="14">Через 14 дней</option>
+              </select>
+            </label>
+            <p>Только в этом браузере, после завершённой закупки. Без писем и push-уведомлений.</p>
+          </section>}
           <details className="meals">
             <summary>Как пользоваться приложением</summary>
             <article><strong>Покупки и блюда</strong>

@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { newsApi, pantryApi, shoppingApi } from '../api/client.js'
 import { useAuth } from '../auth/useAuth.js'
 import { mergeMatchingProducts } from '../lib/pantry.js'
+import { dueReminder, readReminder, reminderKey, writeReminder } from '../lib/repeatReminder.js'
 import { notifyPurchaseChanged, usePurchaseChanged } from '../lib/purchaseEvents.js'
 import { CheckoutDialog } from './CheckoutDialog.jsx'
 import { FeedbackDialog } from './FeedbackDialog.jsx'
@@ -18,6 +19,8 @@ export function AppHeader({ onToast }) {
   const navigate = useNavigate()
   const groupId = user.groups?.[0]?.id
   const showPlan = pathname !== '/settings'
+  const key = reminderKey(user)
+  const [repeat, setRepeat] = useState(null)
 
   const [planDate, setPlanDate] = useState(null)
   const [items, setItems] = useState([])
@@ -30,6 +33,25 @@ export function AppHeader({ onToast }) {
   const [newsOpen, setNewsOpen] = useState(false)
   const [unreadNews, setUnreadNews] = useState(0)
   const [feedbackOpen, setFeedbackOpen] = useState(false)
+
+  useEffect(() => {
+    if (!showPlan || !key || !readReminder(key).days) return
+    let active = true
+    function refresh() {
+      if (!readReminder(key).days) { setRepeat(null); return }
+      shoppingApi.status(groupId).then(p => {
+        if (active) setRepeat(dueReminder(readReminder(key),p) ? p : null)
+      }).catch(() => { if (active) setRepeat(null) })
+    }
+    refresh()
+    window.addEventListener('storage',refresh)
+    window.addEventListener('focus',refresh)
+    return () => {
+      active = false
+      window.removeEventListener('storage',refresh)
+      window.removeEventListener('focus',refresh)
+    }
+  }, [key, groupId, showPlan, items])
 
   const loadNews = useCallback(async () => {
     const news = await newsApi.list().catch(() => [])
@@ -144,6 +166,23 @@ export function AppHeader({ onToast }) {
             />
           </div>
         )}
+        {showPlan && repeat && !items.length && dueReminder(readReminder(key),repeat) &&
+          <div className="app-header__plan" role="status">
+            <p>Запланировать следующую закупку?</p>
+            <button type="button" onClick={() => {
+              writeReminder(key,{...readReminder(key),dismissed:repeat.id})
+              setRepeat(null)
+              navigate('/shopping')
+            }}>К покупкам</button>
+            <button type="button" onClick={() => {
+              writeReminder(key,{...readReminder(key),dismissed:repeat.id})
+              setRepeat(null)
+            }}>Пропустить</button>
+            <button type="button" onClick={() => {
+              if (!writeReminder(key,{days:0})) toast('Не удалось сохранить настройку')
+              setRepeat(null)
+            }}>Отключить</button>
+          </div>}
       </header>
 
       {notificationsOpen && (

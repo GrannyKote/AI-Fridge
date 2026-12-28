@@ -334,6 +334,7 @@ class PlanDateUpdate(BaseModel):
 class PurchaseHeaderOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
+    actual_date: datetime | None = None
     id: int
     status: Literal["planned", "partial", "completed", "cancelled"]
     plan_date: date | None = None
