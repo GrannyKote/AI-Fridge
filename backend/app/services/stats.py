@@ -3,7 +3,7 @@
 from collections import defaultdict
 from datetime import datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .catalog import capitalized_name, name_key
@@ -26,7 +26,7 @@ def _round(value: float) -> float:
     return round(float(value), 2)
 
 
-def _fetch(session: Session, model, group_id: int, since: datetime):
+def _fetch(session: Session, model, group_id: int, since: datetime, period_days=None):
     """Читает списания из user_group_product_consumption или ..._waste."""
     statement = (
         select(
@@ -54,6 +54,14 @@ def _fetch(session: Session, model, group_id: int, since: datetime):
         )
     )
 
+    if period_days and session.get_bind().dialect.name == "postgresql":
+        events = statement.subquery()
+        c = events.c
+        bucket = func.floor(func.extract("epoch", c.date_time - since) /
+                            (period_days * 86400 // BUCKETS)).label("bucket")
+        fields = [c.product_name, c.id_product, c.id_product_category, c.category, c.unit]
+        statement = select(*fields, bucket, func.count().label("entries"),
+                           func.sum(c.quantity).label("quantity")).group_by(*fields, bucket)
     return [_normalized(row) for row in session.execute(statement).mappings()]
 
 
@@ -106,10 +114,11 @@ def _series(rows, start: datetime, period_days: int) -> dict[tuple, dict]:
             series[key] = item
 
         quantity = float(row["quantity"])
-        index = int((row["date_time"] - start).total_seconds() / bucket_seconds)
+        index = int(row["bucket"]) if "bucket" in row else int(
+            (row["date_time"] - start).total_seconds() / bucket_seconds)
         index = min(max(index, 0), BUCKETS - 1)
 
-        item["entries"] += 1
+        item["entries"] += row.get("entries", 1)
         item["total"] += quantity
         item["buckets"][index] += quantity
 
@@ -153,8 +162,8 @@ def usage(session: Session, group_id: int, period: str) -> dict:
     """Считает потребление и списания за выбранный период."""
     period_days = PERIOD_DAYS[period]
     start = datetime.now() - timedelta(days=period_days)
-    eaten = _fetch(session, UserGroupProductConsumption, group_id, start)
-    wasted = _fetch(session, UserGroupProductWaste, group_id, start)
+    eaten = _fetch(session, UserGroupProductConsumption, group_id, start, period_days)
+    wasted = _fetch(session, UserGroupProductWaste, group_id, start, period_days)
 
     return {
         "period": period,

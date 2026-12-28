@@ -3,6 +3,8 @@
 import tempfile
 import unittest
 import uuid
+from datetime import datetime, timedelta
+from time import perf_counter
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 from unittest.mock import patch
@@ -16,9 +18,35 @@ from sqlalchemy.orm import Session
 import test_shopping
 from app.models import UserGroup, UserGroupUser
 from app.routers import shopping
+from app.services import stats
+from app.models import UserGroupProduct, UserGroupProductConsumption, UserGroupProductWaste
 
 
 class ConcurrentCheckout(test_shopping.CheckoutTests):
+    def test_stats_against_rows(self):
+        self.checkout((1, 300))
+        lot = self.db.query(UserGroupProduct).one()
+        start = datetime(2026, 1, 1)
+        for model in (UserGroupProductConsumption, UserGroupProductWaste):
+            self.db.bulk_insert_mappings(model, [
+                dict(id_user_group_product=lot.id, quantity="0.01",
+                     date_time=start+timedelta(minutes=i-1),
+                     undone_at=start if i % 11 == 0 else None) for i in range(10000)])
+            self.db.commit()
+            t0 = perf_counter()
+            raw = stats._fetch(self.db, model, 1, start)
+            reference = stats._series(raw, start, 7)
+            t1 = perf_counter()
+            grouped = stats._fetch(self.db, model, 1, start, 7)
+            result = stats._series(grouped, start, 7)
+            t2 = perf_counter()
+            self.assertEqual(result, reference)
+            self.assertEqual(len(raw), 9090)
+            self.assertEqual(len(grouped), 12)
+            self.assertEqual(stats._fetch(self.db, model, 2, start, 7), [])
+            print(model.__tablename__, len(raw), len(grouped),
+                  "raw_ms=%.1f sql_ms=%.1f" % ((t1-t0)*1000, (t2-t1)*1000), flush=True)
+
     def test_same_request_twice(self):
         self._race(None, [204, 422])
 
