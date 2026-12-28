@@ -35,6 +35,7 @@ function toRows(items, places) {
     category: item.category,
     unit: item.unit ?? '',
     quantity: formatNumber(item.quantity),
+    needed: Number(item.quantity),
     price: '',
     // Справочник знает срок хранения — предлагаем срок годности сами.
     bestBefore: defaultBestBeforeOf(item),
@@ -248,7 +249,7 @@ export function CheckoutDialog({ groupId, items, onClose, onDone, title = 'Ра�
                 </div>
               </div>
 
-              <PackageFields unit={row.unit} brand={row.brand} pack={row.pack} disabled={!row.checked}
+              <PackageFields needed={row.needed} unit={row.unit} brand={row.brand} pack={row.pack} disabled={!row.checked}
                 onChange={(patch) => patchRow(row.id, { ...patch, errors: { ...row.errors, quantity: '' } })} />
               <div className="dialog__row">
                 <div className={`field${row.errors.placeId ? ' field--invalid' : ''}`}>

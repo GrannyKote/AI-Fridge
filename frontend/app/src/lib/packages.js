@@ -34,3 +34,15 @@ export function receiptPackage(amount) {
   return { kind: 'pack', count: String(amount.count), unit: amount.base_unit,
     size: String(Number((amount.quantity / amount.count).toPrecision(15))) }
 }
+export function suggestPackages(needed, pack, target, reserve = 0) {
+  const extra = Number(String(reserve).replace(',', '.'))
+  if (!pack || !Number.isFinite(needed) || needed <= 0 || !Number.isFinite(extra) ||
+      extra < 0 || (target === 'шт' && !Number.isInteger(extra))) return null
+  const size = Number(packageTotal({...pack, count:1}, target))
+  if (!size) return null
+  const count = Math.ceil(Number(((needed + extra) / size).toPrecision(15)))
+  if (count < 1 || count > 100000) return null
+  const total = Number(packageTotal({...pack, count}, target))
+  const surplus = Number((total - needed).toFixed(9))
+  return {count, total, reserve:extra, surplus, rounding:Number((surplus - extra).toFixed(9))}
+}
