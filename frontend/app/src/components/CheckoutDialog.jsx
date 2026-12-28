@@ -5,6 +5,7 @@ import { DateInput } from './DateInput.jsx'
 import { FormAlert } from './FormAlert.jsx'
 import { PackageFields } from './PackageFields.jsx'
 import { packagePayload } from '../lib/packages.js'
+import { importReceipt } from '../lib/receiptImport.js'
 import { ArrowLeftIcon, CheckIcon } from './icons.jsx'
 import '../styles/dialog.css'
 import '../styles/shopping.css'
@@ -50,6 +51,25 @@ export function CheckoutDialog({ groupId, items, onClose, onDone, title = 'Ра�
   const [rows, setRows] = useState(() => toRows(items, []))
   const [formError, setFormError] = useState('')
   const [pending, setPending] = useState(false)
+  const [receipt, setReceipt] = useState(null)
+
+  async function loadReceipt(event) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file || pending) return
+    setPending(true)
+    setFormError('')
+    try {
+      if (file.size > 1024 * 1024) throw new Error('Размер JSON не должен превышать 1 МБ')
+      const result = importReceipt(JSON.parse(await file.text()), toRows(items, places))
+      setReceipt({key:result.key, count:result.count, issues:result.issues})
+      setRows(result.rows)
+    } catch (e) {
+      setFormError(e instanceof SyntaxError ? 'Не удалось прочитать JSON' : e.message)
+      setRows(toRows(items, places).map(r => ({...r, checked:false})))
+      setReceipt(null)
+    } finally { setPending(false) }
+  }
 
   useEffect(() => {
     function handleKeyDown(event) {
@@ -135,6 +155,7 @@ export function CheckoutDialog({ groupId, items, onClose, onDone, title = 'Ра�
 
   async function handleSubmit(event) {
     event.preventDefault()
+    if (pending) return
     setFormError('')
 
     const message = validate()
@@ -161,6 +182,7 @@ export function CheckoutDialog({ groupId, items, onClose, onDone, title = 'Ра�
             best_before: row.bestBefore,
             storage_place_id: Number(row.placeId),
           })),
+        receipt?.key,
       )
       onDone(rows.filter((row) => row.checked).length)
     } catch (error) {
@@ -183,6 +205,19 @@ export function CheckoutDialog({ groupId, items, onClose, onDone, title = 'Ра�
         </header>
 
         <form className="form add__form" onSubmit={handleSubmit} noValidate>
+          <details className="meals">
+            <summary>Сверить с чеком или голосовой заметкой</summary>
+            <p>Выберите подтверждённый JSON локального стенда. Отметки и количества совпавших строк заменятся. Проверьте их перед зачислением.</p>
+            <input aria-label="Подтверждённый JSON" type="file" accept=".json,application/json"
+              disabled={pending || !places.length} onChange={loadReceipt} />
+            {receipt && <>
+              <p role="status">Совпало: {receipt.count}. Требуют проверки: {receipt.issues.length}.</p>
+              {receipt.issues.map((issue,i) => <p key={i}>{issue}</p>)}
+              <button type="button" disabled={pending} onClick={() => {
+                setRows(toRows(items, places)); setReceipt(null); setFormError('')
+              }}>Вернуться к списку без импорта</button>
+            </>}
+          </details>
           {rows.map((row) => (
             <article className={`checkout-card${row.checked ? '' : ' is-off'}`} key={row.id}>
               <div className="checkout-card__head">

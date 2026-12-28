@@ -25,6 +25,9 @@ class ConcurrentCheckout(test_shopping.CheckoutTests):
     def test_lost_response(self):
         self._race("checkout_1", [204, 204])
 
+    def test_receipt_replay(self):
+        self._race("receipt_" + uuid.uuid4().hex, [204, 204])
+
     def _race(self, key, expected):
         self.db.add_all([
             UserGroup(id=1, name="Тест"),
