@@ -176,8 +176,7 @@ export function MealCalendar({ groupId, onAdd }) {
         if (target < start || target > end) { setStart(target); setEnd(target) }
       }
       setDraft(null)
-      setRows(null)
-      refresh(v => v + 1)
+      notifyPurchaseChanged()
     } catch (e) { setError(e.message) }
     finally { setBusy(false) }
   }
@@ -249,12 +248,12 @@ export function MealCalendar({ groupId, onAdd }) {
       <button disabled={busy || !start || !end || start > end}
         onClick={() => {setCatalogOpen(false); setDraft({name:'', planned_at:start+'T18:00', portions:2})}}>Добавить вручную</button>
       {!!recipes.length && start && end && start <= end && <RecipeSchedule groupId={groupId}
-        key={start + end} recipes={recipes} start={start} end={end} onSaved={() => refresh(v => v + 1)} />}
+        key={start + end} recipes={recipes} start={start} end={end} onSaved={notifyPurchaseChanged} />}
       {rows?.length === 0 && <p>На эти дни блюд пока нет</p>}
       {rows && <Replenishment groupId={groupId} reviews={reviews} today={day(0)} onAdd={onAdd}
-        onSaved={r => setReviews(prev => [r, ...prev])} />}
+        onSaved={notifyPurchaseChanged} />}
       {rows && <Needs rows={rows} groupId={groupId} reviews={reviews} onAdd={onAdd}
-        onSaved={r => setReviews(prev => [r, ...prev])} />}
+        onSaved={notifyPurchaseChanged} />}
       {rows?.map(row => <article key={row.id}>
         <strong>{row.name}{row.cancelled && ' · Отменено'}</strong>
         <p>{describe(row)}</p>

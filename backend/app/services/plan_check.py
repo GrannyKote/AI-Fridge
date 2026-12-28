@@ -23,7 +23,7 @@ def key(name):
     return " ".join(name.lower().split())
 
 
-def assess(source, meals, reviews, index, today):
+def requirements(source, meals):
     name, unit = key(source["ingredient"]), source["unit"]
     parts = []
     changed = False
@@ -39,9 +39,15 @@ def assess(source, meals, reviews, index, today):
                 continue
             scale = units.scale(item["unit"])
             if not scale or scale[0] != unit or item["amount"] is None:
-                return "Проверьте состав и единицы в календаре"
+                return None, True
             amount = Decimal(str(item["amount"])) * scale[1] * data["portions"] / data["base_portions"]
             parts.append((meal.planned_at.date().isoformat(), amount))
+    return parts, changed
+
+
+def describe(unit, parts, changed, used, shared):
+    if parts is None:
+        return "Проверьте состав и единицы в календаре"
     if not parts:
         return "В связанных блюдах больше не требуется. Проверьте строку перед покупкой"
     total = sum(q for _, q in parts)
@@ -49,15 +55,44 @@ def assess(source, meals, reviews, index, today):
         return f"{value:.9f}".rstrip("0").rstrip(".") + " " + unit
     prefix = "План изменился. " if changed else ""
     prefix += f"По связанным блюдам нужно {fmt(total)}, первая дата: {min(parts)[0]}. "
-    review = reviews.get((name, unit))
-    detail = review.detail if review else {}
-    until = detail.get("best_before")
-    if (detail.get("state") != "confirmed" or review.stock_snapshot != index.get(name, "")
-            or (detail["amount"] and not until)):
+    if used is None:
         return prefix + f"Уточните остаток и срок: если хватает, покупать не нужно; если нет запаса, нужно {fmt(total)}"
-    eligible = sum(q for day, q in parts if until and until >= max(day, today))
-    missing = total - min(Decimal(str(detail["amount"])), eligible)
+    if shared:
+        prefix += f"Из общего запаса учтено {fmt(used)}. "
+    missing = total - used
     return prefix + ("Запаса хватает" if not missing else "Не хватает " + fmt(missing))
+
+
+def checks(rows, meals, reviews, index, today):
+    # Каждая часть потребности участвует в распределении отдельно, в порядке дат.
+    groups = {}
+    result = {}
+    for row in rows:
+        source = row["meal_source"]
+        if not source:
+            continue
+        pair = key(source["ingredient"]), source["unit"]
+        groups.setdefault(pair, {})[row["id"]] = requirements(source, meals)
+    for (name, unit), needs in groups.items():
+        review = reviews.get((name, unit))
+        detail = review.detail if review else {}
+        until = detail.get("best_before")
+        valid = (detail.get("state") == "confirmed" and review.stock_snapshot == index.get(name, "")
+                 and (not detail["amount"] or until))
+        used = {}
+        if valid:
+            available = Decimal(str(detail["amount"]))
+            used = {rid: Decimal(0) for rid in needs}
+            parts = sorted((day, rid, amount) for rid,(items,_) in needs.items()
+                           for day,amount in items or [])
+            for day, rid, amount in parts:
+                if until and until >= max(today, day):
+                    take = min(available, amount)
+                    available -= take
+                    used[rid] += take
+        for rid, (items, changed) in needs.items():
+            result[rid] = describe(unit, items, changed, used.get(rid), len(needs) > 1)
+    return result
 
 
 def annotate(session, group_id, rows):
@@ -72,5 +107,5 @@ def annotate(session, group_id, rows):
         reviews.setdefault((key(r.detail["name"]), r.detail["unit"]), r)
     index = stock_index(session, group_id)
     today = date.today().isoformat()
-    return [dict(row, plan_check=assess(row["meal_source"], meals, reviews, index, today))
-            if row["meal_source"] else row for row in rows]
+    suggestions = checks(rows, meals, reviews, index, today)
+    return [dict(row, plan_check=suggestions.get(row["id"])) for row in rows]
