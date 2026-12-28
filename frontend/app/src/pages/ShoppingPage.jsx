@@ -127,7 +127,7 @@ export default function ShoppingPage() {
         <AppHeader onToast={setToast} />
 
         <main className="content">
-          {groupId && <MealCalendar key={groupId} groupId={groupId} />}
+          {groupId && <MealCalendar key={groupId} groupId={groupId} onAdd={setAddOpen} />}
           <div className="shop__toolbar">
             <button
               className="icon-btn icon-btn--round"
@@ -252,7 +252,8 @@ export default function ShoppingPage() {
                 <li className="shop__item" key={item.id}>
                   <span className="shop__body">
                     <span className="shop__name">{displayProductName(item.name)}</span>
-                    <span className="shop__meta">{formatAmount(item)}</span>
+                    <span className="shop__meta">{formatAmount(item)} · {item.meal_source
+                      ? 'По плану: ' + item.meal_source.ingredient : 'Вручную'}</span>
                   </span>
                   <button
                     className="icon-btn icon-btn--danger"
@@ -296,6 +297,7 @@ export default function ShoppingPage() {
 
       {addOpen && (
         <AddPurchaseDialog
+          initial={addOpen === true ? null : addOpen}
           groupId={groupId}
           purchaseId={active ? purchase.id : undefined}
           categories={categories}

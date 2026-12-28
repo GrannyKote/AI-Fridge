@@ -13,6 +13,7 @@ from ..models import (
     Product,
     ProductCategory,
     PurchaseEvent,
+    Meal,
     StoragePlace,
     UnitOfMeasurement,
     UserGroup,
@@ -29,6 +30,7 @@ def _product_statement():
     return (
         select(
             UserGroupPurchaseProduct.id,
+            UserGroupPurchaseProduct.meal_source,
             UserGroupPurchaseProduct.product_name,
             Product.base_product_id,
             Product.variant_id,
@@ -142,7 +144,32 @@ def create_purchase(
     if payload.purchase_id is not None and purchase.id != payload.purchase_id:
         raise ValueError("Закупка изменилась. Обновите список перед добавлением товара.")
 
+    source = payload.meal_source
+    if source:
+        from .units import scale
+        def normalized(value):
+            return " ".join(value.lower().split())
+        meals = session.scalars(select(Meal).where(
+            Meal.group_id == group_id, Meal.id.in_(source.versions), Meal.cancelled.is_(False)
+        ).order_by(Meal.id).with_for_update()).all()
+        if {m.id:m.version for m in meals} != source.versions:
+            raise OperationConflict("План изменился. Обновите календарь")
+        if not scale(unit.name) or scale(unit.name)[0] != source.unit or not all(any(
+            normalized(i["name"]) == normalized(source.ingredient) and scale(i["unit"])[0] == source.unit
+            for i in m.current.get("ingredients", [])
+        ) for m in meals):
+            raise ValueError("Проверьте ингредиент и единицу измерения")
+        existing = session.scalars(select(UserGroupPurchaseProduct.meal_source).where(
+            UserGroupPurchaseProduct.id_user_group_purchase == purchase.id,
+            UserGroupPurchaseProduct.is_deleted.is_not(True),
+            UserGroupPurchaseProduct.is_purchased.is_not(True),
+        ))
+        for entry in existing:
+            if (entry and normalized(entry["ingredient"]) == normalized(source.ingredient)
+                    and entry["unit"] == source.unit and set(map(int, entry["versions"])).intersection(source.versions)):
+                raise OperationConflict("Ингредиент уже добавлен в список по этим блюдам")
     item = UserGroupPurchaseProduct(
+        meal_source=source.model_dump(mode="json") if source else None,
         id_user_group=group_id,
         id_product=product.id,
         product_name=name,
@@ -346,6 +373,7 @@ def checkout_purchase(session: Session, group_id: int, payload: PurchaseCheckout
         # У остатка новый ID: повтор исходного запроса не зачислит его второй раз.
         if actual < row.quantity:
             session.add(UserGroupPurchaseProduct(
+                meal_source=row.meal_source,
                 id_user_group=group_id,
                 id_user_group_purchase=purchase.id,
                 id_product=row.id_product,

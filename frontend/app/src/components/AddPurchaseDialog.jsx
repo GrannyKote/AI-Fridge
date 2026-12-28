@@ -16,9 +16,10 @@ const EMPTY_FORM = {
   quantity: '1',
 }
 
-export function AddPurchaseDialog({ groupId, purchaseId, categories, onClose, onCreated }) {
+export function AddPurchaseDialog({ groupId, purchaseId, categories, onClose, onCreated, initial }) {
   const { bases, aliases } = useCatalog(groupId)
-  const [form, setForm] = useState(EMPTY_FORM)
+  const [form, setForm] = useState(() => initial ?
+    {...EMPTY_FORM, name:initial.name, quantity:initial.quantity} : EMPTY_FORM)
   const [units, setUnits] = useState([])
   const [nameSuggestions, setNameSuggestions] = useState([])
   const [errors, setErrors] = useState({})
@@ -38,7 +39,7 @@ export function AddPurchaseDialog({ groupId, purchaseId, categories, onClose, on
         setUnits(list)
         setForm((current) => ({
           ...current,
-          unitId: current.unitId || String(list.find((unit) => unit.name === 'шт')?.id ?? ''),
+          unitId: current.unitId || String(list.find((unit) => unit.name === (initial?.unit || 'шт'))?.id ?? ''),
         }))
       })
       .catch((error) => setFormError(error.message))
@@ -46,7 +47,7 @@ export function AddPurchaseDialog({ groupId, purchaseId, categories, onClose, on
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [initial])
 
   useEffect(() => {
     function handleKeyDown(event) {
@@ -127,6 +128,7 @@ export function AddPurchaseDialog({ groupId, purchaseId, categories, onClose, on
     try {
       const created = await shoppingApi.add(groupId, {
         purchase_id: purchaseId,
+        meal_source: initial?.source,
         name: displayProductName(form.name),
         category: form.category,
         unit_id: Number(form.unitId),

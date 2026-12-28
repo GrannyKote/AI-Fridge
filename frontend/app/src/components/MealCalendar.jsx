@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { mealsApi } from '../api/client.js'
-import { mealNeeds, shortage } from '../lib/mealNeeds.js'
+import { mealNeeds, shortage, purchaseDraft } from '../lib/mealNeeds.js'
 import { usePurchaseChanged } from '../lib/purchaseEvents.js'
 import '../styles/meals.css'
 
-function StockCheck({ groupId, group, history, onSaved }) {
+function StockCheck({ groupId, group, history, onSaved, onAdd }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   async function save(event) {
@@ -36,6 +36,9 @@ function StockCheck({ groupId, group, history, onSaved }) {
   return <>
     <p>{result.reason || ('Учтено: ' + result.used.toLocaleString('ru-RU') + ' ' + group.unit +
       ' · Докупить: ' + result.missing.toLocaleString('ru-RU', {maximumFractionDigits:6}) + ' ' + group.unit)}</p>
+    {result.missing > 0 && <button onClick={() => onAdd(purchaseDraft(group, result.missing))}>
+      В список покупок
+    </button>}
     <details>
     <summary>{label(history[0])} · Сверить</summary>
     <form onSubmit={save}>
@@ -52,7 +55,7 @@ function StockCheck({ groupId, group, history, onSaved }) {
   </>
 }
 
-function Needs({ rows, groupId, reviews, onSaved }) {
+function Needs({ rows, groupId, reviews, onSaved, onAdd }) {
   const { needs, incomplete } = mealNeeds(rows)
   const show = (n, u) => n == null ? 'уточните количество' :
     n.toLocaleString('ru-RU', {maximumFractionDigits:6}) + ' ' + u
@@ -64,7 +67,7 @@ function Needs({ rows, groupId, reviews, onSaved }) {
       <p>{g.name}: {show(g.total,g.unit)}</p>
       {g.incompatible && <small>Разные единицы: уточните пересчёт</small>}
       {g.parts.map((p,n) => <small key={n}>{p.meal} · {p.date.split('-').reverse().join('.')} · {show(p.amount,g.unit)}</small>)}
-      <StockCheck groupId={groupId} group={g} onSaved={onSaved}
+      <StockCheck groupId={groupId} group={g} onSaved={onSaved} onAdd={onAdd}
         history={reviews.filter(r => r.unit === g.unit && r.name.trim().replace(/\s+/g,' ').toLowerCase() === g.key)} />
     </div>)}
   </article>
@@ -81,7 +84,7 @@ function describe(row) {
   return date.split('-').reverse().join('.') + ' в ' + time.slice(0, 5) + ' · порций: ' + row.portions
 }
 
-export function MealCalendar({ groupId }) {
+export function MealCalendar({ groupId, onAdd }) {
   const [start, setStart] = useState(() => day(0))
   const [end, setEnd] = useState(() => day(6))
   const [draft, setDraft] = useState(null)
@@ -186,7 +189,7 @@ export function MealCalendar({ groupId }) {
       <button disabled={busy || !start || !end || start > end}
         onClick={() => setDraft({name:'', planned_at:start+'T18:00', portions:2})}>Добавить блюдо</button>
       {rows?.length === 0 && <p>На эти дни блюд пока нет</p>}
-      {rows && <Needs rows={rows} groupId={groupId} reviews={reviews}
+      {rows && <Needs rows={rows} groupId={groupId} reviews={reviews} onAdd={onAdd}
         onSaved={r => setReviews(prev => [r, ...prev])} />}
       {rows?.map(row => <article key={row.id}>
         <strong>{row.name}{row.cancelled && ' · Отменено'}</strong>

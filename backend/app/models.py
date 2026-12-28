@@ -331,6 +331,7 @@ class PurchaseEvent(Base):
 class UserGroupPurchaseProduct(Base):
     __tablename__ = "user_group_purchase_product"
     __table_args__ = {"schema": SCHEMA}
+    meal_source: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     id_user_group: Mapped[int] = mapped_column(Integer, nullable=False)

@@ -11,6 +11,7 @@ router = APIRouter(prefix="/api", tags=["shopping"], dependencies=[Depends(requi
 
 def _to_item(row) -> PurchaseOut:
     return PurchaseOut(
+        meal_source=row["meal_source"],
         base_product_id=row["base_product_id"],
         variant_id=row["variant_id"],
         id=row["id"],
@@ -41,6 +42,8 @@ def add_purchase(
 ) -> PurchaseOut:
     try:
         created = shopping.create_purchase(session, group_id, payload, user_id)
+    except shopping.OperationConflict as error:
+        raise HTTPException(409, str(error)) from error
     except ValueError as error:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(error)) from error
 

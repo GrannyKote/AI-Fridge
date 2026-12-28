@@ -17,7 +17,7 @@ export function mealNeeds(rows) {
       if (!groups.has(id)) groups.set(id, {id, key, name, unit, total:0, parts:[]})
       const group = groups.get(id)
       const amount = meal.amounts[n] == null ? null : meal.amounts[n] * factor
-      group.parts.push({meal:meal.name, date:meal.planned_at.slice(0,10), amount})
+      group.parts.push({id:meal.id, version:meal.version, meal:meal.name, date:meal.planned_at.slice(0,10), amount})
       if (amount == null || group.total == null) group.total = null
       else group.total += amount
     })
@@ -35,4 +35,9 @@ export function shortage(group, review, today) {
     review.best_before >= today && review.best_before >= part.date ? sum + part.amount : sum, 0)
   const used = Math.min(review.amount, eligible)
   return {used, missing: Math.max(0, Number((group.total - used).toFixed(9)))}
+}
+export function purchaseDraft(group, missing) {
+  return {name:group.name, quantity:String(missing), unit:group.unit,
+    source:{ingredient:group.name, unit:group.unit,
+      versions:Object.fromEntries(group.parts.map(p => [p.id, p.version]))}}
 }

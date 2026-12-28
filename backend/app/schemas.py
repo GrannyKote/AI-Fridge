@@ -276,7 +276,14 @@ class WasteCreate(BaseModel):
     quantity: float | None = Field(default=None, gt=0)
 
 
+class MealSource(BaseModel):
+    ingredient: str = Field(min_length=1, max_length=120)
+    unit: Literal["г", "мл", "шт"]
+    versions: dict[int, int] = Field(min_length=1, max_length=500)
+
+
 class PurchaseCreate(BaseModel):
+    meal_source: MealSource | None = None
     purchase_id: int | None = Field(default=None, gt=0)
     name: str = Field(min_length=1, max_length=512)
     category: str = Field(min_length=1, max_length=512)
@@ -286,6 +293,7 @@ class PurchaseCreate(BaseModel):
 
 
 class PurchaseOut(ProductClassification):
+    meal_source: MealSource | None = None
     id: int
     name: str
     quantity: float

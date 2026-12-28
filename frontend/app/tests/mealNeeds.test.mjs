@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mealNeeds, shortage } from '../src/lib/mealNeeds.js'
+import { mealNeeds, shortage, purchaseDraft } from '../src/lib/mealNeeds.js'
 
 const meal = (amount, unit, name='Рис') => ({
   name:'Каша', planned_at:'2027-01-01T12:00', ingredients:[{name, unit}], amounts:[amount],
@@ -34,4 +34,10 @@ test('Срок покрывает только первое блюдо, оста
   const stock = {state:'confirmed', amount:250, best_before:'2027-01-02'}
   assert.deepEqual(shortage(g,stock,'2027-01-01'), {used:100, missing:200})
   assert.equal(shortage(g,stock,'2027-01-03').missing,300)
+})
+test('Дефицит переносит обе версии блюд в редактируемую покупку', () => {
+  const [g] = mealNeeds([{...meal(300,'г'),id:7,version:1},{...meal(200,'г'),id:8,version:3}]).needs
+  const draft = purchaseDraft(g,300)
+  assert.equal(draft.quantity,'300')
+  assert.deepEqual(draft.source, {ingredient:'Рис',unit:'г',versions:{7:1,8:3}})
 })

@@ -553,7 +553,7 @@ def check_schema():
             assert "непустой журнал" in str(exc)
         else:
             raise AssertionError("Откат уничтожил бы журнал")
-        assert sql("SELECT version_num FROM alembic_version").scalar() == "0029"
+        assert sql("SELECT version_num FROM alembic_version").scalar() == "0030"
         url = f"/api/groups/{group}/meals"
         meal = dict(name="Рис", portions=2, planned_at="2027-01-01T12:00:00",
                     ingredients=[dict(name="Рис", amount=150, unit="г"),
@@ -596,6 +596,22 @@ def check_schema():
         sql(f"UPDATE user_group_product SET quantity=quantity+1 WHERE id_user_group={group} AND product_name='Рис'")
         assert client.get(review_url, headers=headers).json()[0]["changed"]
         print(schema, "stock review / history / changed quantity OK", flush=True)
+        mid = day("2027-01-01")[0]["id"]
+        origin = dict(ingredient="Рис", unit="г", versions={str(mid):1})
+        planned = dict(data, purchase_id=new["id"], meal_source=origin)
+        def add_planned(body):
+            return client.post(path+"/purchases", headers=headers, json=body)
+        assert add_planned(dict(planned, meal_source=dict(origin, versions={str(mid):2}))).status_code == 409
+        saved = add_planned(planned)
+        assert saved.status_code == 201 and saved.json()["meal_source"] == origin, saved.text
+        assert add_planned(planned).status_code == 409
+        assert add_planned(dict(planned, meal_source=None)).status_code == 201
+        assert receive(saved.json()["id"], 100).status_code == 204
+        lines = client.get(path+"/purchases", headers=headers).json()
+        assert {r["quantity"] for r in lines} == {300,400}
+        assert next(r for r in lines if r["quantity"] == 300)["meal_source"] == origin
+        assert next(r for r in lines if r["quantity"] == 400)["meal_source"] is None
+        print(schema, "meal origin / partial purchase / manual line OK", flush=True)
         print(schema, "meal calendar / stale edits / isolation OK", flush=True)
         print(schema, "purchase status / cancellation / stale request OK", flush=True)
     print(schema, "registration / access / parallel plan / seeds OK", flush=True)
