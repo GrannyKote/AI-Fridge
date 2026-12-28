@@ -654,6 +654,13 @@ def check_schema():
         assert all(r["author"] == "demo" for r in lines)
         assert next(r for r in lines if r["quantity"] == 300)["meal_source"] == snapshot_source
         assert next(r for r in lines if r["quantity"] == 400)["meal_source"] is None
+        assert next(r for r in lines if not r["meal_source"])["plan_check"] is None
+        def current_check():
+            return next(r["plan_check"] for r in client.get(path+"/purchases", headers=headers).json()
+                        if r["meal_source"])
+        assert "Уточните остаток" in current_check()
+        assert client.post(review_url, headers=headers, json=zero).status_code == 201
+        assert "Не хватает 180 г" in current_check(), current_check()
         print(schema, "meal origin / partial purchase / manual line OK", flush=True)
         manual = next(r for r in lines if r["meal_source"] is None)
         def revise(row, auth, amount):
@@ -677,6 +684,7 @@ def check_schema():
         assert balance() == initial
         result = client.post(cook, headers=headers, json={"amounts":[100]})
         assert result.status_code == 200 and result.json()["cooked"], result.text
+        assert "больше не требуется" in current_check()
         assert client.post(cook, headers=headers, json={"amounts":[100]}).status_code == 409
         assert balance() == initial - 100
         extra = client.post(url, headers=headers, json=meal).json()["id"]

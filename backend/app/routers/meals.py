@@ -1,7 +1,6 @@
 """Календарное время задаётся в местном времени семьи."""
 from datetime import date, datetime, time, timezone
-from hashlib import sha256
-import json
+from ..services.plan_check import stock_index
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, NaiveDatetime, model_validator
 from typing import Literal
@@ -34,15 +33,6 @@ class Review(BaseModel):
         if not self.amount and self.best_before:
             raise ValueError("Укажите срок только при наличии запаса")
         return self
-
-
-def stock_index(session, group_id):
-    result = {}
-    for r in pantry.list_products(session, group_id):
-        key = " ".join(r["product_name"].lower().split())
-        result.setdefault(key, []).append((r["id"], r["unit"], str(r["remaining"]),
-                                            str(r["best_before"]), r["id_product"], r["needs_review"]))
-    return {k: sha256(json.dumps(v).encode()).hexdigest() for k, v in result.items()}
 
 
 def review_view(row, index):

@@ -24,7 +24,7 @@ from ..models import (
     UserGroupPurchaseProduct,
 )
 from ..schemas import PurchaseCheckout, PurchaseCreate
-from . import catalog, ledger, packages
+from . import catalog, ledger, packages, plan_check
 from .pantry import money
 
 
@@ -117,7 +117,7 @@ def list_purchases(session: Session, group_id: int):
         )
         .order_by(UserGroupPurchaseProduct.id)
     )
-    return session.execute(statement).mappings().all()
+    return plan_check.annotate(session, group_id, session.execute(statement).mappings().all())
 
 
 def get_purchase(session: Session, group_id: int, item_id: int):
@@ -214,7 +214,8 @@ def approve(session, group_id, purchase_id, pending_ids, user_id):
     if [r["id"] for r in rows] != sorted(pending_ids):
         return None
     items = [dict(id=r["id"], name=r["product_name"], unit=r["unit"],
-                  quantity=str(r["quantity"]), source=r["meal_source"]) for r in rows]
+                  quantity=str(r["quantity"]), source=r["meal_source"],
+                  plan_check=r.get("plan_check")) for r in rows]
     latest = versions(session, group_id)
     if latest and latest[0].purchase_id == purchase_id and latest[0].items == items:
         return latest[0]

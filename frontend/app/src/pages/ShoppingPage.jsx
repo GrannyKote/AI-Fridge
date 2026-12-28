@@ -206,9 +206,13 @@ export default function ShoppingPage() {
                   <small>{v.author} · {new Date(v.approved_at).toLocaleString('ru-RU')}</small>
                   {v.purchase_id === purchase.id && active &&
                     <p>{v.items.length === items.length && v.items.every((r,i) => r.id === items[i].id)
-                      ? 'Соответствует текущему списку' : 'После утверждения список изменился'}</p>}
+                      ? v.items.some((r,i) => (r.plan_check ?? null) !== (items[i].plan_check ?? null))
+                        ? 'Строки те же, но расчёт по блюдам изменился'
+                        : 'Соответствует текущему списку'
+                      : 'После утверждения список изменился'}</p>}
                   {v.items.map(r => <p key={r.id}>{r.name}: {formatAmount(r)}
-                    {r.source && ' · по плану: '+r.source.ingredient}</p>)}
+                    {r.source && ' · по плану: '+r.source.ingredient}
+                    {r.plan_check && <span className="shop__meta"> · При утверждении: {r.plan_check}</span>}</p>)}
                   {!items.length && purchase.status !== 'partial' && <button type="button" disabled={saving}
                     onClick={() => versionAction(v)}>Использовать снова</button>}
                 </article>)}
@@ -333,9 +337,10 @@ export default function ShoppingPage() {
                     </span>)}
                     <button type="button" disabled={confirming || !!deletingId}
                       onClick={() => revise(item)}>Изменить количество</button>
+                    {item.plan_check && <span className="shop__meta">{item.plan_check}</span>}
                     {item.meal_source?.meals?.map(meal =>
                       <span className="shop__meta" key={meal.id}>
-                        {meal.name} · по плану на {meal.planned_at.slice(0,10).split('-').reverse().join('.')} в {meal.planned_at.slice(11,16)}
+                        {meal.name} · при добавлении на {meal.planned_at.slice(0,10).split('-').reverse().join('.')} в {meal.planned_at.slice(11,16)}
                       </span>)}
                   </span>
                   <button

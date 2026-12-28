@@ -315,6 +315,7 @@ class QuantityEdit(BaseModel):
 
 
 class PurchaseOut(ProductClassification):
+    plan_check: str | None = None
     edits: list[dict] = Field(default_factory=list)
     author: str | None = None
     meal_source: SavedMealSource | None = None
