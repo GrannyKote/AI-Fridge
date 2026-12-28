@@ -2,7 +2,7 @@ const scales = { 'г':['г',1], 'кг':['г',1000], 'мл':['мл',1], 'л':['м
 
 export function recipeIdeas(product, recipes, days) {
   const unit = scales[product.unit]
-  if (!unit || !(days >= 0) || product.needs_review || !(product.remaining > 0)) return []
+  if (!unit || !Number.isFinite(days) || days < 0 || product.needs_review || !(product.remaining > 0)) return []
   const name = product.name.trim().toLowerCase()
   return recipes.flatMap(recipe => {
     const parts = recipe.ingredients?.filter(i => i.name.trim().toLowerCase() === name)

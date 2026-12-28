@@ -11,6 +11,7 @@ test('Подсказка по сроку учитывает остаток и с
   for (const change of [{remaining:0},{unit:'мл'},{needs_review:true},{name:'Рисовая мука'}])
     assert.deepEqual(recipeIdeas({...p,...change},[recipe],1),[])
   assert.deepEqual(recipeIdeas(p,[recipe],-1),[])
+  for (const days of [null,undefined,NaN,Infinity]) assert.deepEqual(recipeIdeas(p,[recipe],days),[])
 })
 test('Сомнительная партия не исчезает при объединении', () => {
   const [merged] = mergeMatchingProducts([p,{...p,id:2,needs_review:true}])
