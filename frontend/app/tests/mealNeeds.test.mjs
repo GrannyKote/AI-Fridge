@@ -41,3 +41,6 @@ test('Дефицит переносит обе версии блюд в реда
   assert.equal(draft.quantity,'300')
   assert.deepEqual(draft.source, {ingredient:'Рис',unit:'г',versions:{7:1,8:3}})
 })
+test('Приготовленное блюдо больше не требует покупки', () => {
+  assert.deepEqual(mealNeeds([{...meal(300,'г'), cooked:true}]).needs, [])
+})

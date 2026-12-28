@@ -262,6 +262,8 @@ export const shoppingApi = {
     }),
 }
 export const mealsApi = {
+  cook: (g, row, amounts) => request('/groups/' + g + '/meals/' + row.id +
+    '/consume?version=' + row.version, {method:'POST', body:{amounts}}),
   reviews: g => request('/groups/' + g + '/meals/reviews'),
   review: (g, body) => request('/groups/' + g + '/meals/reviews', {method:'POST', body}),
   recipes: g => request('/groups/' + g + '/meals/recipes'),

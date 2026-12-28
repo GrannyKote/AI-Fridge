@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { mealsApi } from '../api/client.js'
 import { mealNeeds, shortage, purchaseDraft } from '../lib/mealNeeds.js'
-import { usePurchaseChanged } from '../lib/purchaseEvents.js'
+import { notifyPurchaseChanged, usePurchaseChanged } from '../lib/purchaseEvents.js'
 import '../styles/meals.css'
 
 function StockCheck({ groupId, group, history, onSaved, onAdd }) {
@@ -71,6 +71,32 @@ function Needs({ rows, groupId, reviews, onSaved, onAdd }) {
         history={reviews.filter(r => r.unit === g.unit && r.name.trim().replace(/\s+/g,' ').toLowerCase() === g.key)} />
     </div>)}
   </article>
+}
+
+function Cook({row, groupId}) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function confirm(event) {
+    event.preventDefault()
+    const amounts = new FormData(event.currentTarget).getAll('amount')
+    setBusy(true)
+    try {
+      await mealsApi.cook(groupId, row, amounts)
+      notifyPurchaseChanged()
+    } catch (e) { setError(e.message) }
+    finally { setBusy(false) }
+  }
+  return <details>
+    <summary>Приготовить</summary>
+    <form onSubmit={confirm}>
+      <p>Проверьте расход. Укажите 0 для пропущенного ингредиента. Сначала спишутся партии с ближайшим сроком годности.</p>
+      {row.ingredients.map((item,n) => <label key={n}>{item.name}, {item.unit}
+        <input type="number" name="amount" required min="0" step="any" defaultValue={row.amounts[n] ?? ''} />
+      </label>)}
+      {error && <p role="alert">{error}</p>}
+      <button disabled={busy}>Подтвердить расход</button>
+    </form>
+  </details>
 }
 
 function day(offset) {
@@ -197,7 +223,9 @@ export function MealCalendar({ groupId, onAdd }) {
         {row.ingredients?.map((i,n) => <small key={n}>{i.name}: {row.amounts[n] == null
           ? 'уточните количество' : row.amounts[n].toLocaleString('ru-RU', {maximumFractionDigits:6}) + ' ' + i.unit}</small>)}
         {row.version > 1 && <small>Исходно: {row.original.name}, {describe(row.original)}</small>}
-        {!row.cancelled && <div>
+        {row.cooked && <p>Приготовлено · Расход учтён</p>}
+        {!row.cancelled && !row.cooked && <div>
+          {!!row.ingredients?.length && <Cook key={row.version} row={row} groupId={groupId} />}
           <button disabled={busy} onClick={() => setDraft(row)}>Изменить</button>
           <button disabled={busy} onClick={() => {
             if (window.confirm('Отменить блюдо «' + row.name + '»?')) submit(row, true)

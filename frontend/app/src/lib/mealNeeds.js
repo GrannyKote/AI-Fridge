@@ -5,7 +5,7 @@ export function mealNeeds(rows) {
   const dimensions = new Map()
   const incomplete = []
   for (const meal of rows) {
-    if (meal.cancelled) continue
+    if (meal.cancelled || meal.cooked) continue
     if (!meal.ingredients?.length) incomplete.push(meal.name)
     meal.ingredients?.forEach((item, n) => {
       const [unit, factor] = scales[item.unit]

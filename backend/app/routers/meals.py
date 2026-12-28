@@ -10,8 +10,9 @@ from sqlalchemy.orm import Session
 
 from ..database import get_session
 from ..dependencies import require_group_member
-from ..models import Meal, StockReview
-from ..services import pantry
+from decimal import Decimal
+from ..models import Meal, StockReview, UserGroupProduct, UserGroupProductConsumption
+from ..services import pantry, units
 
 router = APIRouter(prefix="/api/groups/{group_id}/meals", tags=["meals"],
                    dependencies=[Depends(require_group_member)])
@@ -100,7 +101,7 @@ def view(row):
     amounts = [None if i["amount"] is None else
                i["amount"] * data["portions"] / data["base_portions"]
                for i in data.get("ingredients", [])]
-    return dict(id=row.id, version=row.version, cancelled=row.cancelled,
+    return dict(id=row.id, version=row.version, cancelled=row.cancelled, cooked=bool(row.consumption),
                 original=row.original, amounts=amounts, **data)
 
 
@@ -137,7 +138,7 @@ def locked(session, group_id, meal_id, version):
         Meal.group_id == group_id, Meal.id == meal_id).with_for_update())
     if not row:
         raise HTTPException(404, "Блюдо не найдено")
-    if row.version != version or row.cancelled:
+    if row.version != version or row.cancelled or row.consumption:
         raise HTTPException(409, "План изменён. Обновите календарь")
     row.version += 1
     return row
@@ -161,5 +162,64 @@ def change(group_id: int, meal_id: int, version: int, body: Plan,
 def cancel(group_id: int, meal_id: int, version: int, session: Session = Depends(get_session)):
     row = locked(session, group_id, meal_id, version)
     row.cancelled = True
+    session.commit()
+    return view(row)
+
+
+class Usage(BaseModel):
+    amounts: list[Decimal] = Field(min_length=1, max_length=150)
+
+    @model_validator(mode="after")
+    def validate_amounts(self):
+        if any(n < 0 or n > 10**12 for n in self.amounts) or not any(self.amounts):
+            raise ValueError("Укажите фактический расход")
+        return self
+
+
+@router.post("/{meal_id}/consume")
+def consume(group_id: int, meal_id: int, version: int, body: Usage,
+            session: Session = Depends(get_session)):
+    row = locked(session, group_id, meal_id, version)
+    ingredients = row.current.get("ingredients", [])
+    if len(body.amounts) != len(ingredients):
+        raise HTTPException(422, "Проверьте состав блюда")
+    # Один порядок блокировок для параллельного приготовления разных блюд.
+    session.execute(select(UserGroupProduct.id).where(
+        UserGroupProduct.id_user_group == group_id, UserGroupProduct.is_over.is_not(True),
+        UserGroupProduct.is_deleted.is_not(True)).order_by(UserGroupProduct.id).with_for_update()).all()
+    lots = pantry.list_products(session, group_id)
+    available = {lot["id"]: Decimal(lot["remaining"]) for lot in lots}
+    now = datetime.now()
+    def key(s):
+        return " ".join(s.lower().split())
+    for item, required in zip(ingredients, body.amounts):
+        if not required:
+            continue
+        base, factor = units.scale(item["unit"])
+        left = required * factor
+        candidates = [lot for lot in lots if key(lot["product_name"]) == key(item["name"])
+                      and lot["best_before"] >= now.date() and units.scale(lot["unit"])
+                      and units.scale(lot["unit"])[0] == base and available[lot["id"]] > 0]
+        if len({lot["id_product"] for lot in candidates}) > 1:
+            raise HTTPException(409, "Уточните продукт в кладовой: " + item["name"])
+        for lot in candidates:
+            scale = units.scale(lot["unit"])[1]
+            take = min(available[lot["id"]], left / scale)
+            available[lot["id"]] -= take
+            left -= take * scale
+            if not left:
+                break
+        if left:
+            raise HTTPException(409, "Недостаточно подходящего запаса: " + item["name"])
+    records = []
+    for lot in lots:
+        amount = Decimal(lot["remaining"]) - available[lot["id"]]
+        if amount > 0:
+            entry = UserGroupProductConsumption(id_user_group_product=lot["id"], quantity=amount, date_time=now)
+            session.add(entry)
+            session.flush()
+            pantry._update_flags(session, lot["id"])
+            records.append(dict(id=entry.id, lot=lot["id"], amount=str(amount)))
+    row.consumption = dict(time=now.isoformat(), records=records, **body.model_dump(mode="json"))
     session.commit()
     return view(row)
