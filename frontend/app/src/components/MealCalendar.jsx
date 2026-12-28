@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { mealsApi } from '../api/client.js'
 import { RecipeSchedule } from './RecipeSchedule.jsx'
+import { recipeText } from '../lib/recipeText.js'
 import { mealNeeds, shortage, purchaseDraft } from '../lib/mealNeeds.js'
 import { notifyPurchaseChanged, usePurchaseChanged } from '../lib/purchaseEvents.js'
 import '../styles/meals.css'
@@ -111,6 +112,26 @@ function describe(row) {
   return date.split('-').reverse().join('.') + ' в ' + time.slice(0, 5) + ' · порций: ' + row.portions
 }
 
+function RecipeImport({onApply, locked}) {
+  const [text, setText] = useState('')
+  const result = recipeText(text)
+  return <details>
+    <summary>Разобрать рецепт</summary>
+    <label>Текст с фото или из заметок, один ингредиент на строку
+      <textarea rows={5} maxLength={16000} placeholder={'На 4 порции\nРис 300 г'}
+        value={text} onChange={event => setText(event.target.value)} />
+    </label>
+    {text && <>
+      <p>Распознано: {result.ingredients.length}. Порций: {result.base_portions || 'укажите вручную'}.</p>
+      {result.skipped.map((line,n) => <p key={n}>Не перенесено: {line}</p>)}
+      {locked ? <p>Чтобы не заменить внесённые ингредиенты, импорт доступен только для пустого состава.</p> :
+        <button type="button" disabled={!result.ingredients.length} onClick={() => onApply(result)}>
+          Перенести в черновик
+        </button>}
+    </>}
+  </details>
+}
+
 export function MealCalendar({ groupId, onAdd }) {
   const [start, setStart] = useState(() => day(0))
   const [end, setEnd] = useState(() => day(6))
@@ -173,6 +194,8 @@ export function MealCalendar({ groupId, onAdd }) {
       setDraft(null); setError(''); refresh(v => v + 1)
     }}>Обновить</button></p>}
     {draft ? <form onSubmit={e => { e.preventDefault(); submit(draft) }}>
+      {!draft.id && <RecipeImport locked={!!draft.ingredients?.length}
+        onApply={({ingredients, base_portions}) => setDraft({...draft, ingredients, base_portions})} />}
       {!draft.id && recipes.length > 0 && <label>Из моих рецептов
         <select value="" onChange={e => {
           const r = recipes.find(x => x.meal_id === Number(e.target.value))
