@@ -127,6 +127,8 @@ def details(group_id: int, session: DB, user_id: Account):
 @family.post("/invitations", status_code=201)
 def invite(group_id: int, session: DB, user_id: Account):
     require_owner(session, group_id, user_id)
+    if session.get(UserGroup, group_id).access_source == "RESEARCH":
+        raise HTTPException(403, "В исследовательский профиль нельзя приглашать других участников.")
     if not session.get(FamilyOwner, group_id):
         session.add(FamilyOwner(group_id=group_id, user_id=user_id))
     if len(session.scalars(active_invitations(group_id).limit(10)).all()) >= 10:
@@ -163,6 +165,8 @@ def valid_invite(session: Session, code: str, user_id: int, expected_group: int 
     # Все изменения проходят через одну блокировку группы. После ожидания
     # перечитываем срок, однократность кода, владельца и членство пользователя.
     group = lock_group(session, group_id)
+    if group.access_source == "RESEARCH":
+        raise invalid
     row = session.scalar(active_invitations(group_id).where(
         FamilyInvitation.digest == digest
     ).with_for_update())
