@@ -155,17 +155,23 @@ def check_receipts(client, admin, user, sql, snapshot):
     assert client.get(aliases, headers=user).status_code == 403
     data = dict(name="МЛК", base_product_id=single["base_product_id"])
     assert client.post(aliases, headers=user, json=data).status_code == 403
-    entry = client.post(aliases, headers=admin, json=data)
-    assert entry.status_code == 201, entry.text
-    assert client.post(aliases, headers=admin, json=dict(data, name="млк.")).status_code == 422
+    assert client.post(aliases, headers=admin, json=data).status_code == 409
+    def change(base_id, operation="add"):
+        edit = dict(text="МЛК", operation=operation, base_product_id=base_id)
+        proof = client.post("/api/admin/products/preview", headers=admin, json=edit)
+        proof.raise_for_status()
+        client.post("/api/admin/products/apply", headers=admin,
+                    json=dict(edit=edit, ticket=proof.json()["ticket"])).raise_for_status()
+    change(data["base_product_id"])
+    assert client.post("/api/admin/products/preview", headers=admin,
+        json=dict(text="млк.", operation="add", base_product_id=data["base_product_id"])).status_code == 409
     found = client.get("/api/products/search", params={"query": "МЛК"}).json()
     assert found and all(row["base_product_id"] == data["base_product_id"] for row in found)
     assert preview("МЛК 3,2%")["candidates"] == [single]
     kefir = preview("кеф")["candidates"][0]
-    other = client.post(aliases, headers=admin, json=dict(data, base_product_id=kefir["base_product_id"]))
-    assert other.status_code == 201
+    change(kefir["base_product_id"])
     assert preview("млк")["status"] == "ambiguous"
-    assert client.delete(f"{aliases}/{other.json()['id']}", headers=admin).status_code == 204
+    change(kefir["base_product_id"], "remove")
     assert preview("млк")["status"] == "suggested"
     assert snapshot() == before and sql("SELECT * FROM product ORDER BY id").all() == products
     print("receipt preview / aliases / ambiguity / no writes OK", flush=True)
@@ -327,14 +333,12 @@ def check_schema():
     from alembic.migration import MigrationContext
     from alembic.operations import Operations
     from alembic.script import ScriptDirectory
-    from fastapi import FastAPI
     from fastapi.testclient import TestClient
     from sqlalchemy import text
     from sqlalchemy.exc import IntegrityError
 
     from app.config import settings
     from app.database import engine
-    from app.routers import admin, auth, feedback, meals, news, pantry, shopping
     import seed_consumption
     import seed_demo
 
@@ -436,9 +440,8 @@ def check_schema():
     rejects(f"UPDATE user_group SET data_mode='{other_mode}' WHERE id=1")
     print(schema, "migration / rollback / constraints OK", flush=True)
 
-    app = FastAPI()
-    for module in (auth, pantry, shopping, admin, meals, news, feedback):
-        app.include_router(module.router)
+    # Проверяем настоящую сборку маршрутов и политик, включая предпросмотр синонимов.
+    from app.main import app
     with TestClient(app) as client:
         def register(login):
             result = client.post("/api/auth/register", json={
@@ -588,7 +591,7 @@ def check_schema():
         assert client.get(path + "/products", headers=headers).json() == before
         print(schema, "top-up / concurrent next cycle / stale list OK", flush=True)
         preflight()
-        # Проверяем защиту журнала закупок независимо от нового запрета в 0046.
+        # Проверяем защиту журнала закупок независимо от более поздних ограничений.
         purchases = ScriptDirectory.from_config(cfg).get_revision("0026")
         with engine.connect() as conn, Operations.context(MigrationContext.configure(conn)):
             try:
@@ -600,7 +603,10 @@ def check_schema():
         try:
             command.downgrade(cfg, "0024")
         except RuntimeError as exc:
-            assert "Откат невозможен" in str(exc)
+            # Только в demo выше провели правки общих синонимов (0049).
+            # В другой схеме первый запрет связан с паролями (0047).
+            message = "непустой журнал изменений синонимов" if settings.is_demo else "Откат невозможен"
+            assert message in str(exc)
         else:
             raise AssertionError("Откат уничтожил бы журнал")
         head = ScriptDirectory.from_config(cfg).get_current_head()

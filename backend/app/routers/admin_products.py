@@ -35,6 +35,7 @@ changes = sa.Table(
     sa.Column("before_rows", sa.JSON, nullable=False),
     sa.Column("after_rows", sa.JSON, nullable=False),
     sa.Column("undo_of", sa.Integer, sa.ForeignKey(f"{settings.db_schema}.catalog_alias_change.id"), unique=True),
+    sa.Index("ix_alias_change_key", "name_key", "id"),
     schema=settings.db_schema,
 )
 
@@ -147,8 +148,7 @@ def _approval(db, summary, ticket):
 
 
 def _change(db, *, edit=None, undo_id=None, ticket=None):
-    # Сериализуем также с записью через старые ручки владельца, в том числе
-    # когда для нового ключа пока нет ни одной строки для SELECT FOR UPDATE.
+    # Для нового ключа пока нет ни одной строки для SELECT FOR UPDATE.
     dialect = db.get_bind().dialect
     table = dialect.identifier_preparer.format_table(ProductAlias.__table__)
     db.execute(sa.text(f"LOCK TABLE {table} IN SHARE ROW EXCLUSIVE MODE"))

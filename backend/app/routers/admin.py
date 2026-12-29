@@ -23,7 +23,7 @@ from ..schemas import (
     AdminRoleUpdate,
     AuditPage,
 )
-from ..services import catalog, pilot, receipt_names
+from ..services import catalog, pilot
 from ..services import feedback as feedback_service
 from ..services import news as news_service
 from ..services import users as users_service
@@ -254,19 +254,11 @@ def aliases(session: AdminDB):
     return session.scalars(select(ProductAlias).order_by(ProductAlias.name_key, ProductAlias.id)).all()
 
 
-@router.post("/catalog/aliases", response_model=AliasOut, status_code=201)
+@router.post("/catalog/aliases", deprecated=True)
 def add_alias(payload: AliasCreate, session: AdminDB):
-    try:
-        return created(session, receipt_names.save_alias(session, payload))
-    except ValueError as error:
-        raise HTTPException(422, str(error)) from error
+    raise HTTPException(409, "Нужен предпросмотр: используйте /api/admin/products/preview и /apply")
 
 
-@router.delete("/catalog/aliases/{alias_id}", status_code=204)
+@router.delete("/catalog/aliases/{alias_id}", deprecated=True)
 def delete_alias(alias_id: int, session: AdminDB) -> Response:
-    entry = session.get(ProductAlias, alias_id)
-    if entry is None:
-        raise HTTPException(404, "Синоним не найден")
-    session.delete(entry)
-    session.commit()
-    return Response(status_code=204)
+    raise HTTPException(409, "Нужен предпросмотр: используйте /api/admin/products/preview и /apply")

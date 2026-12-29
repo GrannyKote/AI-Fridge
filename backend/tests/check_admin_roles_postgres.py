@@ -259,9 +259,13 @@ class AdminRolesTest(unittest.TestCase):
                              json=dict(name="Ядрица тестовая"))["id"]
         binding = dict(base_product_id=base, variant_id=variant)
         self.admin("PUT", f"products/{pid}/classification", 204, json=binding)
-        alias = self.admin("POST", "catalog/aliases", 201, json=dict(binding, name="Крупатест"))
+        self.admin("POST", "catalog/aliases", 409, json=dict(binding, name="Крупатест"))
         self.admin("GET", "catalog/aliases")
-        self.admin("DELETE", f"catalog/aliases/{alias['id']}", 204)
+        self.admin("DELETE", "catalog/aliases/1", 409)
+        for operation in ("add", "remove"):
+            edit = dict(binding, text="Крупатест", operation=operation)
+            proof = self.admin("POST", "products/preview", json=edit)
+            self.admin("POST", "products/apply", json=dict(edit=edit, ticket=proof["ticket"]))
         self.audit_pages()
 
 
