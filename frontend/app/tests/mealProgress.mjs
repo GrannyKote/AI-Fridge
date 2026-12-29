@@ -1,6 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { portionText, weightText } from '../src/lib/mealProgress.js'
+import { discardedCostText, portionText, weightText } from '../src/lib/mealProgress.js'
+
+test('Оценка отходов: известный ноль, неизвестная и неполная суммы различаются', () => {
+  assert.equal(discardedCostText({amount:null,priced:0,missing:1}), 'Нет данных')
+  assert.equal(discardedCostText(undefined), 'Нет данных')
+  assert.match(discardedCostText({amount:0,priced:1,missing:0}), /^0\s₽$/)
+  assert.match(discardedCostText({amount:30,priced:1,missing:1}), /^30\s₽ · неполная сумма, без оценки: 1 из 2 отметок$/)
+})
 
 test('Вес не подменяется нулём, неполный итог помечается', () => {
   assert.equal(weightText({portions:0,grams:null}), '')

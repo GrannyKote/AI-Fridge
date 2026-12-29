@@ -1,14 +1,37 @@
 """Сводка по подтверждённым блюдам и порциям, без повторного учёта ингредиентов."""
 from datetime import date, datetime, timedelta
+from decimal import Decimal, InvalidOperation
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import or_, select
 
-from ..models import Meal, StockAction
+from ..models import Meal, StockAction, UserGroupProduct as Lot, UserGroupProductConsumption as Usage
+from .insights import Total
 
 
 MOSCOW = ZoneInfo("Europe/Moscow")
 DAY = timedelta(days=1)
+
+
+def cooking_cost(session, group_id, records, total_g):
+    """Фиксируем цену до любых последующих исправлений партий. Без округления до копеек."""
+    snapshot = dict(yield_g=total_g, ingredient_cost=None)
+    if not records:
+        return snapshot
+    stmt = (select(Usage.id, Lot.id, Usage.quantity, Lot.quantity, Lot.price)
+            .select_from(Usage).join(Lot, Lot.id == Usage.id_user_group_product)
+            .where(Usage.id.in_([r["id"] for r in records]), Usage.undone_at.is_(None),
+                   Lot.id_user_group == group_id, Lot.is_deleted.is_not(True)))
+    expected = {(r["id"], r["lot"]) for r in records}
+    cost = Decimal(0)
+    for entry, lot, used, quantity, price in session.execute(stmt):
+        if (entry, lot) not in expected or price is None or price < 0 or not 0 < used <= quantity:
+            return snapshot
+        expected.remove((entry, lot))
+        cost += price * used / quantity
+    if not expected:
+        snapshot["ingredient_cost"] = str(cost)
+    return snapshot
 
 
 def _iso_day(value):
@@ -35,6 +58,17 @@ def _positive(n):
     return type(n) is int and n > 0
 
 
+def _ingredient_cost(consumption):
+    value = consumption.get("ingredient_cost")
+    if not isinstance(value, str) or consumption.get("prepared_only"):
+        return None
+    try:
+        cost = Decimal(value)
+    except InvalidOperation:
+        return None
+    return cost if cost.is_finite() and cost >= 0 else None
+
+
 def _total():
     return dict(portions=0, grams=None, unknown_weight=0)
 
@@ -55,6 +89,7 @@ def summarize(rows, today, start, end):
     )}
     risks = []
     unknown_expiry = 0
+    discarded_cost = Total()
     for planned_at, name, consumption, has_action in rows:
         prepared = bool(consumption and consumption.get("prepared_only"))
         cooked = bool(consumption and has_action and not prepared)
@@ -73,6 +108,9 @@ def summarize(rows, today, start, end):
             risks.append(dict(name=name, best_before=expiry, portions=left,
                               grams=grams if _positive(grams) else None))
 
+        cost = _ingredient_cost(consumption)
+        output = consumption.get("yield_g")
+        accounted = 0
         for change in stock.get("changes", []):
             action = change.get("action")
             portions = change.get("amount")
@@ -82,11 +120,19 @@ def summarize(rows, today, start, end):
             if not day or day > today:
                 continue
             lifetime["eaten"] += int(action == "eat")
+            grams = change.get("grams")
+            # Ограничение на весь журнал, включая предыдущие недели. После сверки
+            # остаток может вырасти, но это не увеличивает выход исходного блюда.
+            if _positive(grams):
+                accounted += grams
+            else:
+                cost = None
             if not start <= day <= end:
                 continue
-            grams = change.get("grams")
             if action == "discard":
                 _add(totals["discarded"], portions, grams)
+                known = cost is not None and _positive(output) and accounted <= output
+                discarded_cost.add(cost * grams / output if known else None)
                 continue
             _add(totals["eaten"], portions, grams)
             # Только снимок срока при событии. Новый срок после сверки не меняет историю.
@@ -98,7 +144,7 @@ def summarize(rows, today, start, end):
                 if change.get("saved_by_reminder") is True:
                     _add(totals["saved_by_reminder"], portions, grams)
     risks.sort(key=lambda row: (row["best_before"], row["name"]))
-    return dict(today=today, week=week, lifetime=lifetime, **totals,
+    return dict(today=today, week=week, lifetime=lifetime, **totals, discarded_cost=discarded_cost.result(),
                 unknown_expiry=unknown_expiry, risk_items=risks)
 
 

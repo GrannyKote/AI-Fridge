@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { request } from '../api/client.js'
 import { reportPeriod, reportToday } from '../lib/insights.js'
-import { portionText, weightText } from '../lib/mealProgress.js'
+import { discardedCostText, portionText, weightText } from '../lib/mealProgress.js'
 import { usePurchaseChanged } from '../lib/purchaseEvents.js'
 import { PageState } from './PageState.jsx'
 import '../styles/insights.css'
@@ -61,6 +61,14 @@ function Report({data,onWeek}) {
         <div><h3>Съели</h3><Quantity value={data.eaten} /></div>
         <div><h3>Выбросили</h3><Quantity value={data.discarded} /></div>
       </div>
+      {data.discarded.portions > 0 && <>
+        <div className="insights-line">
+          <h3>Оценка стоимости выброшенных порций</h3>
+          <strong>{discardedCostText(data.discarded_cost)}</strong>
+        </div>
+        <p>Стоимость списанных ингредиентов × доля выброшенного веса в готовом блюде. В расходы на покупки повторно не входит.</p>
+        {!!data.discarded_cost?.missing && <p>Для оценки нужны цены всех ингредиентов, вес блюда при готовке и вес выброшенных порций. Для еды, добавленной уже готовой, оценки нет.</p>}
+      </>}
       <div className="insights-line">
         <h3>Из съеденного: в последний день срока или накануне</h3>
         <Quantity value={data.near_expiry} />

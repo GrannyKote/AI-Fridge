@@ -68,7 +68,66 @@ class ProgressTest(unittest.TestCase):
         data = self.api(self.endpoint)
         self.assertEqual(data["risk_items"], [])
         self.assertEqual(data["discarded"]["grams"], 50)
+        self.assertEqual(data["discarded_cost"], dict(amount=None, priced=0, missing=1))
         self.assertEqual(data["eaten"]["grams"], 600)
+
+    def cook(self, *, weighted=True):
+        meal = self.api("/meals", name="Гарнир", planned_at=f"{self.day}T12:00",
+                        base_portions=4, portions=4,
+                        ingredients=[dict(name=name, unit="г", amount=200) for name in ("Рис", "Гречка")])
+        weights = dict(total_g=600, serving_g=150) if weighted else {}
+        self.api(f"/meals/{meal['id']}/consume?version=1", amounts=[400, 100],
+                 best_before=str(self.day), **weights)
+        row = next(item for item in self.api("/meals/leftovers") if item["id"] == meal["id"])
+        return f"/meals/{meal['id']}/portions", row["version"]
+
+    def test_discard_value_and_undo(self):
+        # Фактически списано 0,4 кг по 200 ₽ за кг и 100 г из 200 г за 80 ₽.
+        self.buy("Рис", 1, 200, unit="кг")
+        self.buy("Гречка", 200, 80)
+        path, version = self.cook()
+        action = next(a["id"] for a in self.api("/stock-actions") if a["kind"] == "meal")
+        before = self.api(self.report)
+        self.assertEqual(before["food"]["amount"], 120)
+        # Сверка не заменяет исходный выход 600 г остатком 300 г.
+        row = self.api(path, action="count", amount=2, version=version, total_g=300,
+                       serving_g=150, best_before=str(self.day))
+        self.api(path, action="discard", amount=1, version=row["version"])
+        data = self.api(self.endpoint)
+        self.assertEqual(data["discarded"]["grams"], 150)
+        self.assertEqual(data["discarded_cost"], dict(amount=30, priced=1, missing=0))
+        after = self.api(self.report)
+        for metric in ("spending", "food", "waste"):
+            self.assertEqual(before[metric], after[metric])
+        previous = self.api(self.endpoint + "?day=" + str(self.day - timedelta(days=7)))
+        self.assertEqual(previous["discarded_cost"], dict(amount=None, priced=0, missing=0))
+        self.undo(action)
+        self.assertEqual(self.api(self.endpoint)["discarded_cost"], dict(amount=None, priced=0, missing=0))
+
+    def test_missing_price_and_unknown_yield(self):
+        self.buy("Рис", 1, 200, unit="кг")
+        self.buy("Гречка", 100, None)
+        path, version = self.cook()
+        self.api(path, action="discard", amount=1, version=version)
+        self.assertEqual(self.api(self.endpoint)["discarded_cost"], dict(amount=None, priced=0, missing=1))
+        self.buy("Гречка", 100, 40)
+        path, version = self.cook(weighted=False)
+        # Даже когда вес известен после сверки, исходный выход не определён.
+        row = self.api(path, action="count", amount=2, version=version, total_g=300,
+                       serving_g=150, best_before=str(self.day))
+        self.api(path, action="discard", amount=1, version=row["version"])
+        self.assertEqual(self.api(self.endpoint)["discarded_cost"], dict(amount=None, priced=0, missing=2))
+
+    def test_free_and_mixed_costs(self):
+        self.buy("Рис", 1, 0, unit="кг")
+        self.buy("Гречка", 100, 0)
+        path, version = self.cook()
+        self.api(path, action="discard", amount=1, version=version)
+        self.assertEqual(self.api(self.endpoint)["discarded_cost"], dict(amount=0, priced=1, missing=0))
+        row = self.api("/meals/prepared", name="Каша", total_g=525, serving_g=200,
+                       best_before=str(self.day))
+        self.api(f"/meals/{row['id']}/portions", action="discard", amount=3, version=row["version"])
+        self.assertEqual(self.api(self.endpoint)["discarded_cost"], dict(amount=0, priced=1, missing=1))
 
     def test_shared_schedule_two_clients_no_double_count(self):
         _, second = self.account()
