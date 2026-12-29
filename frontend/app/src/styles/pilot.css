@@ -28,3 +28,19 @@
   margin-top: 6px;
   accent-color: var(--accent-ink);
 }
+.pilot-actions, .pilot-cycle {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.pilot-cycle { border-top: 1px solid var(--border); padding-top: 12px }
+.pilot-actions legend { font-weight: 600; margin-bottom: 10px }
+.pilot-card .pilot-terms { white-space: pre-wrap; color: var(--text); font-size: 15px }
+.pilot-check { display: flex; align-items: flex-start; min-height: 44px; gap: 10px }
+.pilot-check input { width: 20px; height: 20px; flex-shrink: 0; margin: 2px 0; accent-color: var(--accent-ink) }
+.pilot-card summary { cursor: pointer; padding: 10px 0 }
+.pilot-card .btn { height: auto; min-height: 44px; white-space: normal }

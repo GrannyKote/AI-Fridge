@@ -9,7 +9,7 @@ import { createServer } from 'vite'
 test('Воронка отделяет отозвавших, не выводит семьи и не объявляет результат', async () => {
   const vite = await createServer({
     configFile:false, appType:'custom', cacheDir:join(tmpdir(),'pd-admin-pilot-tests'),
-    server:{middlewareMode:true,hmr:false}, optimizeDeps:{noDiscovery:true,include:[]},
+    server:{middlewareMode:true,hmr:false,ws:false}, optimizeDeps:{noDiscovery:true,include:[]},
     oxc:{jsx:{runtime:'automatic'}},
   })
   try {
