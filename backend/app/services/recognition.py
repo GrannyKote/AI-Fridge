@@ -5,7 +5,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from hashlib import sha256
 from uuid import uuid4
 
-from .receipt_names import parse_line
+from .receipt_names import alias_key, parse_line
 from .units import scale
 
 
@@ -100,6 +100,7 @@ _AMBIGUOUS_PIECES = re.compile(
     re.I,
 )
 _COLUMNS = re.compile(rf"\s+(\d{{1,9}}[.,]\d{{2}})\s+({_MONEY})\s*{_RUB}?$", re.I)
+_SEPARATE_TOTAL = re.compile(rf"=\s*{_MONEY}\s*{_RUB}?", re.I)
 _SHORT_NAMES = {
     "кеф": "кефир", "смет": "сметана", "твор": "творог", "картоф": "картофель",
     "огур": "огурцы", "греч": "гречка",
@@ -122,6 +123,20 @@ def _price(token):
 
 def _line_total(quantity, rate):
     return (quantity * _price(rate)).quantize(Decimal(".01"), rounding=ROUND_HALF_UP)
+
+
+def _measure(amount):
+    base, factor = scale(amount["unit"])
+    unit = {"г": "кг", "мл": "л"}[base] if factor == 1000 else base
+    return unit, amount["quantity"] / factor
+
+
+def _has_open_formula(text):
+    reverse = _PRICE_FIRST.search(text)
+    if reverse:
+        return not reverse[3]
+    formula = _MULTIPLY.search(text)
+    return bool(formula and not formula[2])
 
 
 def _item(raw, label):
@@ -164,17 +179,27 @@ def _item(raw, label):
         return None
     quantity = unit = None
     if amount:
-        base, factor = scale(amount["unit"])
-        unit = ({"г": "кг", "мл": "л"}[base] if factor == 1000 else base)
-        quantity = amount["quantity"] / factor
+        unit, quantity = _measure(amount)
         if formula or reverse:
             # Printed totals take precedence over recomputing a discounted line.
             total = reverse[3] if reverse else formula[2]
             price = _price(total) if total else _line_total(quantity, (reverse or formula)[1])
+        if not label and unit == "шт" and "\n" in raw:
+            # The till bills the number of packs, not the volume or mass inside.
+            # Only accept a size printed at the end of the product line itself.
+            header = re.sub(r"^\d{1,3}[.)]\s+", "", " ".join(raw.split("\n", 1)[0].split()))
+            product, pack = parse_line(header)
+            if pack and pack["base_unit"] in ("г", "мл") and alias_key(header) == name:
+                if quantity == quantity.to_integral_value() and amount["count"] == 1:
+                    name = product
+                    unit, size = _measure(pack)
+                    quantity *= size
+                else:
+                    unit = quantity = None
     if not label:
         name = _receipt_name(name)
     # Receipt headings and OCR noise without a price or measured quantity are not purchases.
-    if not label and not amount and price is None:
+    if not label and quantity is None and price is None:
         return None
     return dict(name=name.capitalize(), raw=raw,
                 quantity=float(quantity) if quantity is not None else None,
@@ -188,7 +213,10 @@ def _items(text, label):
         if not line:
             continue
         previous = " ".join(lines[-1].split()) if lines else ""
-        if (lines and re.match(r"^\d", line) and not re.match(r"^\d+[.)]\s+\D", line)
+        if (not label and lines and _SEPARATE_TOTAL.fullmatch(line)
+                and len(lines[-1]) + len(raw) < 512 and _has_open_formula(previous)):
+            lines[-1] += "\n" + raw
+        elif (lines and re.match(r"^\d", line) and not re.match(r"^\d+[.)]\s+\D", line)
                 and not _SERVICE.search(line) and len(lines[-1]) + len(raw) < 512
                 and re.search(r"[а-яёa-z]{2}", previous, re.I)
                 and not _PRICE.search(previous) and not _SERVICE.search(previous)):
