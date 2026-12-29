@@ -144,6 +144,9 @@ export function proposeLine(item, {rows, products, places, corrections, pantry, 
     : row?.placeId ? {placeId:row.placeId, hint:'Из списка'} : suggestPlace(name,suggestion.category,places,products)
   return {
     name:row?.name || name, ...suggestion, ...place, raw:item.raw || '', memoryId,
+    suggestedName:item.captureMode === 'receipt' && !item.manual && !item.barcode &&
+      !known && !matches.length && typeof item.suggested_name === 'string'
+      ? item.suggested_name : '',
     remembered:Boolean(known), remember:false, checked:item.manual || (!pantry && Boolean(row)),
     quantity:item.quantity == null ? '' : String(item.quantity),
     unit:measures.includes(item.unit) ? item.unit : '', price:item.price == null ? '' : String(item.price),

@@ -32,14 +32,14 @@ function categoryPatch(category, categorySource = 'manual') {
 function ImportLine({line, number, issue, rows, pantry, places, categories, products, patch, forget}) {
   function match(target) {
     const row = rows.find(r => String(r.id) === target)
-    patch(row ? {target, name:row.name, ...categoryPatch(row.category,'plan'), placeId:row.placeId, hint:'Из списка', distinct:false}
+    patch(row ? {target, name:row.name, suggestedName:'', ...categoryPatch(row.category,'plan'), placeId:row.placeId, hint:'Из списка', distinct:false}
       : {target, distinct:false})
   }
   function correct(values) {
     const {name, category} = {...line,...values}
     const place = line.manualPlace ? {} : suggestPlace(name,category,places,products)
     const inStock = products.some(p => p.remaining > 0 && p.name.toLowerCase() === name.trim().toLowerCase())
-    patch({...values, ...place, distinct:false, inStock})
+    patch({...values, ...place, distinct:false, inStock, ...('name' in values && {suggestedName:''})})
   }
   return <article className="scan__line">
     <label className="scan__check">
@@ -65,6 +65,8 @@ function ImportLine({line, number, issue, rows, pantry, places, categories, prod
           <input className="field__input" maxLength={512} value={line.name}
             onChange={e => correct({name:e.target.value, ...(line.categorySource !== 'manual' && categoryPatch('',''))})} />
         </label>
+        {line.suggestedName && <button type="button" className="btn btn--ghost"
+          onClick={() => correct({name:line.suggestedName})}>Использовать «{line.suggestedName}»</button>}
         <Options label="Категория" useName options={categories} value={line.category} change={category => correct(categoryPatch(category))} />
       </>}
       <div className="scan__pair">

@@ -11,6 +11,7 @@ from ..services import appearance
 from ..services.recognition import Unreadable, preview
 from ..services.recognition_image import MAX_BYTES, Unavailable, Unsupported, read_image
 from ..services.receipt_pdf import read_pdf
+from ..services.receipt_dictionary import suggest_name
 
 
 router = APIRouter(prefix="/api/groups/{group_id}/recognition", tags=["recognition"],
@@ -63,6 +64,10 @@ async def recognize(mode: Literal["qr", "barcode", "receipt", "expiry", "product
         elif file:
             text = await run_in_threadpool(read_image, mode, data)
         draft = preview(mode, text, photo=data if file else None)
+        if mode == "receipt":
+            for item in draft["items"]:
+                if suggestion := suggest_name(item["name"]):
+                    item["suggested_name"] = suggestion
         if is_pdf:
             draft["source"] = "pdf"
     except Unsupported as exc:
