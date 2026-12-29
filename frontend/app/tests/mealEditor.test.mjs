@@ -12,6 +12,17 @@ test('До окончания обработки фото отправка фо�
   assert.equal(canSaveMeal({name:'  '},false,false),false)
 })
 
+test('Заготовка хранит общее число порций; срок копируется, но снимается независимо', () => {
+  const source = {name:'Суп',ingredients:[],portions:6,cooking_days:3}
+  const copy = recipeCopy(source,'2027-01-01T12:30')
+  assert.equal(mealPayload(copy).cooking_days,3)
+  assert.equal(mealPayload(copy).portions,6)
+  copy.cooking_days = '1'
+  assert.equal(mealPayload(copy).cooking_days,1)
+  assert.equal(source.cooking_days,3)
+  assert.equal(mealPayload({name:'Каша',portions:1}).cooking_days,undefined)
+})
+
 test('Прямой вход открывает каталог вместо календаря, выбор блюда сразу открывает форму', () => {
   const range = ['2027-01-01','2027-01-07']
   assert.equal(mealScreen(null,true,...range),'catalog')

@@ -9,8 +9,8 @@ export function canSaveMeal(draft, saving, preparingPhoto) {
 }
 
 export function recipeCopy(recipe, planned_at) {
-  const {name, portions, base_portions, ingredients, photo, instructions, template_id} = recipe
-  return {name, portions, base_portions, planned_at, photo, instructions, template_id,
+  const {name, portions, base_portions, ingredients, photo, instructions, template_id, cooking_days} = recipe
+  return {name, portions, base_portions, planned_at, photo, instructions, template_id, cooking_days,
     ingredients:ingredients.map(i => ({...i}))}
 }
 
@@ -25,5 +25,6 @@ export function mealPayload(row) {
     ...(row.photo ? {photo:row.photo} : {}),
     ...(row.instructions ? {instructions:row.instructions} : {}),
     ...(row.template_id ? {template_id:Number(row.template_id)} : {}),
+    ...(row.cooking_days ? {cooking_days:Number(row.cooking_days)} : {}),
   }
 }

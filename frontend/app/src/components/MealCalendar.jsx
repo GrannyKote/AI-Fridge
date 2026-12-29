@@ -301,8 +301,14 @@ function CalendarEditor({ groupId, onAdd, storageKey, defaultOpen = false, initi
         onChange={e => setDraft({...draft, name:e.target.value})} /></label>
       <label>Когда готовить<input required type="datetime-local" value={draft.planned_at}
         onChange={e => setDraft({...draft, planned_at:e.target.value})} /></label>
-      <label>Порции<input required type="number" min="1" max="1000" value={draft.portions}
+      <label>Порции{draft.cooking_days > 1 ? ' на все дни' : ''}<input required type="number" min="1" max="1000" value={draft.portions}
         onChange={e => setDraft({...draft, portions:e.target.value})} /></label>
+      <label>На сколько дней готовить<select value={draft.cooking_days || 1}
+        onChange={e => setDraft({...draft,cooking_days:Number(e.target.value)})}>
+        <option value="1">Один день, без заготовки</option>
+        {[2,3,4,5,6,7].map(n => <option key={n} value={n}>{n} дн.</option>)}
+      </select></label>
+      {draft.cooking_days > 1 && <small>Укажите общее число порций. Продукты спишутся только при подтверждении готовки. Срок хранения проверьте отдельно.</small>}
       {draft.ingredients?.length > 0 && <label>На сколько порций указан состав?
         <input type="number" min="1" max="1000" required value={draft.base_portions ?? draft.portions}
           onChange={e => setDraft({...draft, base_portions:e.target.value})} />
@@ -349,6 +355,7 @@ function CalendarEditor({ groupId, onAdd, storageKey, defaultOpen = false, initi
       {visible?.map(row => <article key={row.id}>
         <strong>{row.name}{row.cancelled && ' · Отменено'}</strong>
         <p>{describe(row)}</p>
+        {row.cooking_days > 1 && <small>Заготовка на {row.cooking_days} дн. · указаны все порции</small>}
         <RecipeDetails row={row} />
         {row.ingredients?.map((i,n) => <small key={n}>{i.name}: {row.amounts[n] == null
           ? 'уточните количество' : row.amounts[n].toLocaleString('ru-RU', {maximumFractionDigits:6}) + ' ' + i.unit}</small>)}
