@@ -23,16 +23,17 @@ export function ReadyMeals({groupId, children}) {
     if (!groupId) return
     const controller = new AbortController()
     const { signal } = controller
-    request('/groups/' + groupId + '/meals/leftovers', {signal})
+    request('/groups/' + groupId + '/meals/leftovers?include_today=true', {signal})
       .then(data => {
         if (!signal.aborted) { setRows(data); setError('') }
       })
       .catch(e => { if (!signal.aborted) setError(e.message) })
     return () => controller.abort()
   }, [groupId,today,revision])
-  const items = useMemo(()=>agenda(rows || [], today), [rows,today])
+  const items = useMemo(()=>agenda((rows || []).filter(r=>r.remaining !== 0), today), [rows,today])
+  const activity = (rows || []).filter(r=>r.today === today && (r.eaten_today || r.discarded_today))
   const alerts = items.filter(item=>item.warning)
-  return <ReadyContext.Provider value={{today,items,alerts,reload,error,loading:rows == null && !!groupId}}>
+  return <ReadyContext.Provider value={{today,items,activity,alerts,reload,error,loading:rows == null && !!groupId}}>
     {children}
   </ReadyContext.Provider>
 }

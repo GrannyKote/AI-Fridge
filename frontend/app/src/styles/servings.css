@@ -54,7 +54,6 @@
 .ready .ready-days [aria-pressed=true] { color: var(--surface); background: var(--accent-ink) }
 .ready-days i { display:block; width:6px; height:6px; margin:auto; border-radius:50% }
 .ready-days .has-food { background: currentColor }
-.ready-entry { border-top: 1px solid var(--border); padding-block: 6px }
 .ready-schedule { display:flex; flex-wrap:wrap; gap:6px; margin-block:12px }
 .ready-schedule span { color: var(--accent-ink); background: var(--green-soft); font-size: 14px; border-radius: 8px; padding: 5px 8px }
 .ready .meals-range { grid-template-columns: repeat(auto-fit,minmax(min(120px,100%),1fr)) }

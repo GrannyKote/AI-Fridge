@@ -10,6 +10,7 @@ import { notifyPurchaseChanged } from '../lib/purchaseEvents.js'
 import { ServingFields } from './ServingFields.jsx'
 import { ReadyVoiceDraft } from './ReadyVoiceDraft.jsx'
 import { MealBuddy } from './MealBuddy.jsx'
+import { MealDay } from './MealDay.jsx'
 import '../styles/servings.css'
 
 function RecentMeals({ groupId, onRepeat }) {
@@ -180,12 +181,10 @@ function PortionRow({ groupId, item, today, onDone, reload, member }) {
 }
 
 function EatingWeek({ items, today, member }) {
-  const { people } = useMealMembers()
   const [selected, setSelected] = useState(today)
   const offset = Math.max(0, Math.floor((Date.parse(selected) - Date.parse(today)) / 604800000)) * 7
   const dates = Array.from({length:7}, (_,i) => shiftDay(today, offset + i))
   const entries = dayEntries(items, member)
-  const list = entries.filter(e => e.day === selected)
   const weekday = new Intl.DateTimeFormat('ru-RU', {weekday:'short', timeZone:'UTC'})
   return <section className="ready-week" aria-label="Календарь приёмов пищи">
     <div className="ready-line">
@@ -204,12 +203,7 @@ function EatingWeek({ items, today, member }) {
       })}
     </div>
     <h3>{selected === today ? 'Сегодня, ' : ''}{toDisplayDate(selected)}</h3>
-    {!list.length && <p>На этот день готовых порций в плане нет.</p>}
-    {list.map(({row, count, grams, slot, user_id})=><div className="ready-line ready-entry" key={row.id + ':' + user_id}>
-      <div><small>{slot} · {user_id ? people.find(p=>p.id===user_id)?.name || 'Участник' : 'Вся семья'}</small>
-        <strong>{row.name}</strong></div>
-      <b>{portionsText(count, grams)}</b>
-    </div>)}
+    <MealDay entries={entries} day={selected} member={member} />
   </section>
 }
 
@@ -220,7 +214,7 @@ export function Leftovers({ groupId, initialAdd }) {
   const addButton = useRef(null)
   const { hash, key } = useLocation()
   const focused = useRef(null)
-  const { today, items, error, reload, loading } = useReadyMeals()
+  const { today, items, activity = [], error, reload, loading } = useReadyMeals()
   const { people } = useMealMembers()
   const [member,setMember] = useState(null)
   const visible = member == null ? items : items.filter(i=>i.row.allocations?.some(a=>a.user_id===member))
@@ -267,7 +261,7 @@ export function Leftovers({ groupId, initialAdd }) {
     }} />}
     {message && <div className="ready-buddy" role="status"><MealBuddy />{message}</div>}
     {error ? <p role="alert">{error} <button onClick={reload}>Повторить</button></p> :
-      loading ? <p role="status">Загрузка…</p> : !items.length ?
+      loading ? <p role="status">Загрузка…</p> : !items.length && !activity.length ?
         !draft && <div className="ready-buddy">{!message && <MealBuddy />}<div>
           <strong>Что уже есть в холодильнике?</strong>
           <p>Добавьте одно блюдо, и появится план по дням. Можно начать с <Link to="/settings#example">примера</Link>.</p>
@@ -279,13 +273,13 @@ export function Leftovers({ groupId, initialAdd }) {
             </select>
           </label>}
           <EatingWeek key={today + ':' + member} items={visible} member={member} today={today} />
-          <h3>Готовые блюда и порции</h3>
+          {!!items.length && <><h3>Готовые блюда и порции</h3>
           <p>{member ? 'Показаны только личные назначения. Остаток блюда общий.' : 'Общий план семьи.'}
             {' '}Отмечайте только то, что уже съели. По календарю ничего не списывается.</p>
           {!visible.length && <p>Нет личных назначений. В общем плане откройте «Сверить остаток и план» → «По участникам».</p>}
           {visible.map(item=><PortionRow key={item.row.id + ':' + item.row.version + ':' + member + ':' + today}
             item={item} member={member}
-            today={today} groupId={groupId} onDone={done} reload={reload} />)}
+            today={today} groupId={groupId} onDone={done} reload={reload} />)}</>}
         </>}
   </section>
 }

@@ -29,10 +29,11 @@ function splitDay(row, count, grams, firstDay) {
   return parts
 }
 
-export function dayEntries(items, memberId = null) {
+export function dayEntries(items, memberId = null, onlyDay = null) {
   const entries = []
   for (const {row, days} of items) {
     for (const day of days) {
+      if (onlyDay && day.day !== onlyDay) continue
       if (day.parts) {
         for (const part of day.parts) {
           if (memberId == null || part.user_id === memberId) entries.push({ row, day:day.day, ...part })

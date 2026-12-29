@@ -34,5 +34,14 @@ test('Повтор: пустой срок, исходные веса, без с�
     assert.match(menu, /Повторить блюдо из недавних/)
     assert.match(menu, /<article [^>]*id="prepared-7"[^>]*tabindex="-1"/i)
     assert.doesNotMatch(menu, /Добавить в календарь/)
+    const after = {today:value.today, items:[], activity:[
+      {id:7,name:'Каша',eaten_today:2,discarded_today:1,remaining:0},
+    ]}
+    const closed = renderToStaticMarkup(h(MemoryRouter, {initialEntries:['/menu?ready=1']},
+      h(ReadyContext.Provider, {value:after}, h(Leftovers, {groupId:1}))))
+    assert.match(closed, /Сегодня отметили/)
+    assert.match(closed, /Съели: 2 порц. · Выбросили: 1 порц./)
+    assert.match(closed, /Каша/)
+    assert.doesNotMatch(closed, /id="prepared-7"|Что уже есть в холодильнике/)
   } finally { await vite.close() }
 })

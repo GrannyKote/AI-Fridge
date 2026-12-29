@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom'
 import { mealsApi, pantryApi, shoppingApi } from '../api/client.js'
 import { MealBuddy } from '../components/MealBuddy.jsx'
 import { FamilyProgress } from '../components/FamilyProgress.jsx'
-import { portionsText } from '../lib/servings.js'
+import { dayEntries, portionsText } from '../lib/servings.js'
+import { MealDay } from '../components/MealDay.jsx'
 import { useReadyMeals } from '../lib/useReadyMeals.js'
 import '../styles/servings.css'
 import { useAuth } from '../auth/useAuth.js'
@@ -100,7 +101,7 @@ export default function TodayPage() {
   const groupId = user.groups?.[0]?.id
   const [toast, setToast] = useToast()
   const [date, setDate] = useState(() => dateAfterDays())
-  const { today:mealDate, items, error, loading, reload } = useReadyMeals()
+  const { today:mealDate, items, activity = [], error, loading, reload } = useReadyMeals()
 
   useEffect(() => {
     const tick = () => setDate(dateAfterDays())
@@ -124,7 +125,8 @@ export default function TodayPage() {
                 <h2><Link to="/menu?ready=1"><UtensilsIcon />Что съесть первым<ArrowRightIcon /></Link></h2>
                 {error ? <p role="alert">{error} <button className="btn" onClick={reload}>Повторить</button></p> :
                   loading ? <p role="status">Загрузка…</p> : <>
-                  {!items.length ? <div className="ready-buddy">
+                  {(!!items.length || !!activity.length) && <MealDay compact entries={dayEntries(items,null,mealDate)} day={mealDate} />}
+                  {!items.length ? !activity.length && <div className="ready-buddy">
                     <MealBuddy />
                     <div><strong>Начнём с одного блюда?</strong>
                       <p>Запишите вес и срок, а я разложу порции по дням. <Link to="/settings#example">Пройти пример</Link></p>
