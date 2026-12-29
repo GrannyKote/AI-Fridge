@@ -1,0 +1,97 @@
+"""Ручные изменения списка с повторяемой доставкой, без изменения кладовой."""
+from datetime import datetime
+from hashlib import sha256
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+from sqlalchemy import select
+
+from ..models import PurchaseEvent, User, UserGroup, UserGroupPurchase
+from ..schemas import PurchaseCreate
+from . import shopping
+
+
+class ManualChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    operation_id: str = Field(pattern=r"^[a-zA-Z0-9_-]{16,48}$")
+    actor_id: int = Field(gt=0)
+    action: Literal["add", "revise", "remove"]
+    purchase_id: int | None = Field(gt=0)
+    opening: bool = False
+    item_id: int | None = Field(default=None, gt=0)
+    quantity: float | None = Field(default=None, gt=0, le=1e9, allow_inf_nan=False)
+    product: PurchaseCreate | None = None
+
+    @model_validator(mode="after")
+    def validate_action(self):
+        if self.action == "add":
+            if (not self.product or self.product.meal_source or self.product.purchase_id
+                    or self.item_id or self.quantity or not self.product.name.strip()
+                    or not self.product.category.strip()):
+                raise ValueError("Укажите один ручной товар без привязки к плану")
+        elif (self.product or self.opening or not self.item_id
+              or (self.action == "revise") != (self.quantity is not None)):
+            raise ValueError("Проверьте позицию и количество")
+        return self
+
+
+def snapshot(session, group_id):
+    # Создание списка блокирует семью, изменение строк блокирует заголовок.
+    # Разделяемые блокировки не мешают второму читателю.
+    session.scalar(select(UserGroup.id).where(UserGroup.id == group_id).with_for_update(read=True))
+    session.scalar(select(UserGroupPurchase.id).where(
+        UserGroupPurchase.id_user_group == group_id,
+        UserGroupPurchase.status.in_(shopping.ACTIVE)).with_for_update(read=True))
+    return shopping.purchase_state(session, group_id), shopping.list_purchases(session, group_id)
+
+
+def recent(session, group_id):
+    events = session.scalars(select(PurchaseEvent).where(
+        PurchaseEvent.household_id == group_id, PurchaseEvent.kind == "list_manual"
+    ).order_by(PurchaseEvent.id.desc()).limit(10)).all()
+    if not events:
+        return []
+    ids = {int(e.operation_id.split(":")[0]) for e in events}
+    users = dict(session.execute(select(User.id, User.login).where(User.id.in_(ids))).all())
+    return [dict(id=e.id, action=e.source, purchase_id=e.cycle_id, at=e.server_time,
+                 author=users.get(int(e.operation_id.split(":")[0]))) for e in events]
+
+
+def apply_change(session, group_id, user_id, change):
+    if change.actor_id != user_id:
+        raise shopping.OperationConflict("Аккаунт изменился. Вернитесь в исходную учётную запись.")
+    shopping._lock_group(session, group_id)
+    operation = f"{user_id}:{change.operation_id}"
+    digest = sha256(change.model_dump_json().encode()).hexdigest()
+    prior = session.scalar(select(PurchaseEvent).where(
+        PurchaseEvent.household_id == group_id, PurchaseEvent.kind == "list_manual",
+        PurchaseEvent.operation_id == operation))
+    if prior:
+        if prior.fingerprint != digest:
+            raise shopping.OperationConflict("Эта операция отправлялась с другими данными.")
+        return dict(purchase_id=prior.cycle_id, replay=True)
+
+    purchase = shopping._open_purchase(session, group_id, lock=True)
+    if change.opening and not purchase:
+        last = shopping.purchase_state(session, group_id)
+        if (last.id if last else None) == change.purchase_id:
+            purchase = shopping._ensure_open_purchase(session, group_id, datetime.now())
+        else:
+            raise shopping.OperationConflict("Появилась другая закупка. Сверьте список.")
+    elif not purchase or change.opening or purchase.id != change.purchase_id:
+        raise shopping.OperationConflict("Закупка закрыта или сменилась. Сверьте список.")
+
+    # Событие и изменение фиксируются в одной транзакции штатным методом
+    # списка. При конфликте или ошибке транзакция запроса откатывается.
+    pid = purchase.id
+    shopping._event(session, purchase, "list_manual", operation, digest, source=change.action)
+    if change.action == "add":
+        product = change.product.model_copy(update={"purchase_id": pid})
+        shopping.create_purchase(session, group_id, product, user_id)
+    elif change.action == "revise":
+        shopping.revise_quantity(session, group_id, change.item_id, user_id, change.quantity)
+    elif not shopping.delete_purchase_product(session, group_id, change.item_id):
+        raise shopping.OperationConflict("Строка уже изменилась. Сверьте список.")
+    # Изменение на то же количество может быть no-op.
+    session.commit()
+    return dict(purchase_id=pid, replay=False)
