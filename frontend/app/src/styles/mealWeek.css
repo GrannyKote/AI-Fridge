@@ -1,0 +1,10 @@
+.meal-week { margin-block: 10px }
+.meal-week__nav { display: grid; grid-template-columns: 44px 1fr 44px; gap: 4px }
+.meal-week__days { display: grid; grid-auto-flow: column; grid-auto-columns: max(32px, calc((100% - 18px) / 7)); gap: 3px; overflow-x: auto; padding: 6px 0 }
+.meals .meal-week button { margin: 0; min-height: 44px; background: var(--surface-2); font-size: 14px }
+.meals .meal-week__nav button { padding: 4px }
+.meals .meal-week__days button { padding: 6px 0; font-variant-numeric: tabular-nums }
+.meal-week__days b { display: block; font-size: 16px; margin-block: 3px }
+.meals .meal-week button[aria-current=date] { box-shadow: inset 0 0 0 2px var(--green) }
+.meals .meal-week button[aria-pressed=true] { background: var(--green); color: #06210f; font-weight: 650 }
+.meal-week__days button:focus-visible { outline-offset: -3px }

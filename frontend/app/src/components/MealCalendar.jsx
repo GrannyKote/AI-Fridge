@@ -5,6 +5,8 @@ import { DishCatalog } from './DishCatalog.jsx'
 import { useAuth } from '../auth/useAuth.js'
 import { draftKey, readDraft, writeDraft } from '../lib/formDraft.js'
 import { DraftChoice } from './DraftChoice.jsx'
+import { MealWeek } from './MealWeek.jsx'
+import { selectedMeals } from '../lib/calendarDays.js'
 import { recipeText } from '../lib/recipeText.js'
 import { Replenishment } from './Replenishment.jsx'
 import { mealNeeds, shortage, purchaseDraft } from '../lib/mealNeeds.js'
@@ -146,6 +148,7 @@ export function MealCalendar(props) {
 function CalendarEditor({ groupId, onAdd, storageKey, defaultOpen = false, initialCatalogOpen = false }) {
   const [start, setStart] = useState(() => day(0))
   const [end, setEnd] = useState(() => day(6))
+  const [selected, selectDay] = useState('')
   const [draft, edit] = useState(null)
   const [savedDraft, setSavedDraft] = useState(() => readDraft(storageKey))
   const [storageError, setStorageError] = useState(false)
@@ -163,6 +166,14 @@ function CalendarEditor({ groupId, onAdd, storageKey, defaultOpen = false, initi
   const [busy, setBusy] = useState(false)
   const [revision, refresh] = useState(0)
   const [open, setOpen] = useState(defaultOpen || initialCatalogOpen)
+  const visible = selectedMeals(rows,selected)
+  function range(from,to) {
+    setStart(from)
+    setEnd(to)
+    selectDay('')
+    if (from !== start || to !== end) setRows(null)
+    setError('')
+  }
   usePurchaseChanged(() => { setRows(null); refresh(v => v + 1) })
   useEffect(() => {
     if (!open || !start || !end || start > end) return
@@ -189,7 +200,8 @@ function CalendarEditor({ groupId, onAdd, storageKey, defaultOpen = false, initi
           save_recipe: !!row.save_recipe,
         })
         const target = row.planned_at.slice(0, 10)
-        if (target < start || target > end) { setStart(target); setEnd(target) }
+        if (!start || !end || target < start || target > end) range(target,target)
+        if (selected) selectDay(target)
       }
       if (!cancel) setDraft(null)
       notifyPurchaseChanged()
@@ -205,10 +217,12 @@ function CalendarEditor({ groupId, onAdd, storageKey, defaultOpen = false, initi
     <summary>План блюд</summary>
     <p>Добавьте блюда на выбранные дни. В сводке уточните остатки и перенесите недостающее в покупки.</p>
     <div className="meals-range">
-      <label>С<input type="date" value={start} onChange={e => { setStart(e.target.value); setRows(null); setError('') }} /></label>
-      <label>По<input type="date" value={end} onChange={e => { setEnd(e.target.value); setRows(null); setError('') }} /></label>
+      <label>С<input type="date" value={start} onChange={e => range(e.target.value,end)} /></label>
+      <label>По<input type="date" value={end} onChange={e => range(start,e.target.value)} /></label>
     </div>
     {(!start || !end || start > end) && <p>Проверьте даты периода</p>}
+    {!draft && start && end && start <= end && <MealWeek start={start} end={end} today={day(0)}
+      selected={selected} rows={rows} onSelect={selectDay} onRange={range} />}
     {error && <p role="alert">{error} <button onClick={() => {
       edit(null); setError(''); refresh(v => v + 1)
     }}>Обновить</button></p>}
@@ -264,21 +278,17 @@ function CalendarEditor({ groupId, onAdd, storageKey, defaultOpen = false, initi
         edit(savedDraft); setCatalogOpen(false)
       }} onDiscard={() => setDraft(null)} /> : <>
       {catalogOpen && start && end && start <= end && <DishCatalog key={groupId}
-        groupId={groupId} day={start} onClose={() => setCatalogOpen(false)}
+        groupId={groupId} day={selected || start} onClose={() => setCatalogOpen(false)}
         onChoose={row => { setDraft(row); setCatalogOpen(false) }} />}
       {!catalogOpen && <button disabled={busy || !start || !end || start > end}
         onClick={() => setCatalogOpen(true)}>Выбрать из каталога</button>}
       <button disabled={busy || !start || !end || start > end}
-        onClick={() => {setCatalogOpen(false); edit({name:'', planned_at:start+'T18:00', portions:2})}}>Добавить вручную</button>
+        onClick={() => {setCatalogOpen(false); edit({name:'', planned_at:(selected || start)+'T18:00', portions:2})}}>Добавить вручную</button>
       </>}
       {!!recipes.length && start && end && start <= end && <RecipeSchedule groupId={groupId}
         key={start + end} recipes={recipes} start={start} end={end} onSaved={notifyPurchaseChanged} />}
-      {rows?.length === 0 && <p>На эти дни блюд пока нет</p>}
-      {rows && <Replenishment groupId={groupId} reviews={reviews} today={day(0)} onAdd={onAdd}
-        onSaved={notifyPurchaseChanged} />}
-      {rows && <Needs rows={rows} groupId={groupId} reviews={reviews} onAdd={onAdd}
-        onSaved={notifyPurchaseChanged} />}
-      {rows?.map(row => <article key={row.id}>
+      {visible?.length === 0 && <p>{selected ? 'На этот день блюд пока нет' : 'На эти дни блюд пока нет'}</p>}
+      {visible?.map(row => <article key={row.id}>
         <strong>{row.name}{row.cancelled && ' · Отменено'}</strong>
         <p>{describe(row)}</p>
         {row.ingredients?.map((i,n) => <small key={n}>{i.name}: {row.amounts[n] == null
@@ -293,6 +303,10 @@ function CalendarEditor({ groupId, onAdd, storageKey, defaultOpen = false, initi
           }}>Отменить блюдо</button>
         </div>}
       </article>)}
+      {rows && <Needs rows={rows} groupId={groupId} reviews={reviews} onAdd={onAdd}
+        onSaved={notifyPurchaseChanged} />}
+      {rows && <Replenishment groupId={groupId} reviews={reviews} today={day(0)} onAdd={onAdd}
+        onSaved={notifyPurchaseChanged} />}
     </>}
   </details>
 }
