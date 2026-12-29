@@ -132,6 +132,21 @@ _TAX_TAIL = re.compile(
 )
 _TILL_TAIL = re.compile(r"(?<=\d[.,]\d\d)\s+(?:[абвabc]|\*{1,3})$", re.I)
 _DETACHED = re.compile(rf"=\s*\d{{1,9}}[.,]\d{{2}}\s*{_RUB}?", re.I)
+_CONTINUATION = re.compile(
+    r"^(?:[а-яё]{2,}(?:ое|ее|ые|ие|ый|ий|ая|яя|ого|его|ой|ых|их)|с |без |из )\b"
+)
+
+
+def _wrapped_description(previous, line):
+    """A lowercase qualifier followed by both a measure and a printed price."""
+    if (not _CONTINUATION.match(line) or not re.fullmatch(
+            r"(?:\d{1,3}[.)] )?[А-ЯЁ][а-яёА-ЯЁ-]{1,35}(?: [а-яёА-ЯЁ-]{2,35}){0,3}", previous)):
+        return False
+    money = _PRICE.search(line)
+    if not money or not re.fullmatch(r"\d+[.,]\d{2}", money[1]):
+        return False
+    qualifier, measure = parse_line(line[:money.start()])
+    return bool(qualifier and measure and not re.search(r"\d", qualifier))
 _GROUPED = re.compile(
     rf"(?P<gap>\s*=\s*|\s+)(?P<amount>[1-9]\d{{0,2}}(?:[ \u00a0\u202f]\d{{3}}){{1,2}}[.,]\d{{2}})"
     rf"(?P<end>\s*{_RUB}?\s*)$", re.I,
@@ -319,7 +334,8 @@ def _items(text, label, originals=None, total_hint=None):
     lines = []
     display = {}
     service = _SERVICE if label else _RECEIPT_SERVICE
-    for offset, raw in enumerate(text.splitlines()):
+    physical = text.splitlines()
+    for offset, raw in enumerate(physical):
         line = " ".join(raw.split())
         if not line:
             continue
@@ -337,9 +353,11 @@ def _items(text, label, originals=None, total_hint=None):
               and not service.search(line) and not _PRICE.search(previous)
               and re.search(r"[а-яёa-z]{2}", previous, re.I)
               and not re.match(r"^\d+[.)]\s+\D", line)
-              and (tail := _table_tail(line)) and tail.start() > 0
+              and offset and physical[offset - 1].strip()
+              and (((tail := _table_tail(line)) and tail.start() > 0)
+                   or _wrapped_description(previous, line))
               and not parse_line(previous)[1]):
-            # Wrapped product description, ending in count / unit price / line total.
+            # Wrapped qualifier or description with an arithmetically verified table.
             lines[-1] += "\n" + raw
         elif (lines and re.match(r"^\d", line) and not re.match(r"^\d+[.)]\s+\D", line)
                 and not service.search(line) and len(lines[-1]) + len(raw) < 512
