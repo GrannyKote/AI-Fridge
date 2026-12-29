@@ -1,0 +1,42 @@
+# Optional overlay. No ports, migration entrypoint, sender or key mounts.
+services:
+  scheduler:
+    build:
+      context: ./backend
+    command: ["python", "-B", "-m", "app.scheduler"]
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: diplom
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD:
+      DB_SCHEMA: diplom_all
+      PGCONNECT_TIMEOUT: "5"
+      PGOPTIONS: "-c default_transaction_read_only=on -c statement_timeout=15000"
+      PUSH_ENABLED: "false"
+      PUSH_SEND_ENABLED: "false"
+      PILOT_ENABLED: "false"
+      SCHEDULER_INTERVAL_SECONDS: "${SCHEDULER_INTERVAL_SECONDS:-900}"
+    user: "65534:65534"
+    read_only: true
+    tmpfs:
+      - /tmp:size=1m,mode=1777
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "python", "-B", "-m", "app.scheduler", "--health"]
+      interval: 30s
+      timeout: 5s
+      retries: 2
+      start_period: 45s
+    logging:
+      driver: json-file
+      options:
+        max-size: "1m"
+        max-file: "3"
