@@ -1,8 +1,10 @@
 """Disposable loopback-only pilot rehearsal. Never accept a DSN or external build."""
 import argparse
-from contextlib import chdir
+from contextlib import chdir, closing
 from datetime import datetime, timezone
 import getpass
+from hashlib import sha256
+import logging
 import os
 from pathlib import Path
 import secrets
@@ -28,7 +30,30 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 BACKEND = Path(__file__).resolve().parents[1]
 FRONTEND = BACKEND.parent / "frontend/app"
 HOST = "127.0.0.1"
-BUILD = "local-dry-run"
+
+
+def build_id(dist):
+    """Identify the JS and API actually staged, including uncommitted changes."""
+    digest = sha256()
+    for root, pattern in ((dist, "*"), (BACKEND / "app", "*.py"),
+                          (BACKEND / "alembic", "*.py"), (BACKEND / "tools", "pilot_server.py")):
+        for path in sorted(root.rglob(pattern)):
+            if path.is_file() and not path.is_symlink():
+                digest.update(path.relative_to(root).as_posix().encode() + b"\0")
+                digest.update(sha256(path.read_bytes()).digest())
+    return "local-dry-run-" + digest.hexdigest()[:16]
+
+
+def local_tls(work):
+    cert, key = work / "loopback.crt", work / "loopback.key"
+    subprocess.run([
+        "openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+        "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1",
+        "-addext", "basicConstraints=critical,CA:FALSE", "-addext", "extendedKeyUsage=serverAuth",
+        "-out", cert, "-keyout", key,
+    ], check=True, timeout=30, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+       stderr=subprocess.DEVNULL)
+    return {"ssl_certfile": str(cert), "ssl_keyfile": str(key)}
 
 
 def build(work):
@@ -61,7 +86,7 @@ class Web(StaticFiles):
             return await super().get_response("index.html", scope)
 
 
-def invite(app, password):
+def invite(app, password, version):
     from app.database import SessionLocal
     from assign_pilot import assign
 
@@ -69,18 +94,19 @@ def invite(app, password):
         user = client.post("/api/auth/register", json={"login": "dryrun", "password": password})
         user.raise_for_status()
         with SessionLocal.begin() as db:
-            assign(db, user.json()["groups"][0]["id"], wave="dry_run", build=BUILD,
+            assign(db, user.json()["groups"][0]["id"], wave="dry_run", build=version,
                    now=datetime.now(timezone.utc), apply=True)
 
 
-def serve(work, sock, cluster, dist, password):
+def serve(work, sock, cluster, dist, password, https):
     uri = cluster.get_uri()
     if uri != f"postgresql://postgres:@/postgres?host={work}/db":
         raise RuntimeError("Expected private pgserver socket")
     url = uri.replace("postgresql://", "postgresql+psycopg://")
+    version = build_id(dist)
     os.environ.update(DATABASE_URL=url, POSTGRES_HOST="", DB_SCHEMA="diplom_all",
                       JWT_SECRET=secrets.token_urlsafe(48), COMMERCIAL_ACCESS="false",
-                      APP_BUILD=BUILD, PILOT_BUILD=BUILD, PILOT_WAVE="dry_run",
+                      APP_BUILD=version, PILOT_BUILD=version, PILOT_WAVE="dry_run",
                       PILOT_ENABLED="true", PILOT_LIVE_APPROVED="false",
                       PUSH_ENABLED="false", PUSH_SEND_ENABLED="false",
                       PILOT_VERSION="draft-local", CORS_ORIGIN_REGEX="^$", CORS_ORIGINS="[]",
@@ -106,27 +132,49 @@ def serve(work, sock, cluster, dist, password):
             current = db.scalar(text("SELECT version_num FROM diplom_all.alembic_version"))
         if not pilot_enabled() or current != head or not (dist / "index.html").is_file():
             raise HTTPException(503)
-        return {"status": "ok", "revision": current, "wave": "dry_run", "build": BUILD}
+        return {"status": "ok", "revision": current, "schema": settings.db_schema,
+                "wave": "dry_run", "build": version, "https": https}
 
     app.mount("/", Web(directory=dist, html=True))
     try:
-        if password:
-            invite(app, password)
-        ready()
-        port = sock.getsockname()[1]
-        print(f"Local dry_run: http://{HOST}:{port} (revision {head})", flush=True)
-        config = uvicorn.Config(app, proxy_headers=False, access_log=False,
-                                log_level="warning", timeout_graceful_shutdown=3)
-        uvicorn.Server(config).run(sockets=[sock])
+        run_api(app, ready, work, sock, password, https, version, head)
     finally:
         engine.dispose()
+
+
+def run_api(app, ready, work, sock, password, https, version, head):
+    if password:
+        invite(app, password, version)
+    ready()
+    tls = local_tls(work) if https else {}
+    config = uvicorn.Config(app, proxy_headers=False, access_log=False, **tls,
+                            log_level="warning", timeout_graceful_shutdown=3)
+    config.load()
+    if https:
+        Path(tls["ssl_keyfile"]).unlink()
+        print(f"Certificate: {tls['ssl_certfile']}", flush=True)
+    scheme = "https" if https else "http"
+    print(f"Alerts: {work / 'alerts.log'}", flush=True)
+    print(f"Local dry_run: {scheme}://{HOST}:{sock.getsockname()[1]} "
+          f"(revision {head}, build {version})", flush=True)
+    log = logging.getLogger("uvicorn.error.pd120")
+    with closing(logging.FileHandler(work / "alerts.log", mode="x", encoding="utf8")) as alerts:
+        alerts.setFormatter(logging.Formatter("%(asctime)s %(message)s"))
+        log.addHandler(alerts)
+        try:
+            uvicorn.Server(config).run(sockets=[sock])
+        finally:
+            log.removeHandler(alerts)
 
 
 def main(*, container=False):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=18439)
+    parser.add_argument("--https", action="store_true", help="One-day certificate for 127.0.0.1")
     parser.add_argument("--pilot", action="store_true", help="Invite the synthetic dryrun profile")
     args = parser.parse_args()
+    if container and args.https:
+        parser.error("HTTPS rehearsal is loopback-only, not a container listener")
     if not 1024 <= args.port <= 65535:
         parser.error("Choose a local port between 1024 and 65535")
     if any(k == "app" or k.startswith("app.") for k in sys.modules):
@@ -152,7 +200,7 @@ def main(*, container=False):
             dist = Path("/srv/static") if container else build(work)
             cluster = pgserver.get_server(str(work / "db"))
             try:
-                serve(work, sock, cluster, dist, password)
+                serve(work, sock, cluster, dist, password, args.https)
             finally:
                 cluster.cleanup()
 

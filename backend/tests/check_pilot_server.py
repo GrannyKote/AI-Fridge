@@ -1,6 +1,7 @@
 """Real loopback smoke test, without a browser or a pre-existing API."""
 from contextlib import contextmanager
-from http.client import HTTPConnection
+from functools import partial
+from http.client import HTTPConnection, HTTPSConnection
 import json
 import os
 from pathlib import Path
@@ -8,6 +9,7 @@ import re
 import secrets
 import signal
 import socket
+import ssl
 import subprocess
 import tempfile
 import time
@@ -17,11 +19,12 @@ HOST = "127.0.0.1"
 COMMAND = Path(__file__).resolve().parents[1] / "tools/pilot-local.sh"
 
 
-def request(port, path, *, body=None, headers=None, status=200):
-    conn = HTTPConnection(HOST, port, timeout=4)
+def send(port, path, *, body=None, headers=None, status=200, context=None):
+    conn = (HTTPSConnection(HOST, port, timeout=4, context=context) if context
+            else HTTPConnection(HOST, port, timeout=4))
     try:
         conn.request("GET" if body is None else "POST", path,
-                     None if body is None else json.dumps(body),
+                     body if body is None or isinstance(body, bytes) else json.dumps(body),
                      {"Content-Type": "application/json", **(headers or {})})
         result = conn.getresponse()
         assert result.status == status, (path, result.status)
@@ -34,11 +37,15 @@ def request(port, path, *, body=None, headers=None, status=200):
 
 
 @contextmanager
-def running(port, password=None):
+def running(port, password=None, *, https=False):
     with tempfile.TemporaryFile() as log:
         args = ["bash", COMMAND, "--port", str(port)]
         if password:
             args.append("--pilot")
+        if https:
+            args.append("--https")
+        certificate = None
+        request = send
         child = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=log, stderr=log,
                                  env=dict(os.environ, VITE_API_URL="https://unused.invalid"))
         try:
@@ -49,6 +56,16 @@ def running(port, password=None):
             while time.monotonic() < deadline:
                 if child.poll() is not None:
                     raise RuntimeError("Local server stopped before readiness")
+                if https and certificate is None:
+                    lines = os.pread(log.fileno(), 1_000_000, 0).decode()
+                    match = re.search(r"^Certificate: (.+)\n", lines, re.M)
+                    if not match:
+                        time.sleep(0.2)
+                        continue
+                    certificate = Path(match[1])
+                    assert certificate.stat().st_mode & 0o077 == 0
+                    assert not certificate.with_suffix(".key").exists()
+                    request = partial(send, context=ssl.create_default_context(cafile=certificate))
                 try:
                     info = request(port, "/api/health/ready")
                     break
@@ -57,8 +74,9 @@ def running(port, password=None):
             else:
                 raise RuntimeError("Local server timeout")
             assert info["status"] == "ok" and info["wave"] == "dry_run"
-            assert info["build"] == "local-dry-run" and info["revision"]
-            yield info
+            assert re.fullmatch("local-dry-run-[0-9a-f]{16}", info["build"])
+            assert info["revision"] and info["schema"] == "diplom_all" and info["https"] == https
+            yield info, request, certificate
         finally:
             if child.poll() is None:
                 child.send_signal(signal.SIGTERM if password else signal.SIGINT)
@@ -68,6 +86,8 @@ def running(port, password=None):
             assert not password or password.encode() not in output
             assert b"postgresql://" not in output and b"JWT_SECRET=" not in output
         assert child.returncode == 0
+        if certificate:
+            assert not certificate.parent.exists()
         with socket.socket() as probe:
             assert probe.connect_ex((HOST, port)) != 0, "Port still in use after shutdown"
 
@@ -78,7 +98,17 @@ def check():
         port = sock.getsockname()[1]
     password = secrets.token_urlsafe(24)
     account = {"login": "dryrun", "password": password}
-    with running(port, password) as info:
+    with running(port, password, https=True) as (info, request, certificate):
+        try:
+            send(port, "/api/health/ready", context=ssl.create_default_context())
+        except ssl.SSLCertVerificationError:
+            pass
+        else:
+            raise AssertionError("The ephemeral certificate must not be globally trusted")
+        result = subprocess.check_output(["curl", "--disable", "--noproxy", "*", "--cacert",
+                                          certificate, "--max-time", "5", "-fsS",
+                                          f"https://{HOST}:{port}/api/health/ready"])
+        assert json.loads(result) == info
         html = request(port, "/")
         asset = re.search(rb'src="(/assets/[^"]+\.js)"', html).group(1).decode()
         js = request(port, asset)
@@ -94,12 +124,18 @@ def check():
         headers = {"Authorization": "Bearer " + user["token"]}
         pilot = request(port, f"/api/groups/{group}/pilot", headers=headers)
         assert pilot["wave"] == "dry_run" and pilot["state"] == "invited"
+        assert pilot["build"] == info["build"]
         push = request(port, f"/api/groups/{group}/push", headers=headers)
         assert push == {"enabled": False, "public_key": None}
-    with running(port) as fresh:
-        assert fresh == info
+        request(port, "/api/monitor/frontend", body=b"", status=204, headers={
+            "Sec-Fetch-Site": "same-origin", "X-PD-Error": "render"})
+        alerts = (certificate.parent / "alerts.log").read_text()
+        assert "PD120_ALERT source=frontend code=render" in alerts
+        assert password not in alerts and user["token"] not in alerts
+    with running(port) as (fresh, request, _):
+        assert fresh["revision"] == info["revision"]
         request(port, "/api/auth/register", body=account, status=201)
-    print("OK", info["revision"], "web, SPA, API, dry_run, SIGTERM, clean restart, SIGINT")
+    print("OK", info["revision"], info["build"], "HTTPS, curl, alerts, dry_run, SPA, HTTP restart, stop")
 
 
 if __name__ == "__main__":
