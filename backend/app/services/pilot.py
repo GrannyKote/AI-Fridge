@@ -82,6 +82,9 @@ def _approved_lines(connection, group_id, version, since):
         .where(PilotEvent.group_id == group_id, PilotEvent.at > since, PilotEvent.at <= version.approved_at,
                PilotEvent.kind.in_(("plan_created", "stock_reviewed", "review_stale")))).all()
     plans = {row.source_id: row.at for row in facts if row.kind == "plan_created"}
+    versions = dict(connection.execute(select(Meal.id, Meal.version).where(
+        Meal.group_id == group_id, Meal.id.in_(plans), Meal.cancelled.is_(False),
+        Meal.consumption.is_(None))).all())
     reviews = {row.source_id: row.at for row in facts if row.kind != "plan_created"}
     latest = {}
     for rid, detail in connection.execute(select(StockReview.id, StockReview.detail).where(
@@ -94,18 +97,19 @@ def _approved_lines(connection, group_id, version, since):
                 or key(item["name"]) != key(source["ingredient"])):
             continue
         review = latest.get((key(source["ingredient"]), source["unit"]))
-        ids = [int(mid) for mid in source["versions"]]
+        ids = {int(mid): value for mid, value in source["versions"].items()}
         if (review and review[1] in {"confirmed", "unknown"} and ids
-                and all(mid in plans and plans[mid] <= review[0] for mid in ids)):
+                and all(versions.get(mid) == value and plans[mid] <= review[0] for mid, value in ids.items())):
             yield item["id"]
 
 
 def _review_matches_plan(connection, group_id, detail, since, at):
-    plans = connection.scalars(select(Meal.current).join(PilotEvent, PilotEvent.source_id == Meal.id)
+    plans = connection.scalars(select(Meal.current["ingredients"]).join(PilotEvent, PilotEvent.source_id == Meal.id)
         .where(Meal.group_id == group_id, PilotEvent.group_id == group_id,
+               Meal.cancelled.is_(False), Meal.consumption.is_(None),
                PilotEvent.kind == "plan_created", PilotEvent.at > since, PilotEvent.at <= at))
-    for plan in plans:
-        for part in plan["ingredients"]:
+    for ingredients in plans:
+        for part in ingredients or []:
             unit = scale(part["unit"])
             if unit and unit[0] == detail["unit"] and key(part["name"]) == key(detail["name"]):
                 return True
@@ -120,6 +124,8 @@ def _review_matches_plan(connection, group_id, detail, since, at):
 def capture(mapper, connection, obj):
     """Mirror only eligible server facts in the original transaction, never on GET."""
     if not pilot_enabled():
+        return
+    if isinstance(obj, Meal) and (obj.consumption or {}).get("prepared_only") is True:
         return
     if isinstance(obj, PurchaseEvent):
         if obj.kind not in ("purchase_started", "purchase_closed") or obj.build != settings.pilot_build:
@@ -136,6 +142,9 @@ def capture(mapper, connection, obj):
                Enrollment.wave == settings.pilot_wave, Enrollment.build == settings.pilot_build,
                Enrollment.version == settings.pilot_version, Enrollment.terms_digest == _terms(),
                UserGroup.access_source == "RESEARCH", UserGroup.data_mode == "real",
+               UserGroup.trial_start_at == Enrollment.started_at,
+               exists().where(UserGroupUser.id_user_group == group_id, UserGroupUser.id_user == Enrollment.user_id),
+               ~exists().where(UserGroupUser.id_user_group == group_id, UserGroupUser.id_user != Enrollment.user_id),
                UserGroup.pilot_assigned_wave == Enrollment.wave, UserGroup.pilot_withdrawn.is_(False))
         .with_for_update(of=Enrollment)).first()
     if not row:
@@ -180,10 +189,21 @@ def _events(session, group_id):
                            .order_by(PilotEvent.at, PilotEvent.id)).all()
 
 
-def _cycles(session, row, first):
+def _cycles(session, row, first, *, locking=False):
     grouped = defaultdict(dict)
     completed = []
-    for fact in _events(session, row.group_id):
+    facts = _events(session, row.group_id)
+    # A rollback of the lot before main-purchase confirmation invalidates the evidence.
+    actions = select(StockAction.id, StockAction.cycle_id).where(
+        StockAction.group_id == row.group_id, StockAction.kind == "purchase",
+        StockAction.id.in_([f.source_id for f in facts if f.kind == "purchase_recorded"]),
+        StockAction.undone_at.is_(None))
+    if locking:
+        actions = actions.with_for_update()
+    active = set(session.execute(actions).all())
+    for fact in facts:
+        if fact.kind == "purchase_recorded" and (fact.source_id, fact.cycle_id) not in active:
+            continue
         if fact.kind == "cycle_completed":
             completed.append(fact)
         if fact.cycle_id:
@@ -317,7 +337,8 @@ def _confirm(session, group, row, body):
     stamp = now()
     if not (first or row.started_at) < stamp <= _deadline(row.started_at, first):
         raise HTTPException(409, "Окно подтверждения закрыто.")
-    candidate = next((c for c in _cycles(session, row, first) if c["cycle_id"] == body.cycle_id), None)
+    candidate = next((c for c in _cycles(session, row, first, locking=True)
+                      if c["cycle_id"] == body.cycle_id), None)
     if not candidate or not candidate["can_confirm"]:
         raise HTTPException(409, candidate["reason"] if candidate else "Цикл не найден в этом наблюдении.")
     session.add(PilotEvent(group_id=group.id, kind="cycle_completed", source_id=body.cycle_id,
