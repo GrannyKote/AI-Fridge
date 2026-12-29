@@ -571,7 +571,7 @@ def check_schema():
         assert new["id"] != cycle and new["status"] == "planned" and new["plan_date"] is None
         def events(cid):
             return sql(f"SELECT kind FROM purchase_event WHERE household_id={group} "
-                       f"AND cycle_id={cid} ORDER BY id").scalars().all()
+                       f"AND cycle_id={cid} AND kind <> 'list_action' ORDER BY id").scalars().all()
         assert events(active["id"])[-1] == "purchase_cancelled"
         assert events(current) == ["purchase_started", "first_line_added",
                                    "purchase_recorded", "purchase_closed"]

@@ -103,8 +103,9 @@ def delete_purchase(
     group_id: int,
     item_id: int,
     session: Session = Depends(get_session),
+    user_id: int = Depends(current_user_id),
 ) -> None:
-    if not shopping.delete_purchase_product(session, group_id, item_id):
+    if not shopping.delete_purchase_product(session, group_id, item_id, user_id):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Товар не найден")
 
 
@@ -122,8 +123,9 @@ def set_plan_date(
     group_id: int,
     payload: PlanDateUpdate,
     session: Session = Depends(get_session),
+    user_id: int = Depends(current_user_id),
 ) -> PurchaseHeaderOut:
-    return shopping.set_plan_date(session, group_id, payload.plan_date)
+    return shopping.set_plan_date(session, group_id, payload.plan_date, user_id)
 
 
 @router.post(
@@ -173,8 +175,9 @@ def purchase_status(group_id: int, session: Session = Depends(get_session)):
 
 
 @router.post("/groups/{group_id}/purchase/{purchase_id}/cancel", response_model=PurchaseHeaderOut)
-def cancel_purchase(group_id: int, purchase_id: int, session: Session = Depends(get_session)):
-    purchase = shopping.cancel_purchase(session, group_id, purchase_id)
+def cancel_purchase(group_id: int, purchase_id: int, session: Session = Depends(get_session),
+                    user_id: int = Depends(current_user_id)):
+    purchase = shopping.cancel_purchase(session, group_id, purchase_id, user_id)
     if purchase is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Закупка уже закрыта или изменилась")
     return purchase
@@ -182,8 +185,8 @@ def cancel_purchase(group_id: int, purchase_id: int, session: Session = Depends(
 
 @router.post("/groups/{group_id}/purchase/{purchase_id}/finish", response_model=PurchaseHeaderOut)
 def finish_purchase(group_id: int, purchase_id: int, payload: PurchaseFinish,
-                    session: Session = Depends(get_session)):
-    purchase = shopping.finish_purchase(session, group_id, purchase_id, payload.pending_ids)
+                    session: Session = Depends(get_session), user_id: int = Depends(current_user_id)):
+    purchase = shopping.finish_purchase(session, group_id, purchase_id, payload.pending_ids, user_id=user_id)
     if purchase is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Закупка изменилась. Проверьте список ещё раз.")
     return purchase
@@ -192,8 +195,9 @@ def finish_purchase(group_id: int, purchase_id: int, payload: PurchaseFinish,
 @router.post("/groups/{group_id}/purchase/{purchase_id}/next", response_model=PurchaseHeaderOut,
              status_code=status.HTTP_201_CREATED)
 def next_purchase(group_id: int, purchase_id: int, payload: PurchaseFinish,
-                  session: Session = Depends(get_session)):
-    purchase = shopping.finish_purchase(session, group_id, purchase_id, payload.pending_ids, start_new=True)
+                  session: Session = Depends(get_session), user_id: int = Depends(current_user_id)):
+    purchase = shopping.finish_purchase(session, group_id, purchase_id, payload.pending_ids,
+                                        start_new=True, user_id=user_id)
     if purchase is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Закупка изменилась. Проверьте список ещё раз.")
     return purchase

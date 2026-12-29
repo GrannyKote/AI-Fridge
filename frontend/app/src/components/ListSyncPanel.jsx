@@ -1,4 +1,4 @@
-import { actions, conflictText } from '../lib/listSync.js'
+import { actions, activityLabel, conflictText } from '../lib/listSync.js'
 
 function time(value) {
   return new Date(value).toLocaleString('ru-RU', {
@@ -41,7 +41,7 @@ export function ChangeLog({ events }) {
   return <details className="shop__history">
     <summary>Последние правки семьи</summary>
     {events.map(e => <p className="shop__meta" key={e.id}>
-      {time(e.at)} · {e.author || 'Участник'} · {actions[e.action]} · №{e.purchase_id}
+      {time(e.at)} · {activityLabel(e)} · №{e.purchase_id}
     </p>)}
   </details>
 }

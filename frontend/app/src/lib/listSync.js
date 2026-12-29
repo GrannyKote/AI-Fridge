@@ -2,7 +2,17 @@ import { draftKey } from './formDraft.js'
 
 export const listScope = (user, group) => draftKey(user, group, 'list-sync-v1')
 export const activeList = p => ['planned', 'partial'].includes(p?.status)
-export const actions = { add:'Добавление', revise:'Изменение количества', remove:'Удаление' }
+export const actions = {
+  add:'Добавление', revise:'Изменение количества', remove:'Удаление', menu:'Добавление из меню',
+  approve:'Согласование списка', repeat:'Повтор списка', date:'Назначение даты',
+  checkout:'Частичная покупка', complete:'Покупки зачислены, закупка завершена',
+  finish:'Завершение закупки', cancel:'Отмена закупки', next:'Открытие следующей закупки',
+}
+
+export function activityLabel(event) {
+  return (event.author || 'Автор неизвестен') + ' · ' + (actions[event.action] || 'Правка списка') +
+    (event.name ? ': ' + event.name : '')
+}
 
 export function cachedList(storage, scope, actor, group) {
   try {
@@ -87,7 +97,7 @@ export function describeUpdate(previous, next) {
   if (!previous) return ''
   const event = next.changes[0]
   if (event && event.id !== previous.changes[0]?.id)
-    return (event.author || 'Участник семьи') + ' · ' + actions[event.action]
+    return activityLabel(event)
   if (next.purchase?.id !== previous.purchase?.id ||
       next.purchase?.status !== previous.purchase?.status ||
       next.purchase?.plan_date !== previous.purchase?.plan_date)

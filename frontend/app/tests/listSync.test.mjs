@@ -89,3 +89,11 @@ test('Уведомление о новой правке и смене закуп
   assert.equal(describeUpdate(next,{...next,savedAt:999}), '')
   assert.match(describeUpdate(data,{...data,purchase:{id:9}}), /закупки/)
 })
+
+test('История различает ручную позицию, меню и зачисление; не придумывает отсутствующего автора', () => {
+  const describe = event => describeUpdate(data, {...data, changes:[{id:2, ...event}]})
+  assert.equal(describe({action:'menu',author:'Оля',name:'Рис'}), 'Оля · Добавление из меню: Рис')
+  assert.equal(describe({action:'add',author:'Ира',name:'Рис'}), 'Ира · Добавление: Рис')
+  assert.match(describe({action:'complete',author:'Ира'}), /Ира · Покупки зачислены/)
+  assert.equal(describe({action:'remove'}), 'Автор неизвестен · Удаление')
+})

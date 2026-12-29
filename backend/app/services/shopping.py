@@ -134,7 +134,7 @@ def get_purchase(session: Session, group_id: int, item_id: int):
 
 
 def create_purchase(
-    session: Session, group_id: int, payload: PurchaseCreate, user_id: int, *, commit=True
+    session: Session, group_id: int, payload: PurchaseCreate, user_id: int, *, commit=True, manual=None
 ):
     unit = session.get(UnitOfMeasurement, payload.unit_id)
     if unit is None:
@@ -196,8 +196,9 @@ def create_purchase(
     ).limit(1)) is None:
         _event(session, purchase, "first_line_added", f"list_{purchase.id}")
     session.add(item)
+    session.flush()
+    _activity(session, purchase, user_id, "menu" if source else "add", item.id, manual)
     if not commit:
-        session.flush()
         return item
     session.commit()
 
@@ -225,6 +226,7 @@ def approve(session, group_id, purchase_id, pending_ids, user_id):
     snapshot = ListVersion(group_id=group_id, purchase_id=purchase_id, items=items,
         approved_at=datetime.now(timezone.utc), author=session.get(User,user_id).login)
     session.add(snapshot)
+    _activity(session, purchase, user_id, "approve")
     session.commit()
     return snapshot
 
@@ -254,6 +256,7 @@ def repeat_list(session, group_id, version_id, expected, user_id):
             id_unit_of_measurement=old.id_unit_of_measurement,
             id_product_category=old.id_product_category, create_date_time=datetime.now()))
     _event(session, purchase, "first_line_added", f"list_{purchase.id}", source="repeat")
+    _activity(session, purchase, user_id, "repeat")
     session.commit()
     return purchase
 
@@ -271,7 +274,7 @@ def _has_pending(session: Session, purchase_id: int) -> bool:
     ) is not None
 
 
-def revise_quantity(session, group_id, item_id, user_id, quantity):
+def revise_quantity(session, group_id, item_id, user_id, quantity, *, manual=None):
     purchase = _open_purchase(session, group_id, lock=True)
     old = session.get(UserGroupPurchaseProduct, item_id)
     if (not purchase or not old or old.id_user_group != group_id or old.is_deleted or
@@ -279,6 +282,8 @@ def revise_quantity(session, group_id, item_id, user_id, quantity):
         raise OperationConflict("Строка уже изменилась. Проверьте актуальный список.")
     value = Decimal(str(quantity))
     if value == old.quantity:
+        if manual:
+            _activity(session, purchase, user_id, "noop", manual=manual)
         return get_purchase(session, group_id, item_id)
     # Новый ID инвалидирует старые запросы удаления, закрытия и зачисления.
     old.is_deleted = True
@@ -290,11 +295,12 @@ def revise_quantity(session, group_id, item_id, user_id, quantity):
         id_product_category=old.id_product_category, quantity=value, create_date_time=datetime.now(),
         author_id=old.author_id, edits=[*(old.edits or []), change], meal_source=old.meal_source)
     session.add(new)
+    _activity(session, purchase, user_id, "revise", old.id, manual)
     session.commit()
     return get_purchase(session, group_id, new.id)
 
 
-def delete_purchase_product(session: Session, group_id: int, item_id: int) -> bool:
+def delete_purchase_product(session: Session, group_id: int, item_id: int, user_id=None, *, manual=None) -> bool:
     purchase = _open_purchase(session, group_id, lock=True)
     if purchase is None:
         return False
@@ -306,6 +312,7 @@ def delete_purchase_product(session: Session, group_id: int, item_id: int) -> bo
         return False
 
     item.is_deleted = True
+    _activity(session, purchase, user_id, "remove", item.id, manual)
     if not _has_pending(session, purchase.id):
         purchase.plan_date = None
     session.commit()
@@ -335,18 +342,19 @@ def purchase_state(session: Session, group_id: int) -> UserGroupPurchase | None:
     )
 
 
-def cancel_purchase(session: Session, group_id: int, purchase_id: int) -> UserGroupPurchase | None:
+def cancel_purchase(session: Session, group_id: int, purchase_id: int, user_id=None) -> UserGroupPurchase | None:
     purchase = _open_purchase(session, group_id, lock=True)
     if purchase is None or purchase.id != purchase_id:
         return None
     purchase.status = "cancelled"
+    _activity(session, purchase, user_id, "cancel")
     _event(session, purchase, "purchase_cancelled", f"cancel_{purchase.id}")
     session.commit()
     return purchase
 
 
 def finish_purchase(session: Session, group_id: int, purchase_id: int,
-                    pending_ids: list[int], *, start_new: bool = False) -> UserGroupPurchase | None:
+                    pending_ids: list[int], *, start_new: bool = False, user_id=None) -> UserGroupPurchase | None:
     if start_new:
         _lock_group(session, group_id)
     purchase = _open_purchase(session, group_id, lock=True)
@@ -365,6 +373,7 @@ def finish_purchase(session: Session, group_id: int, purchase_id: int,
         return None
     purchase.status = "completed"
     purchase.actual_date = datetime.now()
+    _activity(session, purchase, user_id, "finish")
     _event(session, purchase, "purchase_closed", f"finish_{purchase.id}",
            source="next" if start_new else "finish")
     if start_new:
@@ -374,12 +383,15 @@ def finish_purchase(session: Session, group_id: int, purchase_id: int,
         session.add(purchase)
         session.flush()
         _event(session, purchase, "purchase_started", f"start_{purchase.id}", source="next")
+        _activity(session, purchase, user_id, "next")
     session.commit()
     return purchase
 
 
-def set_plan_date(session: Session, group_id: int, plan_date: date) -> UserGroupPurchase:
+def set_plan_date(session: Session, group_id: int, plan_date: date, user_id=None) -> UserGroupPurchase:
     purchase = _ensure_open_purchase(session, group_id, datetime.now())
+    if purchase.plan_date != plan_date:
+        _activity(session, purchase, user_id, "date")
     purchase.plan_date = plan_date
     session.commit()
     session.refresh(purchase)
@@ -396,6 +408,18 @@ def _event(session, purchase, kind, operation_id, fingerprint=None, source="manu
         operation_id=operation_id, fingerprint=fingerprint, source=source,
         server_time=datetime.now(timezone.utc), build=os.getenv("APP_BUILD", "local")[:80],
     ))
+
+
+def _activity(session, purchase, user_id, action, item_id=None, manual=None):
+    """Только установленный автор. Для очереди это же событие служит квитанцией."""
+    if user_id is None:
+        return
+    source = f"{action}:{item_id}" if item_id is not None else action
+    if manual:
+        operation, digest = manual
+        _event(session, purchase, "list_manual", operation, digest, source=source)
+    else:
+        _event(session, purchase, "list_action", f"{user_id}:{uuid4().hex}", source=source)
 
 
 def checkout_purchase(session: Session, group_id: int, payload: PurchaseCheckout, user_id=None) -> None:
@@ -536,6 +560,7 @@ def checkout_purchase(session: Session, group_id: int, payload: PurchaseCheckout
         purchase.status = "completed"
         purchase.actual_date = now
     _event(session, purchase, "purchase_recorded", operation, digest)
+    _activity(session, purchase, user_id, "checkout" if purchase.status == "partial" else "complete")
     if purchase.status == "completed":
         _event(session, purchase, "purchase_closed", operation, source="checkout")
     session.commit()

@@ -76,12 +76,63 @@ def exercise(app):
         after = b.get(path + "sync").json()
         assert not after["items"] and len(after["changes"]) == 3
         assert after["changes"][0]["author"] == "firstbuyer"
+        assert [e["name"] for e in after["changes"]] == ["Рис", "Рис", "Рис"]
         assert a.post(path + f"{pid}/cancel").is_success
         assert a.post(path + "manual", json=dict(add, operation_id=uuid4().hex,
                       opening=False, purchase_id=pid)).status_code == 409
         assert a.post(path + "manual", json=add).json()["replay"]
         assert not b.get(path + "sync").json()["items"]
+        assert b.get(path + "sync").json()["changes"][0]["action"] == "cancel"
         print("OK: 2 клиента, повтор, авторство, устаревшая версия, закрытие, изоляция")
+
+        group = f"/api/groups/{gid}"
+        day = dict(plan_date="2031-01-01")
+        cycle = a.patch(path + "plan", json=day).json()["id"]
+        assert b.patch(path + "plan", json=day).is_success  # нет правки, нет нового автора
+        meal = a.post(group + "/meals", json=dict(name="Плов", planned_at="2031-01-02T12:00",
+            base_portions=2, portions=2, ingredients=[dict(name="Рис", amount=180, unit="г")])).json()
+        source = dict(ingredient="Рис", unit="г", versions={str(meal["id"]): 1})
+        created = b.post(group + "/purchases", json=dict(product, meal_source=source)).json()
+        edited = a.patch(group + f"/purchases/{created['id']}", json={"quantity": 200}).json()
+        pending = {"pending_ids": [edited["id"]]}
+        version = b.post(path + f"{cycle}/approve", json=pending).json()
+        assert a.post(path + f"{cycle}/approve", json=pending).json()["id"] == version["id"]
+        place = a.get("/api/places").json()[0]["id"]
+
+        def buy(actor, item_id, quantity):
+            body = dict(operation_id=uuid4().hex, items=[dict(id=item_id, quantity=quantity,
+                        storage_place_id=place, best_before="2031-03-01")])
+            for _ in range(2):
+                assert actor.post(path + "checkout", json=body).status_code == 204
+
+        buy(a, edited["id"], 100)
+        remaining, = b.get(path + "sync").json()["items"]
+        assert b.post(path + f"{cycle}/finish", json={"pending_ids": [remaining["id"]]}).is_success
+        copied = a.post(path + f"{cycle}/repeat/{version['id']}").json()
+        line, = b.get(path + "sync").json()["items"]
+        buy(b, line["id"], 200)
+        log = a.get(path + "sync").json()["changes"]
+        assert [(r["action"], r["author"]) for r in log[:7]] == [
+            ("complete", "otherbuyer"), ("repeat", "firstbuyer"), ("finish", "otherbuyer"),
+            ("checkout", "firstbuyer"), ("approve", "otherbuyer"),
+            ("revise", "firstbuyer"), ("menu", "otherbuyer")]
+        assert log[0]["purchase_id"] == copied["id"]
+        assert log[5]["name"] == log[6]["name"] == "Рис"
+        assert (log[7]["action"], log[7]["author"]) == ("date", "firstbuyer")
+        created = a.post(group + "/purchases", json=product).json()
+        assert b.delete(group + f"/purchases/{created['id']}").is_success
+        log = a.get(path + "sync").json()["changes"]
+        assert [(r["action"], r["author"], r["name"]) for r in log[:2]] == [
+            ("remove", "otherbuyer", "Рис"), ("add", "firstbuyer", "Рис")]
+        created = a.post(group + "/purchases", json=product).json()
+        buy(b, created["id"], 50)
+        state = a.get(path + "sync").json()
+        old = state["purchase"]["id"]
+        new = a.post(path + f"{old}/next", json=dict(pending_ids=[state["items"][0]["id"]])).json()
+        log = b.get(path + "sync").json()["changes"]
+        assert [(r["action"], r["author"], r["purchase_id"]) for r in log[:2]] == [
+            ("next", "firstbuyer", new["id"]), ("finish", "firstbuyer", old)]
+        print("OK: меню, дата, согласование, повтор, зачисление, завершение и следующий цикл")
 
 
 if __name__ == "__main__":

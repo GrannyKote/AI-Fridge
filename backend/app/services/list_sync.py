@@ -6,7 +6,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import select
 
-from ..models import PurchaseEvent, User, UserGroup, UserGroupPurchase
+from ..models import PurchaseEvent, User, UserGroup, UserGroupPurchase, UserGroupPurchaseProduct
 from ..schemas import PurchaseCreate
 from . import shopping
 
@@ -47,13 +47,21 @@ def snapshot(session, group_id):
 
 def recent(session, group_id):
     events = session.scalars(select(PurchaseEvent).where(
-        PurchaseEvent.household_id == group_id, PurchaseEvent.kind == "list_manual"
+        PurchaseEvent.household_id == group_id,
+        PurchaseEvent.kind.in_(("list_manual", "list_action")), PurchaseEvent.source != "noop",
     ).order_by(PurchaseEvent.id.desc()).limit(10)).all()
     if not events:
         return []
     ids = {int(e.operation_id.split(":")[0]) for e in events}
     users = dict(session.execute(select(User.id, User.login).where(User.id.in_(ids))).all())
-    return [dict(id=e.id, action=e.source, purchase_id=e.cycle_id, at=e.server_time,
+    # Старые list_manual хранят только действие. Название для них не угадываем.
+    rows = {e.id: int(e.source.partition(":")[2]) for e in events if ":" in e.source}
+    line = UserGroupPurchaseProduct
+    names = {(cycle, rid): name for cycle, rid, name in session.execute(
+        select(line.id_user_group_purchase, line.id, line.product_name).where(
+            line.id_user_group == group_id, line.id.in_(rows.values())))} if rows else {}
+    return [dict(id=e.id, action=e.source.partition(":")[0], purchase_id=e.cycle_id,
+                 at=e.server_time, name=names.get((e.cycle_id, rows.get(e.id))),
                  author=users.get(int(e.operation_id.split(":")[0]))) for e in events]
 
 
@@ -84,13 +92,13 @@ def apply_change(session, group_id, user_id, change):
     # Событие и изменение фиксируются в одной транзакции штатным методом
     # списка. При конфликте или ошибке транзакция запроса откатывается.
     pid = purchase.id
-    shopping._event(session, purchase, "list_manual", operation, digest, source=change.action)
+    receipt = operation, digest
     if change.action == "add":
         product = change.product.model_copy(update={"purchase_id": pid})
-        shopping.create_purchase(session, group_id, product, user_id)
+        shopping.create_purchase(session, group_id, product, user_id, manual=receipt)
     elif change.action == "revise":
-        shopping.revise_quantity(session, group_id, change.item_id, user_id, change.quantity)
-    elif not shopping.delete_purchase_product(session, group_id, change.item_id):
+        shopping.revise_quantity(session, group_id, change.item_id, user_id, change.quantity, manual=receipt)
+    elif not shopping.delete_purchase_product(session, group_id, change.item_id, user_id, manual=receipt):
         raise shopping.OperationConflict("Строка уже изменилась. Сверьте список.")
     # Изменение на то же количество может быть no-op.
     session.commit()
