@@ -78,32 +78,83 @@ _SERVICE = re.compile(
     r"^(?:итог\w*|сумма|оплат\w*|к оплате|касс\w*|приход|чек|безнал\w*|наличн\w*|"
     r"карт[аой]+|скидк\w*|сдача|ндс|налог\w*|ооо|ао|ип|магазин|инн|ккт|рн|фн|фд|фпд?|офд|"
     r"фискальн\w*|смена|сайт|адрес|терминал|телефон|дата|время|покупатель|продавец|"
-    r"спасибо|бонус\w*|состав|изготов\w*|хранить|годен|масса нетто|пищевая ценность)\b|"
+    r"спасибо|бонус\w*|состав|изготов\w*|хранить|годен|масса нетто|пищевая ценность|"
+    r"в т\.?\s*ч\.?\s*ндс|полный расч[её]т|цена|количество|наименование)\b|"
     r"https?://|www\.|@|\b\d{1,2}[./-]\d{1,2}[./-]\d{2,4}\b|\b\d{1,2}:\d{2}\b", re.I,
 )
 _MONEY = r"\d{1,9}(?:[.,]\d{1,2})?"
+_RUB = r"(?:₽|руб(?:лей|ля|ль)?\.?|р\.?)"
+_TOTAL = rf"(?:\s*=\s*|\s+)({_MONEY})\s*{_RUB}?"
 _MULTIPLY = re.compile(
-    rf"\s*[xх*×]\s*({_MONEY})(?:\s*=\s*({_MONEY}))?\s*(?:₽|руб\.?)?$", re.I,
+    rf"\s*[xх*×]\s*({_MONEY})\s*{_RUB}?(?:{_TOTAL})?$", re.I,
 )
-_PRICE = re.compile(rf"(?:\s+|\s*=\s*)({_MONEY})\s*(?:₽|руб\.?)?$", re.I)
+_PRICE = re.compile(rf"(?:\s+|\s*=\s*)({_MONEY})\s*{_RUB}?$", re.I)
+# An unmarked integer before × may be the pack count (2 × 500 мл).
+# Only a decimal price or an explicit currency switches to price-first parsing.
+_PRICE_FIRST = re.compile(
+    rf"\s+(\d{{1,9}}[.,]\d{{1,2}}|\d{{1,9}}(?=\s*{_RUB}))\s*{_RUB}?\s*[xх*×]\s*"
+    rf"(\d{{1,6}}(?:[.,]\d{{1,6}})?\s*[а-яёa-z]+\.?)(?:{_TOTAL})?$", re.I,
+)
+_AMBIGUOUS_PIECES = re.compile(
+    rf"\s+\d{{1,9}}\s*[xх*×]\s*\d{{1,6}}\s*(?:шт|штук[аи]?|pcs)\.?{_TOTAL}$",
+    re.I,
+)
+_COLUMNS = re.compile(rf"\s+(\d{{1,9}}[.,]\d{{2}})\s+({_MONEY})\s*{_RUB}?$", re.I)
+_SHORT_NAMES = {
+    "кеф": "кефир", "смет": "сметана", "твор": "творог", "картоф": "картофель",
+    "огур": "огурцы", "греч": "гречка",
+}
+
+
+def _receipt_name(name):
+    # Expand only leading, separate abbreviations. Keep brand, variety and fat.
+    first, space, rest = name.partition(" ")
+    if first == "мол" and re.match(r"(?:паст|ультрапаст|\d+(?:,\d+)?%)($| )", rest):
+        first = "молоко"
+    elif first in _SHORT_NAMES and (not rest or re.match(r"\d+(?:,\d+)?%($| )", rest)):
+        first = _SHORT_NAMES[first]
+    return first + space + rest
 
 
 def _price(token):
     return Decimal(token.replace(",", "."))
 
 
+def _line_total(quantity, rate):
+    return (quantity * _price(rate)).quantize(Decimal(".01"), rounding=ROUND_HALF_UP)
+
+
 def _item(raw, label):
-    text = re.sub(r"^\d{1,3}[.)]\s+", "", raw)
+    text = re.sub(r"^\d{1,3}[.)]\s+", "", " ".join(raw.split()))
     if _SERVICE.search(text):
         return None
     price = None
-    formula = None if label else _MULTIPLY.search(text)
-    if formula:
+    ambiguous = None if label else _AMBIGUOUS_PIECES.search(text)
+    reverse = None if label else _PRICE_FIRST.search(text)
+    formula = None if label or reverse else _MULTIPLY.search(text)
+    if ambiguous:
+        # 90 x 2 шт = 180: no way to distinguish a pack from a price.
+        text = text[:ambiguous.start()]
+        price = _price(ambiguous[1])
+    elif reverse:
+        text = text[:reverse.start()] + " " + reverse[2]
+        if reverse[3]:
+            price = _price(reverse[3])
+    elif formula:
         text = text[:formula.start()]
     elif not label and (money := _PRICE.search(text)):
         price = _price(money[1])
+        columns = _COLUMNS.search(text)
         text = text[:money.start()]
+        if columns:
+            # No multiplication sign: require explicit units and a matching total.
+            candidate = text[:columns.start()]
+            _, measured = parse_line(candidate)
+            if measured and _line_total(measured["size"] * measured["count"], columns[1]) == price:
+                text = candidate
     name, amount = parse_line(text)
+    if ambiguous:
+        amount = None
     if formula and not amount and (count := re.search(r"\s+\d{1,6}(?:[.,]\d{1,3})?$", text)):
         # Without a printed unit there is no safe distinction between kg, count and price.
         name, _ = parse_line(text[:count.start()])
@@ -116,9 +167,12 @@ def _item(raw, label):
         base, factor = scale(amount["unit"])
         unit = ({"г": "кг", "мл": "л"}[base] if factor == 1000 else base)
         quantity = amount["quantity"] / factor
-        if formula:
-            price = (_price(formula[2]) if formula[2] else
-                     (quantity * _price(formula[1])).quantize(Decimal(".01"), rounding=ROUND_HALF_UP))
+        if formula or reverse:
+            # Printed totals take precedence over recomputing a discounted line.
+            total = reverse[3] if reverse else formula[2]
+            price = _price(total) if total else _line_total(quantity, (reverse or formula)[1])
+    if not label:
+        name = _receipt_name(name)
     # Receipt headings and OCR noise without a price or measured quantity are not purchases.
     if not label and not amount and price is None:
         return None
@@ -129,17 +183,18 @@ def _item(raw, label):
 
 def _items(text, label):
     lines = []
-    for line in text.splitlines():
-        line = " ".join(line.split())
+    for raw in text.splitlines():
+        line = " ".join(raw.split())
         if not line:
             continue
+        previous = " ".join(lines[-1].split()) if lines else ""
         if (lines and re.match(r"^\d", line) and not re.match(r"^\d+[.)]\s+\D", line)
-                and not _SERVICE.search(line) and len(lines[-1]) + len(line) < 512
-                and re.search(r"[а-яёa-z]{2}", lines[-1], re.I)
-                and not _PRICE.search(lines[-1]) and not _SERVICE.search(lines[-1])):
-            lines[-1] += " " + line
+                and not _SERVICE.search(line) and len(lines[-1]) + len(raw) < 512
+                and re.search(r"[а-яёa-z]{2}", previous, re.I)
+                and not _PRICE.search(previous) and not _SERVICE.search(previous)):
+            lines[-1] += (" " + line) if label else ("\n" + raw)
         else:
-            lines.append(line)
+            lines.append(line if label else raw)
     items = [item for line in lines if (item := _item(line, label))]
     if not items:
         raise Unreadable("Не удалось прочитать позиции. Укажите название и количество вручную.")
@@ -150,9 +205,10 @@ def preview(mode, text, *, photo=None):
     lines = text.splitlines()
     if len(text) > 32000 or len(lines) > 500 or any(len(s) > 512 for s in lines):
         raise Unreadable("Допустимо до 500 строк по 512 знаков и до 32 000 знаков всего.")
-    text = text.strip()
-    if not text:
+    if not text.strip():
         raise Unreadable("Нет читаемого текста. Приблизьте маркировку или введите данные вручную.")
+    if mode != "receipt":
+        text = text.strip()
     result = dict(mode=mode, operation_id="receipt_" + uuid4().hex, source="photo" if photo else "file",
                   code=None, best_before=None, receipt=None, items=[])
     if mode == "qr":
