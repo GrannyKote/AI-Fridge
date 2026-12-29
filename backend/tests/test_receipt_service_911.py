@@ -1,0 +1,32 @@
+"""Synthetic fiscal fields mixed with genuine rows. Never deduplicate purchases."""
+from unittest import TestCase
+
+from app.services.recognition import preview, Unreadable
+
+
+class ReceiptServiceRows(TestCase):
+    def test_payment_noise_never_becomes_food(self):
+        for text in ("Экономия 10,00", "Баланс баллов 120,00", "ОКРУГЛЕНИЕ 0,01",
+                     "Банковская карта 50,00", "ВСЕГО 50,00", "Всего: 2 шт",
+                     "Вес нетто 500 г", "Масса брутто 1 кг", "Позиции 3", "Позиция № 8",
+                     "Сумма без скидки 85,00", "Ставка НДС 10% 4,55", "Зачёт предоплаты 50,00",
+                     "Накоплено 120", "Баллы к списанию 12", "Списано бонусов 9,00",
+                     "Код товара 11111", "Артикул: 34567", "ШК 123456789", "PLU 2345",
+                     "Оператор фискальных данных 12345", "Товаров 2", "К оплате 90,00",
+                     "Ваша экономия 10,00", "Кешбэк 5,00", "Оплатили картой 80,00"):
+            with self.subTest(text=text):
+                rows = preview("receipt", "Хлеб 1 шт 50,00\n"+text+"\nИтого 50,00")["items"]
+                self.assertEqual([x["name"] for x in rows], ["Хлеб"])
+                with self.assertRaises(Unreadable):
+                    preview("receipt", text)
+
+    def test_no_crossing_service_boundary_or_dropping_repeats(self):
+        raw = "Молоко 1 л 80,00"
+        rows = preview("receipt", raw+"\nБаланс баллов\n123,00\n"+raw)["items"]
+        self.assertEqual([x["raw"] for x in rows], [raw, raw])
+
+    def test_names_with_similar_words_are_purchases(self):
+        for name in ("Молоко Дом в деревне", "Сок Баланс", "Сыр Экономия вкуса",
+                     "Кофе Карта мира", "Позиция тестовая", "Артикул 12345 Кефир", "Всего хорошего чай"):
+            row, = preview("receipt", name+" 2 шт 50,00")["items"]
+            self.assertEqual((row["quantity"], row["price"]), (2, 50))
