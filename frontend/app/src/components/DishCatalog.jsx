@@ -40,7 +40,7 @@ function DishDetails({dish,portions,photo}) {
   </>
 }
 
-export function DishCatalog({groupId, day, onChoose, onClose}) {
+export function DishCatalog({groupId, day, onChoose, onClose, sectionRef}) {
   const [rows, setRows] = useState(null)
   const [error, setError] = useState('')
   const [category, setCategory] = useState('')
@@ -77,7 +77,7 @@ export function DishCatalog({groupId, day, onChoose, onClose}) {
   const matches = searchDishes(rows || [],query,category,{minutes,difficulty,avoid,exclude,
     favourites:savedOnly && saved,photos:photos && dishPhoto})
   function reset() { setSelected(null); setLimit(5) }
-  return <section className="dish-library" aria-label="Каталог блюд">
+  return <section className="dish-library" aria-label="Каталог блюд" ref={sectionRef} tabIndex={-1}>
     <div className="dish-row"><strong>Каталог блюд</strong>
       <button type="button" onClick={onClose}>Закрыть</button></div>
     {error ? <p role="alert">Каталог не загрузился: {error}. Можно добавить блюдо вручную.</p>

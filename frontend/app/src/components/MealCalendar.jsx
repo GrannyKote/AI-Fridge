@@ -201,10 +201,19 @@ function CalendarEditor({ groupId, onAdd, storageKey, defaultOpen = false, initi
   const [photoBusy, setPhotoBusy] = useState(false)
   const screen = mealScreen(draft,catalogOpen,start,end)
   const editor = useRef(null)
+  const catalog = useRef(null)
+  const catalogButton = useRef(null)
+  const previousScreen = useRef(null)
   useLayoutEffect(() => {
-    if (screen !== 'editor') return
-    editor.current.focus({preventScroll:true})
-    editor.current.scrollIntoView({block:'start'})
+    const previous = previousScreen.current
+    previousScreen.current = screen
+    if (screen === 'calendar') {
+      if (previous === 'catalog') catalogButton.current?.focus()
+      return
+    }
+    const target = screen === 'catalog' ? catalog.current : editor.current
+    target?.focus({preventScroll:true})
+    target?.scrollIntoView({block:'start'})
   }, [screen])
   function setDraft(value) {
     if (typeof value === 'function' && !currentDraft.current) return
@@ -283,7 +292,7 @@ function CalendarEditor({ groupId, onAdd, storageKey, defaultOpen = false, initi
 
   return <details id="meal-plan" className="meals" open={open} onToggle={e => setOpen(e.currentTarget.open)}>
     <summary>План блюд</summary>
-    {screen === 'catalog' && <DishCatalog key={groupId}
+    {screen === 'catalog' && <DishCatalog key={groupId} sectionRef={catalog}
       groupId={groupId} day={selected || start} onClose={() => setCatalogOpen(false)}
       onChoose={row => {
         if (savedDraft && !window.confirm('Заменить незавершённый черновик блюдом из каталога?')) return
@@ -372,7 +381,7 @@ function CalendarEditor({ groupId, onAdd, storageKey, defaultOpen = false, initi
       {savedDraft ? <DraftChoice saved={savedDraft} onResume={() => {
         edit(savedDraft); setCatalogOpen(false)
       }} onDiscard={() => setDraft(null)} /> : <>
-      {screen === 'calendar' && <button disabled={busy || !start || !end || start > end}
+      {screen === 'calendar' && <button ref={catalogButton} disabled={busy || !start || !end || start > end}
         onClick={() => setCatalogOpen(true)}>Выбрать из каталога</button>}
       <button disabled={busy || !start || !end || start > end}
         onClick={() => {setCatalogOpen(false); edit({name:'', planned_at:(selected || start)+'T18:00', portions:2})}}>Добавить вручную</button>
