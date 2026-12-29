@@ -241,7 +241,10 @@ export function planWeek(dishes, stock, options = {}) {
     if (entry.cost != null) knownCost += entry.cost
     if (manual) entry.reasons.push('Выбрано вручную')
     if (span > 1) entry.reasons.push('Порции рассчитаны на ' + span + ' дня')
-    entries.push({...entry, days: span})
+    // Повторный выбор только среди доступных на конкретную дату вариантов.
+    // Не сохраняем временные расчёты и ссылки на изменяемые остатки.
+    const alternatives = trials.filter(t => t !== winner).map(t => t.entry.dish)
+    entries.push({...entry, days: span, alternatives})
   }
   const missing = combine(entries.flatMap(e => e.missing))
   const cost = !entries.length || entries.some(e => e.cost == null) ? null :

@@ -41,8 +41,8 @@ test('Неизвестные цены не дают обещания уложи�
 test('Ограничения и ID участников согласованы между автоподбором, сверкой и обоими действиями', () => {
   const one = {...settings,people:[2]}
   const dishes = [{...entry.dish,base_portions:2,ingredients:[{name:'Лук',amount:1,unit:'шт'}]}]
-  assert.equal(planWeek(dishes,[],plannerOptions(settings,members,[])).entries.length,0)
-  const plan = planWeek(dishes,[],plannerOptions(one,members,[]))
+  assert.equal(planWeek(dishes,[],{...plannerOptions(settings,members,[]),today:settings.start}).entries.length,0)
+  const plan = planWeek(dishes,[],{...plannerOptions(one,members,[]),today:one.start})
   assert.deepEqual(plan.entries.map(e => e.portions),[8,8,8,4])
   for (const action of ['preview','shop','save']) {
     const command = weekCommand(one.start,plan.entries,action,'r2',one.people)

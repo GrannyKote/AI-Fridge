@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { mealsApi, pantryApi, request } from '../api/client.js'
 import { familyApi } from '../api/family.js'
 import { useAuth } from '../auth/useAuth.js'
-import { dishDraft, savedFavourites } from '../lib/dishCatalog.js'
+import { dishDraft, savedFavourites, searchDishes } from '../lib/dishCatalog.js'
 import { draftKey } from '../lib/formDraft.js'
 import { shiftDay } from '../lib/calendarDays.js'
 import { rankDishes, planWeek } from '../lib/weeklyPlanner.js'
@@ -40,6 +40,26 @@ function DishSummary({entry}) {
       {!!dish.nutrition?.allergens?.length && <small>Возможные аллергены: {dish.nutrition.allergens.join(', ')}.</small>}
     </details>
   </>
+}
+
+function Replacement({entry, pinned, onPick}) {
+  const [open,setOpen] = useState(false)
+  const [query,setQuery] = useState('')
+  const [limit,setLimit] = useState(6)
+  const matches = open ? searchDishes(entry.alternatives,query) : []
+  return <details onToggle={e=>setOpen(e.currentTarget.open)}>
+    <summary>Заменить блюдо на {shortDate(entry.date)}</summary>
+    {open && <>
+      {pinned && <button type="button" onClick={()=>onPick(entry.date,'')}>Вернуть автоподбор</button>}
+      <label>Название или ингредиент
+        <input type="search" value={query} onChange={e=>{setQuery(e.target.value);setLimit(6)}} />
+      </label>
+      {!matches.length && <p>Других подходящих блюд нет. Проверьте поиск и фильтры.</p>}
+      {matches.slice(0,limit).map(dish=><button type="button" key={dish.id}
+        onClick={()=>onPick(entry.date,dish.id)}>{dish.name} · {dish.minutes} мин</button>)}
+      {matches.length > limit && <button type="button" onClick={()=>setLimit(n=>n+6)}>Ещё варианты</button>}
+    </>}
+  </details>
 }
 
 function Settings({settings:s, update, members, dishes, mode, today}) {
@@ -157,7 +177,7 @@ function Planner({data,groupId,initialMode,start,today,onClose,onSaved,onChoose,
     try {
       const options = plannerOptions(settings,members,favourites)
       setError('')
-      setChoices(rankDishes(dishes,stock,{...options,batchDays:1,days:1,budget:undefined}))
+      setChoices(mode === 'week' ? [] : rankDishes(dishes,stock,{...options,batchDays:1,days:1,budget:undefined}))
       if (mode === 'week') setPlan(planWeek(dishes,stock,options))
       setPreview(null); setPicks({})
     } catch (e) { setError(e.message) }
@@ -222,12 +242,7 @@ function Planner({data,groupId,initialMode,start,today,onClose,onSaved,onChoose,
         {plan.entries.map(entry => <article key={entry.date}>
           <small>{shortDate(entry.date)}{entry.days > 1 ? ' · заготовка на ' + entry.days + ' дн.' : ''}</small>
           <DishSummary entry={entry} />
-          <label>Заменить на {shortDate(entry.date)}
-            <select value={picks[entry.date] || ''} onChange={e => replace(entry.date,e.target.value)}>
-              <option value="">Автоподбор</option>
-              {choices.map(({dish}) => <option key={dish.id} value={dish.id}>{dish.name}</option>)}
-            </select>
-          </label>
+          <Replacement key={entry.dish.id} entry={entry} pinned={picks[entry.date]} onPick={replace} />
         </article>)}
         {!!plan.entries.length && !preview && <>
           <h3>Предварительно докупить · {plan.missing.length}</h3>

@@ -16,6 +16,15 @@ const lot = (id, name, remaining, best_before = '2028-04-30', unit = 'г') =>
 const rice = dish(1, ingredient('Рис', 150))
 const peas = dish(2, ingredient('Горох', 100))
 
+test('Замены для второго дня не включают съеденный или просроченный запас', () => {
+  const oats = dish(3, ingredient('Овёс', 50))
+  const stock = [lot(1,'Рис',150),lot(2,'Горох',100,start),lot(3,'Овёс',100)]
+  const week = planWeek([rice,peas,oats],stock,{...options,days:2,readyOnly:true,picks:{[start]:1}})
+  assert.deepEqual(week.entries[0].alternatives.map(d=>d.id).sort(),[2,3])
+  assert.equal(week.entries[1].dish.id,3)
+  assert.deepEqual(week.entries[1].alternatives,[])
+})
+
 test('Сравнение вариантов независимо, сначала ближайший срок; исходные партии не меняются', () => {
   const stock = [lot(1, 'рис', 1, '2028-03-20', 'кг'), lot(2, ' РИС ', 50, start), lot(3, 'Горох', 100)]
   const snapshot = structuredClone(stock)
