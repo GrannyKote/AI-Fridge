@@ -8,6 +8,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
+    false,
     Integer,
     JSON,
     LargeBinary,
@@ -83,7 +84,7 @@ class UserGroup(Base):
     paid_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     research_first_cycle: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     access_source: Mapped[str] = mapped_column(String(12), server_default="DIRECT")
-    pilot_withdrawn: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    pilot_withdrawn: Mapped[bool] = mapped_column(Boolean, server_default=false())
     pilot_assigned_wave: Mapped[str | None] = mapped_column(String(16))
 
 

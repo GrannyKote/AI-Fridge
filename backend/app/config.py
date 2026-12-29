@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     db_schema: str = "diplom_all"
     commercial_access: bool = False
     pilot_enabled: bool = False
+    pilot_live_approved: bool = False
     pilot_wave: str = ""
     pilot_build: str = ""
     pilot_version: str = ""

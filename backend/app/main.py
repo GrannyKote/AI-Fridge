@@ -1,4 +1,3 @@
-import logging
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, Request
@@ -10,12 +9,11 @@ from sqlalchemy.orm import Session
 
 from .config import settings
 from .database import engine, get_session
+from .error_monitor import install_error_monitor
 from .routers import (
     admin, auth, family, feedback, insights, list_watch, meals, news, pantry,
-    planning, predictions, recognition, shopping,
+    pilot, planning, predictions, recognition, shopping,
 )
-
-logger = logging.getLogger("uvicorn.error")
 
 
 @asynccontextmanager
@@ -28,6 +26,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="AI-Fridge API", version="0.1.0", lifespan=lifespan)
 app.middleware("http")(list_watch.signal_after_write)
+install_error_monitor(app)
 
 app.add_middleware(
     CORSMiddleware,
@@ -40,6 +39,7 @@ app.add_middleware(
 
 app.include_router(auth.router)
 app.include_router(family.router)
+app.include_router(pilot.router)
 app.include_router(planning.router)
 app.include_router(insights.router)
 app.include_router(predictions.router)
@@ -55,7 +55,6 @@ app.include_router(admin.router)
 
 @app.exception_handler(OperationalError)
 async def database_unavailable(_: Request, exc: OperationalError) -> JSONResponse:
-    logger.error("Database unavailable: %s", exc.orig or exc)
     return JSONResponse(
         status_code=503,
         content={"detail": "Нет соединения с базой данных"},
