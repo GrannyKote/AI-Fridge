@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  captureItems, forgetCorrection, importProblem, memoryKey, mergeImport, pantryImport,
+  captureForm, captureItems, fiscalCheck, forgetCorrection, importProblem, memoryKey, mergeImport, pantryImport,
   proposeLine, readCorrections, rememberCorrections, suggestPlace, validatePhoto,
 } from '../src/lib/importReview.js'
 
@@ -24,6 +24,29 @@ test('QR и срок не создают продукты, штрихкод не
   assert.throws(() => validatePhoto({type:'image/gif',size:500}))
   assert.throws(() => validatePhoto({type:'image/jpeg',size:8*1024*1024+1}))
   assert.doesNotThrow(() => validatePhoto({type:'image/webp',size:8*1024*1024}))
+})
+
+test('Внешний вид: только файл, нет автоматически отмеченного количества или единицы', () => {
+  assert.throws(() => captureForm('appearance',null,'Банан'), /фото/)
+  const photo = new File(['test'],'sample.jpg',{type:'image/jpeg'})
+  const form = captureForm('appearance',photo,'Секретный текст')
+  assert.deepEqual([...form.keys()],['file'])
+  assert.equal(form.get('file').size,photo.size)
+  const text = captureForm('receipt',null,' Рис 500 г ')
+  assert.deepEqual([...text.entries()],[['text','Рис 500 г']])
+  const [item] = captureItems({mode:'appearance',items:[{name:'Банан',quantity:null,unit:null}]})
+  const line = proposeLine(item,{...context,pantry:true})
+  assert.equal(line.checked,false)
+  assert.equal(line.quantity,'')
+  assert.equal(line.unit,'')
+})
+
+test('Сумма QR сравнивается в копейках только с отмеченными строками и известными ценами', () => {
+  const receipt = {total:0.3}
+  assert.equal(fiscalCheck(receipt,[]),'')
+  assert.match(fiscalCheck(receipt,[{price:'0,1'},{price:'0.2'}]), /совпадает/)
+  assert.match(fiscalCheck(receipt,[{price:'1,00'}]), /отличается/)
+  assert.match(fiscalCheck(receipt,[{price:''}]), /не хватает цен/)
 })
 
 test('Сверка предварительная, пропущенные строки снимаются по выбору, единицы конвертируются', () => {

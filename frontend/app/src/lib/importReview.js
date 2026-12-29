@@ -41,6 +41,28 @@ export function validatePhoto(file) {
   if (!file.size || file.size > 8 * 1024 * 1024) throw new Error('Выберите непустое фото до 8 МиБ.')
 }
 
+export function captureForm(mode, file, text) {
+  const form = new FormData()
+  if (file) {
+    validatePhoto(file)
+    form.append('file',file)
+  } else {
+    if (mode === 'appearance') throw new Error('Для распознавания по виду выберите фото.')
+    if (!text.trim()) throw new Error('Введите текст или выберите фото.')
+    form.append('text',text.trim())
+  }
+  return form
+}
+
+export function fiscalCheck(receipt, selected) {
+  if (!receipt || !selected.length) return ''
+  if (selected.some(line => !line.price.trim() || !Number.isFinite(numeric(line.price)) || numeric(line.price) < 0))
+    return 'Для сверки суммы не хватает цен отмеченных позиций.'
+  const total = selected.reduce((value,line) => value + Math.round(numeric(line.price) * 100), 0)
+  if (total === Math.round(receipt.total * 100)) return 'Сумма отмеченных строк совпадает с QR.'
+  return 'Отмечено на ' + (total/100).toLocaleString('ru-RU') + ' ₽. Сумма отличается от QR. Проверьте товары и скидки.'
+}
+
 export function captureItems(result) {
   if (result.mode === 'qr' || result.mode === 'expiry') return []
   if (result.mode === 'barcode' && result.code)

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { request } from '../api/client.js'
-import { validatePhoto } from '../lib/importReview.js'
+import { captureForm, validatePhoto } from '../lib/importReview.js'
 import { startVoice, voiceNotice, voiceSupported } from '../lib/voiceInput.js'
 import { voiceProducts } from '../lib/voiceProducts.js'
 import { FormAlert } from './FormAlert.jsx'
@@ -9,7 +9,8 @@ const methods = {
   receipt:['Фото чека', 'Рис 0,3 кг 42,00\nМолоко 900 мл 89,90'],
   qr:['QR чека', 't=…&s=…&fn=…&i=…&fp=…&n=1'],
   barcode:['Штрихкод', '4601234567893'],
-  product:['Фото продуктов', 'Молоко 900 мл'],
+  product:['Фото этикетки', 'Молоко 900 мл'],
+  appearance:['Продукт по фото'],
   expiry:['Срок с упаковки', 'Годен до 20.12.2027'],
   voice:['Голос или текст', 'Два литра молока и полкило риса'],
 }
@@ -21,6 +22,7 @@ export function RecognitionInput({groupId, initialMode, onResult, hasReceipt, at
   const [busy,setBusy] = useState(false)
   const [speaking,setSpeaking] = useState(false)
   const [error,setError] = useState('')
+  const [appearance,setAppearance] = useState(false)
   const stop = useRef(null)
   const active = useRef(false)
   useEffect(() => {
@@ -30,6 +32,13 @@ export function RecognitionInput({groupId, initialMode, onResult, hasReceipt, at
       stop.current?.()
     }
   }, [])
+  useEffect(() => {
+    let current = true
+    request('/groups/' + groupId + '/recognition/status').then(status => {
+      if (current) setAppearance(status?.appearance === true)
+    }).catch(() => { if (current) setAppearance(false) })
+    return () => { current = false }
+  },[groupId])
 
   function changeMode(next) {
     stop.current?.()
@@ -57,11 +66,7 @@ export function RecognitionInput({groupId, initialMode, onResult, hasReceipt, at
         if (!items.length) throw new Error('Назовите продукт и количество.')
         result = {mode, items, warning:'Сверьте названия, количество и единицы.'}
       } else {
-        const form = new FormData()
-        if (file) {
-          validatePhoto(file)
-          form.append('file',file)
-        } else form.append('text',text.trim())
+        const form = captureForm(mode,file,text)
         result = await request('/groups/' + groupId + '/recognition/' + mode, {method:'POST',form})
       }
       if (!active.current) return
@@ -76,7 +81,7 @@ export function RecognitionInput({groupId, initialMode, onResult, hasReceipt, at
   return <fieldset disabled={busy} className="scan__input">
     <legend>Получить данные</legend>
     <div className="scan__modes">
-      {Object.entries(methods).map(([id,[label]]) => (
+      {Object.entries(methods).filter(([id]) => id !== 'appearance' || appearance).map(([id,[label]]) => (
         <button key={id} type="button" className="btn btn--ghost" aria-pressed={mode === id}
           disabled={(hasReceipt && id === 'qr') || (attachedReceipt && id === 'receipt')}
           onClick={() => { if (mode !== id) changeMode(id) }}>{label}</button>
@@ -92,7 +97,8 @@ export function RecognitionInput({groupId, initialMode, onResult, hasReceipt, at
       <small>Разделите продукты союзом «и», запятой или новой строкой.</small>
     </> : <>
       {mode === 'qr' && <small>Из QR получим только сумму и дату. Для позиций пригодится фото чека или ввод вручную.</small>}
-      {mode === 'product' && <small>Сфотографируйте читаемые названия на этикетках. Продукты без надписей по виду не определяются.</small>}
+      {mode === 'product' && <small>Сфотографируйте читаемые названия на этикетках. Этот режим распознаёт только текст.</small>}
+      {mode === 'appearance' && <small>Снимите один продукт крупным планом. Проверьте предложенное название, количество и единицу укажите сами.</small>}
       {mode === 'barcode' && <small>EAN-8, EAN-13 или UPC-A. Для незнакомого кода укажите товар самостоятельно.</small>}
       {mode === 'expiry' && <small>Нужна пометка «Годен до» или EXP. Дату изготовления не используем.</small>}
       <label className="field">
@@ -105,19 +111,21 @@ export function RecognitionInput({groupId, initialMode, onResult, hasReceipt, at
             catch (err) { setError(err.message); setFile(null); e.target.value = '' }
           }} />
       </label>
-      <small>JPEG, PNG или WebP до 8 МиБ. На сервер отправится только выбранное фото или текст после нажатия «Разобрать». Закройте личные данные.</small>
+      <small>JPEG, PNG или WebP до 8 МиБ. {mode === 'appearance'
+        ? 'Фото отправится на сервер после нажатия «Разобрать фото».'
+        : 'На сервер отправится только выбранное фото или текст после нажатия «Разобрать».'} Закройте личные данные.</small>
       {file && <button type="button" className="btn btn--ghost" onClick={() => setFile(null)}>
         Убрать фото · {file.name}
       </button>}
     </>}
-    {!file && <label className="field">
+    {!file && mode !== 'appearance' && <label className="field">
       <span>{mode === 'voice' ? 'Товары и количество' : 'Или введите текст'}</span>
       <textarea rows={3} className="field__input" value={text} maxLength={32000}
         disabled={speaking} placeholder={methods[mode][1]} onChange={e => setText(e.target.value)} />
     </label>}
     <FormAlert>{error}</FormAlert>
     <button type="button" className="btn btn--ghost" onClick={parse} disabled={speaking || (!file && !text.trim())}>
-      {busy ? 'Проверяем…' : mode === 'voice' ? 'Разобрать заметку' : file ? 'Разобрать фото' : 'Разобрать текст'}
+      {busy ? 'Проверяем…' : mode === 'voice' ? 'Разобрать заметку' : file || mode === 'appearance' ? 'Разобрать фото' : 'Разобрать текст'}
     </button>
   </fieldset>
 }
