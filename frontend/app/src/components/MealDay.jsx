@@ -52,7 +52,7 @@ export function MealDay({entries, day, member = null, compact = false}) {
       </div>)}
     </div>}
     {!!expired.length && <div className="meal-day__group">
-      <h4 className="meal-day__expired">Срок истёк. Не употребляйте</h4>
+      <h4 className="meal-day__expired">Срок годности истёк</h4>
       {expired.map(({row})=><Link key={row.id} className="meal-day__line" to={'/menu?ready=1#prepared-' + row.id}>
         <strong>{row.name}</strong><b>{portionsText(row.remaining,row.remaining_g)}</b>
       </Link>)}

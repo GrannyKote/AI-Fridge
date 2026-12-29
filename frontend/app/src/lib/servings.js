@@ -58,7 +58,7 @@ export function project(row, today) {
     return { ...result, warning: 'Уточните остаток и срок годности.', priority: 1 }
   }
   if (best_before < today) {
-    return { ...result, warning: 'Срок истёк ' + toDisplayDate(best_before) + '. Не употребляйте блюдо.', priority: 0 }
+    return { ...result, warning: 'Просрочено. Срок истёк ' + toDisplayDate(best_before) + '.', priority: 0 }
   }
   let left = remaining
   let grams = remaining_g

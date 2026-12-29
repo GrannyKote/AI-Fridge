@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { request } from '../api/client.js'
 import { toDisplayDate } from '../lib/pantry.js'
 import { shiftDay } from '../lib/calendarDays.js'
-import { portionsText, servingInput, dayEntries, nearDeadline } from '../lib/servings.js'
+import { portionsText, servingInput, dayEntries, nearDeadline, familyDay } from '../lib/servings.js'
 import { useMealMembers } from '../lib/mealMembers.js'
 import { useReadyMeals } from '../lib/useReadyMeals.js'
 import { notifyPurchaseChanged } from '../lib/purchaseEvents.js'
@@ -40,6 +40,7 @@ function RecentMeals({ groupId, onRepeat }) {
 
 export function ReadyForm({ groupId, initial, onDone, onClose }) {
   const [name, setName] = useState(initial.name ?? '')
+  const [expiry, setExpiry] = useState('')
   const [weights, setWeights] = useState({total_g:initial.total_g ?? '', serving_g:initial.serving_g ?? ''})
   const [operationId] = useState(()=>'prepared_' + crypto.getRandomValues(new Uint32Array(4)).join('_'))
   const pending = useRef(false)
@@ -54,9 +55,8 @@ export function ReadyForm({ groupId, initial, onDone, onClose }) {
     setName(draft.name)
     setWeights({total_g:draft.total_g, serving_g:draft.serving_g})
     setError('')
-    const date = form.current.elements.best_before
-    date.value = ''
-    date.focus()
+    setExpiry('')
+    form.current.elements.best_before.focus()
   }
   async function save(e) {
     e.preventDefault()
@@ -70,7 +70,9 @@ export function ReadyForm({ groupId, initial, onDone, onClose }) {
       const body = { name, operation_id:operationId, ...servingInput(values) }
       if (!body.best_before) throw new Error('Укажите срок годности нового блюда.')
       await request('/groups/' + groupId + '/meals/prepared', { method: 'POST', body })
-      onDone('«' + name + '» в календаре. Теперь видно, сколько осталось на каждый день.')
+      onDone(body.best_before < familyDay()
+        ? '«' + name + '»: срок истёк. Блюдо сохранено вне плана питания.'
+        : '«' + name + '» в календаре. Теперь видно, сколько осталось на каждый день.')
     } catch (err) {
       pending.current = false
       setBusy(false)
@@ -85,9 +87,11 @@ export function ReadyForm({ groupId, initial, onDone, onClose }) {
     <ReadyVoiceDraft onDraft={applyVoice} disabled={busy} />
     <label>Название блюда<input required name="name" maxLength={120} value={name}
       onChange={e=>setName(e.target.value)} placeholder="Например, овсяная каша" /></label>
-    <ServingFields requiredWeight weights={weights} onWeightsChange={setWeights} />
+    <ServingFields requiredWeight weights={weights} onWeightsChange={setWeights}
+      expiry={expiry} onExpiryChange={setExpiry} />
     {error && <p role="alert">{error}</p>}
-    <button disabled={busy} className="ready-action">{busy ? 'Добавляем…' : 'Добавить в календарь'}</button>
+    <button disabled={busy} className="ready-action">{busy ? 'Добавляем…' :
+      expiry && expiry < familyDay() ? 'Сохранить блюдо' : 'Добавить в календарь'}</button>
     <button disabled={busy} type="button" onClick={onClose}>Отмена</button>
   </form>
 }
@@ -103,7 +107,7 @@ function PortionRow({ groupId, item, today, onDone, reload, member }) {
   const [amount, setAmount] = useState(1)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const usable = row.best_before && row.best_before >= today
+  const canLog = !!row.best_before && priority !== 1
   const valid = Number.isInteger(+amount) && +amount > 0 && +amount <= row.remaining
   const value = row.remaining_g != null ? Math.min(row.remaining_g, +amount * row.serving_g) : null
   async function save(action, form) {
@@ -122,7 +126,7 @@ function PortionRow({ groupId, item, today, onDone, reload, member }) {
       }
       if (action === 'clear') Object.assign(body, { action:'count', amount:0 })
       const result = await request('/groups/' + groupId + '/meals/' + row.id + '/portions', { method:'POST', body })
-      const note = action === 'eat' ? 'Готово! ' : ''
+      const note = action === 'eat' ? 'Записано. ' : ''
       onDone(note + '«' + row.name + '»: ' + (result.remaining
         ? 'осталось ' + portionsText(result.remaining, result.remaining_g) + '.' : 'остатка больше нет.'))
     } catch (err) { setError(err.message) }
@@ -136,14 +140,15 @@ function PortionRow({ groupId, item, today, onDone, reload, member }) {
     </div>
     <small>{assigned.length ? 'На всю семью' : row.slot} · {row.daily} порц. в день{row.serving_g && ' по ' + row.serving_g + ' г'}
       {row.best_before && ' · годно до ' + toDisplayDate(row.best_before)}</small>
-    {warning && <p className={'ready-warning' + (priority === 0 ? ' expired' : '')}>{warning}</p>}
+    {warning && <p id={'meal-warning-' + row.id}
+      className={'ready-warning' + (priority === 0 ? ' expired' : '')}>{warning}</p>}
     {schedule.length > 0 && <div className="ready-schedule">
       {schedule.slice(0,7).map(d => <span key={d.day}>
         {d.day === today ? 'Сегодня' : toDisplayDate(d.day).slice(0,5)} · {portionsText(d.count,d.grams)}
       </span>)}
       {schedule.length > 7 && <small>Далее до {toDisplayDate(schedule.at(-1).day)}</small>}
     </div>}
-    {usable && assigned.length > 0 && <label>Кто съел?
+    {canLog && assigned.length > 0 && <label>Кто съел?
       <select value={person} onChange={e=>{setPerson(e.target.value);setSaved(false)}}>
         <option value="">Выберите участника</option>
         {assigned.map(a=>{
@@ -152,14 +157,15 @@ function PortionRow({ groupId, item, today, onDone, reload, member }) {
         })}
       </select>
     </label>}
-    {usable && eligible && row.remaining != null && <label className="save-confirm">
+    {canLog && eligible && row.remaining != null && <label className="save-confirm">
       <input type="checkbox" checked={saved} onChange={e=>setSaved(e.target.checked)} />
       Без напоминания пришлось бы выбросить
       <small>Необязательно. Учитывается при нажатии «Съели» как оценка семьи.</small>
     </label>}
     {row.remaining != null && <div className="ready-controls">
       <label>Порций<input type="number" min="1" max={row.remaining} value={amount} onChange={e=>{setAmount(e.target.value);setSaved(false)}} /></label>
-      {usable && <button type="button" className="ready-action" disabled={busy || !valid ||
+      {canLog && <button type="button" className={priority === 0 ? 'ready-log' : 'ready-action'}
+        aria-describedby={warning ? 'meal-warning-' + row.id : undefined} disabled={busy || !valid ||
           (!!assigned.length && !people.some(p=>p.id===Number(person)))} onClick={()=>save('eat')}>
         Съели{valid && value != null ? ' ' + value + ' г' : ''}</button>}
       <button type="button" disabled={busy || !valid} onClick={()=>{

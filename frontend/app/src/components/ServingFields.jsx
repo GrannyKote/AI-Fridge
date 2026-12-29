@@ -23,7 +23,11 @@ function PersonFields({person, entry, change}) {
   </div>
 }
 
-export function ServingFields({ row, requiredWeight = false, planned = 1, weights, onWeightsChange }) {
+export function ServingFields({ row, requiredWeight = false, planned = 1, weights, onWeightsChange,
+  expiry, onExpiryChange }) {
+  const [localExpiry,setLocalExpiry] = useState(row?.best_before || '')
+  const date = expiry ?? localExpiry
+  const existing = !!row || !!onExpiryChange
   const [local, setLocal] = useState({total_g:row?.remaining_g ?? '', serving_g:row?.serving_g ?? ''})
   const { total_g:total, serving_g:size } = weights ?? local
   function changeWeight(e) {
@@ -88,8 +92,12 @@ export function ServingFields({ row, requiredWeight = false, planned = 1, weight
     {count > 0 && pace > 0 && <p role="status">Порций: {count} · по плану дней: {Math.ceil(count / pace)}
       {total % size > 0 && ' · последняя порция ' + total % size + ' г'}</p>}
     <label>Годно до включительно (обязательно)
-      <input name="best_before" type="date" min={today} required defaultValue={row?.best_before || ''} />
+      <input name="best_before" type="date" min={existing ? undefined : today} required value={date}
+        onChange={e=>(onExpiryChange || setLocalExpiry)(e.target.value)} />
     </label>
+    {existing && date && date < today && <p className="ready-warning expired" role="status">
+      Просрочено. Блюдо не войдёт в план питания.
+    </p>}
     <small>Укажите фактический срок с учётом условий хранения. Он не зависит от числа порций.</small>
   </>
 }

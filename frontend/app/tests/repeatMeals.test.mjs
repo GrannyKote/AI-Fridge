@@ -26,6 +26,7 @@ test('Повтор: пустой срок, исходные веса, без с�
     assert.match(form, /<input [^>]*name="best_before"[^>]*>/)
     const date = form.match(/<input [^>]*name="best_before"[^>]*>/)[0]
     assert.ok(date.includes('required') && date.includes('value=""'))
+    assert.doesNotMatch(date, / min=/)
     assert.doesNotMatch(form, /2099-01-01|Кому запланировать|Без напоминания/)
     assert.match(form, /type="button">Отмена/)
     const value = {today:'2026-12-31', items:[{row:{id:7,name:'Каша',remaining:1},days:[]}]}
@@ -43,5 +44,16 @@ test('Повтор: пустой срок, исходные веса, без с�
     assert.match(closed, /Съели: 2 порц. · Выбросили: 1 порц./)
     assert.match(closed, /Каша/)
     assert.doesNotMatch(closed, /id="prepared-7"|Что уже есть в холодильнике/)
+    const {agenda} = await vite.ssrLoadModule('/src/lib/servings.js')
+    const expired = {...value,items:agenda([{
+      id:7, name:'Каша', best_before:'2026-12-30', remaining:2, remaining_g:325, serving_g:200,
+      daily:1, slot:'Завтрак',
+    }],value.today)}
+    const html = renderToStaticMarkup(h(MemoryRouter, {initialEntries:['/menu?ready=1']},
+      h(ReadyContext.Provider, {value:expired}, h(Leftovers, {groupId:1}))))
+    assert.match(html, /Просрочено. Срок истёк 30\/12\/2026/)
+    assert.match(html, /<button (?![^>]*disabled)[^>]*aria-describedby="meal-warning-7"[^>]*>Съели 200 г<\/button>/)
+    assert.match(html, />Выбросили<\/button>/)
+    assert.doesNotMatch(html, /Без напоминания пришлось бы выбросить|Не употребляйте/)
   } finally { await vite.close() }
 })

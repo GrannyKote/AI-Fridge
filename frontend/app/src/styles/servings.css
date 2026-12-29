@@ -37,6 +37,7 @@
 .ready button { min-height: 44px; margin: 4px 0 0; padding-inline: 12px; font-weight: 600 }
 .ready button + button { margin-left: 4px }
 .ready button.ready-action { color: var(--on-accent); background: var(--green) }
+.ready button.ready-log { color: var(--text); background: var(--surface-2) }
 .ready-buddy { margin-block: 12px; background: var(--green-soft); padding: 12px; border-radius: var(--radius-sm) }
 .ready-buddy svg.meal-buddy { width: 60px }
 .ready-buddy p, .ready-form small, .ready-item small, .ready p { font-size: 14px }
