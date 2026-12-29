@@ -3,7 +3,8 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import create_engine, pool, text
 
-from app import family_models, models  # noqa: F401
+from app import family_models, models, dish_models, support_models, pilot_models  # noqa: F401
+from app.routers.admin_products import changes  # noqa: F401
 from app.config import settings
 from app.database import Base
 

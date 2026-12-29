@@ -1,14 +1,17 @@
 .pantry--admin {
-  --tabbar-h: 72px;
+  --app-max: 1216px;
 }
 
 .pantry--admin .pantry__app {
   display: flex;
   flex-direction: column;
   min-height: 100dvh;
+  padding-bottom: 32px;
 }
 
 .pantry--admin .content {
+  padding-top: 20px;
+  min-width: 0;
   flex: 1;
   overflow-wrap: anywhere;
 }
@@ -28,20 +31,30 @@
   white-space: nowrap;
 }
 
-.pantry--admin .tabbar {
-  grid-template-columns: repeat(var(--tabbar-cols), minmax(0, 1fr));
-  min-height: var(--tabbar-h);
-  height: auto;
-}
-
-.pantry--admin .tab {
-  padding: 6px 1px;
-  font-size: 0.6875rem;
-  overflow-wrap: anywhere;
-}
-
-.pantry--admin .tab.is-active {
-  background: var(--green-soft);
+.staff-menu { padding: 8px 14px; border-bottom: 1px solid var(--border); min-width: 0 }
+.staff-menu__brand { display: flex; gap: 8px; align-items: center; min-height: 48px; font-size: 19px; font-weight: 750 }
+.staff-menu__brand > svg { width: 32px; height: 32px }
+.staff-menu__brand button { margin-left: auto; display: grid; place-items: center; min-height: 44px; width: 44px; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 12px }
+.staff-menu__panel { display: none }
+.staff-menu__panel.is-open { display: block }
+.staff-menu nav { display: grid; gap: 3px; margin: 12px 0; grid-template-columns: repeat(auto-fit, minmax(min(135px, 100%), 1fr)) }
+.staff-menu nav a { display: flex; align-items: center; gap: 8px; padding: 10px 8px; font-size: 15px; min-height: 44px; font-weight: 550; border-radius: 10px; color: var(--text); text-decoration: none }
+.staff-menu nav a:hover { background: var(--surface) }
+.staff-menu nav a.active { background: var(--green-soft); color: var(--accent-ink); font-weight: 700 }
+.staff-menu nav svg { width: 19px; height: 19px }
+.staff-menu .app-header { position: static; border-top: 1px solid var(--border); padding: 8px; overflow-wrap: anywhere }
+.staff-menu .topbar { padding: 4px 0 12px }
+.staff-menu .topbar__name { font-size: 16px }
+.staff-menu summary { font-size: 14px; color: var(--muted); cursor: pointer; padding-block: 10px }
+.staff-menu .btn { height: auto; min-height: 44px; white-space: normal }
+@media (min-width: 840px) {
+  .pantry--admin .pantry__app { display: grid; grid-template-columns: 242px minmax(0, 1fr); gap: 16px }
+  .staff-menu { position: sticky; top: 0; height: 100dvh; overflow-y: auto; border: 0; border-right: 1px solid var(--border); padding-top: 16px }
+  .staff-menu__brand button { display: none }
+  .staff-menu__panel { display: block }
+  .staff-menu nav { grid-template-columns: 1fr }
+  .staff-menu nav a { padding-inline: 14px; gap: 12px }
+  .pantry--admin .content { padding-top: 28px; gap: 20px }
 }
 
 .admin-form {

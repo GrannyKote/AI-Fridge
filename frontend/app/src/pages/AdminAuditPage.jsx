@@ -5,6 +5,16 @@ import { AdminShell } from '../components/AdminShell.jsx'
 import '../styles/dialog.css'
 
 const actions = {
+  product_analytics: 'Просмотр продуктовых метрик',
+  service_health: 'Проверка сервиса', admin_overview: 'Просмотр обзора',
+  list_support_queue: 'Просмотр очереди', get_support_ticket: 'История обращения',
+  update_support_ticket: 'Изменение обращения',
+  search_admin_products: 'Поиск в справочнике', inspect_product_line: 'Проверка строки чека',
+  preview_alias_change: 'Предпросмотр синонима', apply_alias_change: 'Изменение синонима',
+  preview_alias_undo: 'Проверка отмены синонима', undo_alias_change: 'Отмена изменения синонима',
+  list_dishes: 'Просмотр каталога блюд', get_dish: 'Открытие блюда', create_dish: 'Новое блюдо',
+  save_dish: 'Сохранение черновика', review_dish: 'Передача на проверку', return_dish: 'Возврат в работу',
+  publish_dish: 'Публикация блюда', dish_history: 'История блюда', dish_version: 'Открытие версии',
   create_base: 'Создание базового продукта',
   create_variant: 'Добавление варианта продукта',
   set_classification: 'Изменение классификации товара',
@@ -29,6 +39,8 @@ const actions = {
 }
 
 const objects = {
+  analytics: 'Продуктовая аналитика',
+  health: 'Сервис', dish: 'Блюдо', alias_change: 'Изменение синонима', overview: 'Обзор',
   user: 'Пользователь', news: 'Новость', feedback: 'Обращение', attachment: 'Вложение',
   base: 'Базовый продукт', variant: 'Вариант продукта', product: 'Товар',
   alias: 'Синоним', pilot: 'Пилот', audit: 'Журнал',

@@ -7,6 +7,9 @@ from unittest.mock import patch
 
 from alembic import command
 from alembic.config import Config
+from alembic.migration import MigrationContext
+from alembic.operations import Operations
+from alembic.script import ScriptDirectory
 from fastapi.testclient import TestClient
 from sqlalchemy import event, select, text, update
 
@@ -29,13 +32,20 @@ class AdminRolesTest(unittest.TestCase):
     def test_migration_and_policy(self):
         from app.admin_access import POLICY
         from app.routers.admin import router
-        self.assertEqual({route.endpoint.__name__ for route in router.routes}, set(POLICY))
+        from app.main import ADMIN_MODULES
+        routers = [router, *(module.router for module in ADMIN_MODULES)]
+        self.assertEqual({route.endpoint.__name__ for sub in routers for route in sub.routes}, set(POLICY))
         response = self.client.get("/api/admin/users", headers=self.owner)
         self.assertEqual(response.headers["cache-control"], "no-store")
         by_name = {u["login"]: u["admin_role"] for u in response.json()}
         self.assertEqual(by_name["legacy_staff"], "owner")
         self.assertIsNone(by_name["legacy_member"])
-        with self.assertRaisesRegex(RuntimeError, "журнал административных действий"):
+        from app.database import SessionLocal
+        audit = ScriptDirectory.from_config(Config("alembic.ini")).get_revision("0046")
+        with SessionLocal() as db, Operations.context(MigrationContext.configure(db.connection())):
+            with self.assertRaisesRegex(RuntimeError, "журнал административных действий"):
+                audit.module.downgrade()
+        with self.assertRaisesRegex(RuntimeError, "Откат невозможен"):
             command.downgrade(Config("alembic.ini"), "0045")
         self.assertEqual(self.client.get("/api/admin/audit").status_code, 401)
         self.admin("GET", "audit?limit=101", 422)
@@ -219,7 +229,7 @@ class AdminRolesTest(unittest.TestCase):
     def test_owner_operations(self):
         password = secrets.token_urlsafe(16)
         self.private.append(password)
-        self.admin("PATCH", f"users/{self.uid}/password", 204, json={"password": password})
+        self.admin("PATCH", f"users/{self.uid}/password", 404, json={"password": password})
         self.admin("GET", "pilot")
         self.admin("GET", "feedback")
         news = dict(header="Обновление каталога", body="Добавили крупы")

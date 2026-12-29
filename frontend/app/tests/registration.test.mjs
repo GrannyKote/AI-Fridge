@@ -9,7 +9,7 @@ test('После регистрации пример доступен без з�
   assert.equal(guestDestination({}, '', plan), '/shopping')
   assert.equal(guestDestination({}, '', {...registration, search:'?variant=stock'}), '/')
   assert.equal(guestDestination({}, 'invitation', plan), '/settings#family')
-  assert.equal(guestDestination({id:1, is_admin:true, admin_role:'owner'}, 'invitation', registration), '/admin/news')
+  assert.equal(guestDestination({id:1, is_admin:true, admin_role:'owner'}, 'invitation', registration), '/admin/overview')
   assert.equal(guestDestination({}, '', {pathname:'/login'}), '/')
   assert.equal(guestDestination({}, 'invitation', {pathname:'/login'}), '/settings#family')
 })

@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { EntryPage } from './pages/EntryPage.jsx'
+import { RecoverAccount } from './components/AccountRecovery.jsx'
 import { AuthProvider } from './auth/AuthProvider.jsx'
 import { useAuth } from './auth/useAuth.js'
 import { RequireAdmin, RequireGuest, RequireUser } from './auth/RouteGuards.jsx'
@@ -11,6 +12,11 @@ import RegisterPage from './pages/RegisterPage.jsx'
 import TodayPage from './pages/TodayPage.jsx'
 
 const AdminAuditPage = lazy(() => import('./pages/AdminAuditPage.jsx'))
+const AdminOverviewPage = lazy(() => import('./pages/AdminOverviewPage.jsx'))
+const AdminHealthPage = lazy(() => import('./pages/AdminHealthPage.jsx'))
+const AdminProductsPage = lazy(() => import('./pages/AdminProductsPage.jsx'))
+const AdminDishesPage = lazy(() => import('./pages/AdminDishesPage.jsx'))
+const AdminAnalyticsPage = lazy(() => import('./pages/AdminAnalyticsPage.jsx'))
 const AdminFeedbackPage = lazy(() => import('./pages/AdminFeedbackPage.jsx'))
 const AdminNewsPage = lazy(() => import('./pages/AdminNewsPage.jsx'))
 const AdminPilotPage = lazy(() => import('./pages/AdminPilotPage.jsx'))
@@ -35,6 +41,7 @@ export default function App() {
           <Suspense fallback={<p className="content" role="status">Открываем раздел…</p>}>
           <Routes>
             <Route path="/start" element={<RequireGuest><EntryPage /></RequireGuest>} />
+            <Route path="/recover" element={<RequireGuest><RecoverAccount /></RequireGuest>} />
             <Route path="/" element={<Home />} />
             <Route path="/menu" element={<RequireUser><MealMenuPage /></RequireUser>} />
             <Route path="/analytics" element={<Navigate to="/forecast" replace />} />
@@ -87,6 +94,11 @@ export default function App() {
               }
             />
             <Route path="/admin/pilot" element={<RequireAdmin><AdminPilotPage /></RequireAdmin>} />
+            <Route path="/admin/overview" element={<RequireAdmin><AdminOverviewPage /></RequireAdmin>} />
+            <Route path="/admin/analytics" element={<RequireAdmin><AdminAnalyticsPage /></RequireAdmin>} />
+            <Route path="/admin/health" element={<RequireAdmin><AdminHealthPage /></RequireAdmin>} />
+            <Route path="/admin/products" element={<RequireAdmin><AdminProductsPage /></RequireAdmin>} />
+            <Route path="/admin/dishes" element={<RequireAdmin><AdminDishesPage /></RequireAdmin>} />
             <Route path="/admin/audit" element={<RequireAdmin><AdminAuditPage /></RequireAdmin>} />
             <Route
               path="/admin/users"

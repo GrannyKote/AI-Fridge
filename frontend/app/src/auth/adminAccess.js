@@ -1,13 +1,18 @@
 const routes = {
-  owner: ['/admin/news', '/admin/feedback', '/admin/users', '/admin/pilot', '/admin/audit'],
+  owner: ['/admin/overview', '/admin/feedback', '/admin/pilot', '/admin/analytics', '/admin/products',
+    '/admin/dishes', '/admin/news', '/admin/health', '/admin/users', '/admin/audit'],
   support: ['/admin/feedback'],
-  analyst: ['/admin/pilot'],
+  analyst: ['/admin/pilot', '/admin/analytics'],
+  editor: ['/admin/products', '/admin/dishes'],
+  operator: ['/admin/health'],
 }
 
 export const roleNames = {
   owner: 'Владелец',
   support: 'Поддержка',
   analyst: 'Аналитик',
+  editor: 'Редактор',
+  operator: 'Оператор',
 }
 
 export function roleName(role) {

@@ -8,9 +8,11 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from .config import settings
+from .admin_access import POLICY
 from .database import engine, get_session
 from .error_monitor import install_error_monitor
 from .routers import (
+    admin_support, admin_health, admin_products, admin_dishes, admin_analytics, admin_overview,
     admin, auth, family, feedback, insights, list_watch, meals, news, pantry,
     pilot, planning, predictions, push, recognition, shopping,
 )
@@ -52,6 +54,12 @@ app.include_router(meals.router)
 app.include_router(feedback.router)
 app.include_router(news.router)
 app.include_router(admin.router)
+ADMIN_MODULES = (admin_support, admin_health, admin_products, admin_dishes, admin_analytics, admin_overview)
+for module in ADMIN_MODULES:
+    if set(module.POLICY).intersection(POLICY):
+        raise RuntimeError("Повтор имени административного действия")
+    POLICY.update(module.POLICY)
+    app.include_router(module.router)
 
 
 @app.exception_handler(OperationalError)

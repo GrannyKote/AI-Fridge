@@ -12,9 +12,12 @@ import { adminAuditApi, adminUsersApi } from '../src/api/client.js'
 
 const owner = { id: 7, is_admin: true, admin_role: 'owner', login: 'test-owner' }
 const roles = {
-  owner: ['/admin/news', '/admin/feedback', '/admin/users', '/admin/pilot', '/admin/audit'],
+  owner: ['/admin/overview', '/admin/feedback', '/admin/pilot', '/admin/analytics', '/admin/products',
+    '/admin/dishes', '/admin/news', '/admin/health', '/admin/users', '/admin/audit'],
   support: ['/admin/feedback'],
-  analyst: ['/admin/pilot'],
+  analyst: ['/admin/pilot', '/admin/analytics'],
+  editor: ['/admin/products', '/admin/dishes'],
+  operator: ['/admin/health'],
 }
 
 test('Вход, регистрация и приглашение ведут в первый разрешённый раздел', () => {
@@ -41,6 +44,7 @@ test('Клиент передаёт прежнюю роль, явный null п�
   await adminUsersApi.changeRole(19, null, 'support', 'departure')
   await adminAuditApi.list()
   await adminAuditApi.list(72)
+  await adminUsersApi.list(undefined, ' test&user ', 20)
   const calls = fetch.mock.calls.map(call => call.arguments)
   assert.equal(calls[0][0], '/api/admin/users/19/role')
   assert.equal(calls[0][1].method, 'PATCH')
@@ -50,6 +54,8 @@ test('Клиент передаёт прежнюю роль, явный null п�
     { admin_role: null, expected_role: 'support', reason: 'departure' })
   assert.equal(calls[2][0], '/api/admin/audit?limit=30')
   assert.equal(calls[3][0], '/api/admin/audit?limit=30&before_id=72')
+  assert.equal(calls[4][0], '/api/admin/users?q=test%26user&limit=21&offset=20')
+  assert.equal(adminUsersApi.setPassword, undefined)
 })
 
 test('Закрытые разделы не рендерятся, меню совпадает с правами, журнал не выводит свободный текст', async () => {
