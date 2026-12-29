@@ -19,6 +19,11 @@ class Settings(BaseSettings):
     postgres_db: str = Field(default="diplom", validation_alias="POSTGRES_DB")
     db_schema: str = "diplom_all"
     commercial_access: bool = False
+    pilot_enabled: bool = False
+    pilot_wave: str = ""
+    pilot_build: str = ""
+    pilot_version: str = ""
+    pilot_terms: str = ""
 
     default_group_name: str = "Новая группа пользователей"
     # Ключ подписи JWT. На проде задаётся через JWT_SECRET в .env.
