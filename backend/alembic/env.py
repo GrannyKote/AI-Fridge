@@ -3,7 +3,7 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import create_engine, pool, text
 
-from app import models  # noqa: F401  — импорт регистрирует таблицы в Base.metadata
+from app import family_models, models  # noqa: F401
 from app.config import settings
 from app.database import Base
 
