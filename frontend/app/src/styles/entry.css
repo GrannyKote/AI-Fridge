@@ -75,6 +75,7 @@ html[data-theme='dark'] .entry-start {
   font-weight: 750;
 }
 .entry-start h1 span, .entry-start__actions > a, .entry-start__plan h2 span { color: var(--entry-action) }
+.entry-start h1 span { display: inline-block; max-width: 100% }
 .entry-start__intro {
   font-size: clamp(1.125rem, 1.94vw, 1.625rem);
   margin: 1.25em 0 1.6em;
@@ -207,7 +208,7 @@ html[data-theme='dark'] .entry-start {
 @media (max-width: 52rem) {
   .entry-start { max-width: 40rem }
   .entry-start__hero { grid-template-columns: minmax(0, 1fr); gap: 24px; padding-block: 28px }
-  .entry-start h1 { font-size: clamp(1.78rem, 8.85vw, 3.42rem) }
+  .entry-start h1 { font-size: clamp(min(1.78rem, 1rem + 4vw), 8.85vw, 3.42rem) }
   .entry-start__intro { margin: 1em 0 1.25em; font-size: clamp(1rem, 4.4vw, 1.35rem) }
   .entry-start__preview { width: min(100%, 370px) }
   .entry-start__preview::before { inset-inline: 10% }
@@ -221,5 +222,5 @@ html[data-theme='dark'] .entry-start {
 }
 @media (max-width: 26rem) {
   .entry-start__plan { padding-inline: 3% }
-  .entry-start__plan ol { gap: 1.5% }
+  .entry-start__plan ol { gap: 6px 1.5% }
 }

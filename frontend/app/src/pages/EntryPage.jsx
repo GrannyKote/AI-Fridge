@@ -78,7 +78,7 @@ export function EntryPage() {
     </header>
     <div className="entry-start__hero">
       <div>
-        <h1>Если планировать, <br />то с <span>ПродуктыДома</span></h1>
+        <h1>Если планировать, <br />то с <span>Продукты<wbr />Дома</span></h1>
         <p className="entry-start__intro">Планируйте меню из того, что уже есть дома. Покупайте только недостающее и следите за сроками вместе с семьёй.</p>
         <div className="entry-start__actions">
           <MealExample guest />
