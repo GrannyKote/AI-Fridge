@@ -12,10 +12,11 @@ def ingredient(name, amount=100, unit="г"):
 
 class NutritionTests(TestCase):
     def test_catalog_coverage(self):
-        path = Path(__file__).parents[1] / "alembic/data/dishes_0038.json"
-        dishes = json.loads(path.read_text(encoding="utf8"))
+        data = Path(__file__).parents[1] / "alembic/data"
+        dishes = json.loads((data / "dishes_0038.json").read_text(encoding="utf8"))
+        dishes += json.loads((data / "dishes_0039.json").read_text(encoding="utf8"))
         names = {item["name"] for d in dishes for item in d["ingredients"]}
-        self.assertEqual(len(names), 85)
+        self.assertEqual(len(dishes), 500)
         self.assertEqual(names, set(_FOODS))
         for name, food in _FOODS.items():
             with self.subTest(food=name):
@@ -44,10 +45,11 @@ class NutritionTests(TestCase):
 
     def test_piece_and_liquid_measures(self):
         cases = {
-            "шт": {"Авокадо": 201, "Банан": 118, "Груша": 178, "Яблоко": 182, "Яйца": 50},
+            "шт": {"Авокадо": 201, "Апельсин": 131, "Банан": 118, "Груша": 178,
+                   "Персик": 150, "Яблоко": 182, "Яйца": 50},
             "мл": {"Кефир": 243, "Лимонный сок": 244, "Молоко": 244,
                    "Оливковое масло": 216, "Растительное масло": 218,
-                   "Сливки": 240, "Соевый соус": 255},
+                   "Сливки": 240, "Соевый соус": 255, "Кокосовое молоко": 226},
         }
         for unit, weights in cases.items():
             for name, grams in weights.items():
@@ -76,10 +78,12 @@ class NutritionTests(TestCase):
 
     def test_possible_allergens_are_deduplicated_and_not_an_all_clear(self):
         names = ["Соевый соус", "Перловая крупа", "Арахисовая паста", "Грецкие орехи",
-                 "Филе минтая", "Хумус", "Творог", "Яйца"]
+                 "Филе минтая", "Хумус", "Творог", "Яйца", "Креветки очищенные",
+                 "Стебель сельдерея", "Горчица", "Курага"]
         result = nutrition([ingredient(n) for n in names], 1)
         self.assertCountEqual(result["allergens"], [
             "соя", "глютен", "арахис", "орехи", "рыба", "кунжут", "молоко", "яйца",
+            "горчица", "сельдерей", "ракообразные", "сульфиты",
         ])
         result = nutrition([ingredient("Рис")], 1)
         self.assertEqual(result["allergens"], [])
