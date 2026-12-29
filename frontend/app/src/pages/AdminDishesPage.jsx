@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { request } from '../api/client.js'
 import { AdminShell } from '../components/AdminShell.jsx'
 import { dishForm, dishPayload, emptyIngredient, filterDishes, macros, stages } from '../lib/adminDishes.js'
@@ -151,6 +151,16 @@ export default function AdminDishesPage() {
   const [checked, setChecked] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const panel = useRef(null)
+
+  useLayoutEffect(() => {
+    if (error) {
+      panel.current?.querySelector('[role="alert"]')?.scrollIntoView({block:'center'})
+      return
+    }
+    panel.current?.focus({preventScroll:true})
+    window.scrollTo(0, 0)
+  }, [row, editing, history, error])
 
   useEffect(() => {
     let live = true
@@ -189,7 +199,8 @@ export default function AdminDishesPage() {
     run(async () => setData(await request(path)))
   }
   return <AdminShell title="Каталог блюд">
-    <section className="dish-admin" aria-busy={busy}>
+    <section className="dish-admin" ref={panel} tabIndex={-1} aria-busy={busy}
+      aria-label={editing ? 'Редактирование блюда' : history ? 'История публикаций' : row?.recipe.name || 'Список блюд'}>
       {!data && !error && <p role="status">Загрузка каталога…</p>}
       {data && !row && !editing && <DishList data={data} busy={busy}
         open={id => run(async () => show(await request(path+'/'+id)))}

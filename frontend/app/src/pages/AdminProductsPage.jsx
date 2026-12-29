@@ -66,6 +66,9 @@ export default function AdminProductsPage() {
   const base = catalog?.bases.find(b => b.id === choice?.base)
   const variant = base?.variants.find(v => v.id === choice.variant)
   const edit = base && result ? aliasEdit(result, base.id, choice.variant) : null
+  useEffect(() => {
+    if (preview || error || notice) window.scrollTo(0, 0)
+  }, [preview, error, notice])
   const units = [...new Set(catalog?.products.filter(p => p.base_product_id === base?.id &&
     (!choice?.variant || p.variant_id === choice.variant) && p.unit).map(p => p.unit))]
 
