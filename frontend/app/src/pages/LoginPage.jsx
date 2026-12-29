@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { AuthLayout } from '../components/AuthLayout.jsx'
+import { focusInvalidField } from '../lib/focusInvalidField.js'
 import { FormAlert } from '../components/FormAlert.jsx'
 import { InstallButton } from '../components/InstallButton.jsx'
 import { TextField } from '../components/TextField.jsx'
@@ -19,6 +20,7 @@ export default function LoginPage() {
 
   async function handleSubmit(event) {
     event.preventDefault()
+    if (pending) return
     setFormError('')
 
     // При входе проверяем только заполненность: правила формата действуют
@@ -30,6 +32,7 @@ export default function LoginPage() {
     setErrors(nextErrors)
 
     if (hasErrors(nextErrors)) {
+      focusInvalidField(event.currentTarget)
       return
     }
 
@@ -85,13 +88,9 @@ export default function LoginPage() {
 
       <div className="auth__divider">нет аккаунта?</div>
 
-      <button
-        className="btn btn--ghost"
-        type="button"
-        onClick={() => navigate('/register')}
-      >
+      <Link className="btn btn--ghost" to="/register">
         Зарегистрироваться
-      </button>
+      </Link>
 
       <InstallButton />
     </AuthLayout>

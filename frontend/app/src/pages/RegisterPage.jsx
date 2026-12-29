@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { entries, entryVariant, trackEntry } from '../lib/entryExperiment.js'
 import { AuthLayout } from '../components/AuthLayout.jsx'
+import { focusInvalidField } from '../lib/focusInvalidField.js'
 import { FormAlert } from '../components/FormAlert.jsx'
 import { TextField } from '../components/TextField.jsx'
 import { useAuth } from '../auth/useAuth.js'
@@ -42,6 +43,7 @@ export default function RegisterPage() {
     setErrors(nextErrors)
 
     if (hasErrors(nextErrors)) {
+      focusInvalidField(event.currentTarget)
       return
     }
 
