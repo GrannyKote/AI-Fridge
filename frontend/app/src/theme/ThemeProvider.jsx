@@ -1,26 +1,25 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import { ThemeContext } from './themeContext.js'
-import { applyTheme, readTheme, writeTheme } from './themeStore.js'
+import { applyTheme, readTheme, resolveTheme, writeTheme } from './themeStore.js'
 
-applyTheme(readTheme())
+const system = window.matchMedia('(prefers-color-scheme: light)')
+applyTheme(resolveTheme(readTheme(), system.matches))
 
 export function ThemeProvider({ children }) {
-  const [theme, setTheme] = useState(readTheme)
+  const [preference, setPreference] = useState(readTheme)
 
-  const setDark = useCallback((dark) => {
-    const next = dark ? 'dark' : 'light'
+  function changeTheme(next) {
     writeTheme(next)
-    setTheme(next)
-  }, [])
+    setPreference(next)
+  }
 
-  const value = useMemo(
-    () => ({
-      theme,
-      isDark: theme === 'dark',
-      setDark,
-    }),
-    [theme, setDark],
-  )
+  useLayoutEffect(() => {
+    const update = () => applyTheme(resolveTheme(preference, system.matches))
+    update()
+    if (preference !== 'system') return
+    system.addEventListener('change', update)
+    return () => system.removeEventListener('change', update)
+  }, [preference])
 
-  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
+  return <ThemeContext.Provider value={{ preference, changeTheme }}>{children}</ThemeContext.Provider>
 }

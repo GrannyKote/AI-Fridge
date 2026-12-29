@@ -1,7 +1,7 @@
 import { useAuth } from '../auth/useAuth.js'
 import { AppHeader } from '../components/AppHeader.jsx'
 import { PantryDock } from '../components/PantryDock.jsx'
-import { ClipboardListIcon, LogoutIcon, MoonIcon } from '../components/icons.jsx'
+import { ClipboardListIcon, LogoutIcon } from '../components/icons.jsx'
 import { useTheme } from '../theme/useTheme.js'
 import { APP_VERSION } from '../lib/appVersion.js'
 import { useToast } from '../lib/useToast.js'
@@ -14,7 +14,7 @@ import { reminderKey, readReminder, writeReminder } from '../lib/repeatReminder.
 
 export default function SettingsPage() {
   const { user, signOut } = useAuth()
-  const { isDark, setDark } = useTheme()
+  const { preference, changeTheme } = useTheme()
   const [toast, setToast] = useToast()
 
   const letter = (user.login?.trim()?.[0] ?? '?').toUpperCase()
@@ -38,32 +38,22 @@ export default function SettingsPage() {
             </div>
           </section>
 
-          <section className="settings-block" aria-labelledby="appearance-title">
-            <h2 className="settings-block__title" id="appearance-title">
-              Внешний вид
-            </h2>
-
-            <div className="settings-row">
-              <span className="settings-row__label">
-                <MoonIcon />
-                Тёмная тема
-              </span>
-              <button
-                className={`theme-switch${isDark ? ' is-on' : ''}`}
-                type="button"
-                role="switch"
-                aria-checked={isDark}
-                aria-label="Тёмная тема"
-                onClick={() => setDark(!isDark)}
-              >
-                <span className="theme-switch__thumb" />
-              </button>
+          <fieldset className="settings-theme">
+            <legend>Тема оформления</legend>
+            <div className="settings-theme__options">
+              {[['system', 'Системная'], ['light', 'Светлая'], ['dark', 'Тёмная']].map(([key, label]) => (
+                <label key={key}>
+                  <input type="radio" name="theme" value={key} checked={preference === key}
+                    onChange={() => changeTheme(key)} />
+                  {label}
+                </label>
+              ))}
             </div>
-          </section>
+          </fieldset>
 
           {key && <section className="settings-block">
             <label>Напомнить о следующей закупке
-              <select value={interval} onChange={e => {
+              <select className="field__input" value={interval} onChange={e => {
                 const days = Number(e.target.value)
                 if (writeReminder(key,{days})) setIntervalDays(days)
                 else setToast('Нет доступа к настройкам браузера')

@@ -75,7 +75,7 @@
 .panel__title svg {
   width: 16px;
   height: 16px;
-  color: var(--green);
+  color: var(--accent-ink);
 }
 
 .panel__note {
@@ -112,8 +112,8 @@
 }
 
 .chip--waste.is-active {
-  background: var(--red);
-  color: #2b0708;
+  background: var(--danger-fill);
+  color: white;
 }
 
 .usage__values {
@@ -180,7 +180,7 @@
   padding: 3px 8px;
   border-radius: 8px;
   background: var(--green-soft);
-  color: var(--green);
+  color: var(--accent-ink);
   font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
@@ -199,7 +199,7 @@
 
 .ucard__tag {
   margin-right: 6px;
-  color: var(--green);
+  color: var(--accent-ink);
   font-weight: 600;
 }
 
@@ -271,7 +271,7 @@
 }
 
 .fcard__deadline--fresh {
-  color: var(--green);
+  color: var(--accent-ink);
 }
 
 .fcard__meta {
@@ -312,5 +312,5 @@
 }
 
 .fcard__counter--fresh {
-  color: var(--green);
+  color: var(--accent-ink);
 }

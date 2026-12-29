@@ -1,10 +1,16 @@
 const STORAGE_KEY = 'ai-fridge-theme'
 
+export function resolveTheme(preference, prefersLight) {
+  if (preference === 'light' || preference === 'dark') return preference
+  return prefersLight ? 'light' : 'dark'
+}
+
 export function readTheme() {
   try {
-    return localStorage.getItem(STORAGE_KEY) === 'light' ? 'light' : 'dark'
+    const saved = localStorage.getItem(STORAGE_KEY)
+    return saved === 'light' || saved === 'dark' ? saved : 'system'
   } catch {
-    return 'dark'
+    return 'system'
   }
 }
 
@@ -24,14 +30,10 @@ export function applyTheme(theme) {
   }
 }
 
-export function writeTheme(theme) {
-  const next = theme === 'light' ? 'light' : 'dark'
-
+export function writeTheme(preference) {
   try {
-    localStorage.setItem(STORAGE_KEY, next)
+    localStorage.setItem(STORAGE_KEY, preference)
   } catch {
     // localStorage может быть недоступен в приватном режиме
   }
-
-  applyTheme(next)
 }
