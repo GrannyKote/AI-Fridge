@@ -243,13 +243,13 @@ class Pilot(unittest.TestCase):
 
     def test_rollback_protection(self):
         self.start()
-        # Полный откат может остановиться уже на журнале сотрудников (0046).
+        # Полный откат останавливается на защите паролей (0047).
         # Отдельно проверяем именно запрет удаления согласий на шаге 0044.
         revision = ScriptDirectory.from_config(Config("alembic.ini")).get_revision("0044")
         with SessionLocal() as db, Operations.context(MigrationContext.configure(db.connection())):
             with self.assertRaisesRegex(RuntimeError, "Нельзя удалить согласия"):
                 revision.module.downgrade()
-        with self.assertRaisesRegex(RuntimeError, "Нельзя удалить"):
+        with self.assertRaisesRegex(RuntimeError, "Откат невозможен"):
             command.downgrade(Config("alembic.ini"), "0043")
         self.assertEqual(self.get()["state"], "active")
 

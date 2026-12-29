@@ -17,7 +17,6 @@ from .models import AdminAudit, User
 POLICY = {
     "list_users": ("user", None, None),
     "change_role": ("user", "user_id", None),
-    "update_user_password": ("user", "user_id", None),
     "list_audit": ("audit", None, None),
     "list_feedback": ("feedback", None, "support"),
     "get_feedback": ("feedback", "feedback_id", "support"),

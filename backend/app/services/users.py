@@ -1,10 +1,10 @@
 from datetime import datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from ..config import settings
-from . import access
+from . import access, passwords
 from ..models import CreatedUser, LoginAttempt, User, UserGroup, UserGroupUser
 
 
@@ -37,7 +37,7 @@ def create_with_group(
     ip: str = "",
 ) -> tuple[User, UserGroup]:
     """Создаёт пользователя и сразу его личную группу — одной транзакцией."""
-    user = User(login=login.strip(), password=password, is_admin=False)
+    user = User(login=login.strip(), password=passwords.encode(password), is_admin=False)
     session.add(user)
     session.flush()
 
@@ -64,7 +64,8 @@ def create_with_group(
     return user, group
 
 
-def list_for_admin(session: Session, *, user_id: int | None = None) -> list[dict]:
+def list_for_admin(session: Session, *, user_id: int | None = None, q: str = "",
+                   limit: int = 50, offset: int = 0) -> list[dict]:
     registration = (
         select(
             func.lower(CreatedUser.login).label("login_key"),
@@ -76,11 +77,18 @@ def list_for_admin(session: Session, *, user_id: int | None = None) -> list[dict
     statement = (
         select(User.id, User.login, User.admin_role, registration.c.datetime_registered)
         .outerjoin(registration, func.lower(User.login) == registration.c.login_key)
-        .order_by(User.login.asc())
+        .order_by(User.login.asc(), User.id)
     )
     if user_id is not None:
         statement = statement.where(User.id == user_id)
-    rows = session.execute(statement).all()
+    key = q.strip().lower()
+    if key:
+        condition = func.lower(User.login).contains(key, autoescape=True)
+        if key.isascii() and key.isdigit() and int(key) <= 2147483647:
+            condition = or_(condition, User.id == int(key))
+            statement = statement.order_by(None).order_by((User.id == int(key)).desc(), User.login, User.id)
+        statement = statement.where(condition)
+    rows = session.execute(statement.limit(limit).offset(offset)).all()
     return [
         {
             "id": row.id,
@@ -90,16 +98,6 @@ def list_for_admin(session: Session, *, user_id: int | None = None) -> list[dict
         }
         for row in rows
     ]
-
-
-def set_password(session: Session, user_id: int, password: str) -> User | None:
-    user = session.get(User, user_id)
-    if user is None:
-        return None
-    user.password = password
-    session.commit()
-    session.refresh(user)
-    return user
 
 
 def record_login_attempt(

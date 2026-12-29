@@ -31,7 +31,8 @@ class User(Base):
     __tablename__ = "user"
     __table_args__ = (
         CheckConstraint(
-            "(is_admin IS TRUE AND admin_role IS NOT NULL AND admin_role IN ('owner','support','analyst'))"
+            "(is_admin IS TRUE AND admin_role IS NOT NULL AND "
+            "admin_role IN ('owner','support','analyst','editor','operator'))"
             " OR (is_admin IS NOT TRUE AND admin_role IS NULL)", name="ck_user_admin_role"),
         {"schema": SCHEMA},
     )
@@ -39,6 +40,8 @@ class User(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     login: Mapped[str] = mapped_column(String(256), nullable=False)
     password: Mapped[str] = mapped_column(String(256), nullable=False)
+    session_version: Mapped[int] = mapped_column(Integer, server_default="1")
+    recovery_digest: Mapped[str | None] = mapped_column(String(64))
     # True — панель администратора; у обычных пользователей False.
     is_admin: Mapped[bool | None] = mapped_column(Boolean)
     admin_role: Mapped[str | None] = mapped_column(String(16))

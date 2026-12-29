@@ -600,7 +600,7 @@ def check_schema():
         try:
             command.downgrade(cfg, "0024")
         except RuntimeError as exc:
-            assert "непустой журнал" in str(exc)
+            assert "Откат невозможен" in str(exc)
         else:
             raise AssertionError("Откат уничтожил бы журнал")
         head = ScriptDirectory.from_config(cfg).get_current_head()

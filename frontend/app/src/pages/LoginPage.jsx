@@ -87,6 +87,7 @@ export default function LoginPage() {
         </button>
       </form>
 
+      <Link className="btn btn--link" to="/recover">Забыли пароль?</Link>
       <div className="auth__divider">нет аккаунта?</div>
 
       <Link className="btn btn--ghost" to="/register" state={{ fromStart }}>

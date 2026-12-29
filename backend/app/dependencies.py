@@ -5,11 +5,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .database import get_session
-from .models import UserGroup, UserGroupUser
+from .models import User, UserGroup, UserGroupUser
 from .services import tokens
 
 
-def current_user_id(authorization: str = Header(default="")) -> int:
+def current_user_id(authorization: str = Header(default=""), session: Session = Depends(get_session)) -> int:
     """id пользователя из заголовка `Authorization: Bearer <токен>`."""
     scheme, _, token = authorization.partition(" ")
 
@@ -17,7 +17,10 @@ def current_user_id(authorization: str = Header(default="")) -> int:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Нужен вход в приложение")
 
     try:
-        return tokens.read_user_id(token.strip())
+        uid, version = tokens.read_identity(token.strip())
+        if session.scalar(select(User.session_version).where(User.id == uid)) != version:
+            raise ValueError("Войдите в приложение заново")
+        return uid
     except ValueError as error:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, str(error)) from error
 

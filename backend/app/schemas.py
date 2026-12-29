@@ -5,7 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 LOGIN_PATTERN = r"^[a-zA-Z0-9._-]+$"
-AdminRole = Literal["owner", "support", "analyst"]
+AdminRole = Literal["owner", "support", "analyst", "editor", "operator"]
 
 
 class RegisterRequest(BaseModel):
@@ -489,5 +489,13 @@ class AuditPage(BaseModel):
     next_before_id: int | None
 
 
-class AdminUserPasswordUpdate(BaseModel):
-    password: str = Field(min_length=6, max_length=256)
+class IssueRecovery(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    password: str = Field(min_length=1, max_length=256)
+
+
+class RedeemRecovery(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    login: str = Field(min_length=1, max_length=256)
+    code: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=10, max_length=256)

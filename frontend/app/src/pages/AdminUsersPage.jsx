@@ -3,7 +3,6 @@ import { adminUsersApi } from '../api/client.js'
 import { useAuth } from '../auth/useAuth.js'
 import { roleName, roleNames } from '../auth/adminAccess.js'
 import { AdminShell } from '../components/AdminShell.jsx'
-import { AdminUserPasswordDialog } from '../components/AdminUserPasswordDialog.jsx'
 import { AdminUserRoleDialog } from '../components/AdminUserRoleDialog.jsx'
 import '../styles/dialog.css'
 
@@ -23,7 +22,7 @@ function formatRegisteredAt(value) {
   return Number.isNaN(date.getTime()) ? value : registeredAtFormatter.format(date)
 }
 
-export function UserRow({ item, currentId, onRole, onPassword }) {
+export function UserRow({ item, currentId, onRole }) {
   const self = item.id === currentId
   const knownRole = item.admin_role === null || Object.hasOwn(roleNames, item.admin_role)
 
@@ -46,10 +45,6 @@ export function UserRow({ item, currentId, onRole, onPassword }) {
               {item.admin_role === null ? 'Назначить роль' : 'Изменить роль'}
             </button>
           )}
-          <button className="btn btn--ghost" type="button" aria-haspopup="dialog"
-            onClick={() => onPassword(item)}>
-            Сменить пароль
-          </button>
         </div>
       )}
     </li>
@@ -62,7 +57,9 @@ export default function AdminUsersPage() {
   const [refresh, setRefresh] = useState(0)
   const [state, setState] = useState('loading')
   const [error, setError] = useState('')
-  const [passwordUser, setPasswordUser] = useState(null)
+  const [input, setInput] = useState('')
+  const [query, setQuery] = useState('')
+  const [offset, setOffset] = useState(0)
   const [roleUser, setRoleUser] = useState(null)
   const [toast, setToast] = useState('')
 
@@ -75,7 +72,7 @@ export default function AdminUsersPage() {
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
-    adminUsersApi.list(signal).then(data => {
+    adminUsersApi.list(signal, query, offset).then(data => {
       if (signal.aborted) return
       setItems(data)
       setError('')
@@ -86,7 +83,7 @@ export default function AdminUsersPage() {
       setState('error')
     })
     return () => controller.abort()
-  }, [refresh])
+  }, [refresh, query, offset])
 
   useEffect(() => {
     if (!toast) {
@@ -98,6 +95,23 @@ export default function AdminUsersPage() {
 
   return (
     <AdminShell title="Управление пользователями" toast={toast}>
+      <form className="form" role="search" onSubmit={event => {
+        event.preventDefault()
+        setQuery(input.trim())
+        setOffset(0)
+        reload()
+      }}>
+        <label className="field">
+          <span className="field__label">Логин или номер пользователя</span>
+          <input className="field__input" type="search" value={input} maxLength={256}
+            onChange={event => setInput(event.target.value)} placeholder="Например, 27" />
+        </label>
+        <button className="btn btn--ghost" disabled={state === 'loading'}>Найти</button>
+        {query && <button className="btn btn--link" type="button" onClick={() => {
+          setInput(''); setQuery(''); setOffset(0); reload()
+        }}>Показать всех</button>}
+      </form>
+      <p className="field__hint">Пароль меняет только сам пользователь через «Забыли пароль?» при входе.</p>
       {state === 'loading' && <p className="pantry__message">Загружаем пользователей...</p>}
 
       {state === 'error' && (
@@ -110,14 +124,14 @@ export default function AdminUsersPage() {
       )}
 
       {state === 'ready' && items.length === 0 && (
-        <p className="pantry__message">Пользователей пока нет</p>
+        <p className="pantry__message" role="status">Пользователи не найдены</p>
       )}
 
       {state === 'ready' && items.length > 0 && (
         <ul className="news__list admin-users__list">
-          {items.map((item) => (
+          {items.slice(0, 20).map((item) => (
             <UserRow key={item.id} item={item} currentId={user.id}
-              onRole={setRoleUser} onPassword={setPasswordUser} />
+              onRole={setRoleUser} />
           ))}
         </ul>
       )}
@@ -135,13 +149,16 @@ export default function AdminUsersPage() {
         />
       )}
 
-      {passwordUser != null && (
-        <AdminUserPasswordDialog
-          user={passwordUser}
-          onClose={() => setPasswordUser(null)}
-          onSaved={() => setToast('Пароль изменён')}
-        />
-      )}
+      {state === 'ready' && (offset > 0 || items.length > 20) && <nav aria-label="Страницы пользователей"
+        className="admin-audit__pages">
+        <button className="btn btn--ghost" disabled={!offset} onClick={() => {
+          setOffset(offset - 20); reload(); window.scrollTo(0, 0)
+        }}>Назад</button>
+        <span>{offset / 20 + 1}</span>
+        <button className="btn btn--ghost" disabled={items.length <= 20} onClick={() => {
+          setOffset(offset + 20); reload(); window.scrollTo(0, 0)
+        }}>Далее</button>
+      </nav>}
     </AdminShell>
   )
 }

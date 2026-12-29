@@ -20,7 +20,6 @@ from ..schemas import (
     AdminNewsUpdate,
     AdminNewsViewerOut,
     AdminUserListItemOut,
-    AdminUserPasswordUpdate,
     AdminRoleUpdate,
     AuditPage,
 )
@@ -102,18 +101,11 @@ def set_classification(
 @router.get("/users", response_model=list[AdminUserListItemOut])
 def list_users(
     session: AdminDB,
+    q: str = Query("", max_length=256),
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0, le=2147483647),
 ) -> list[AdminUserListItemOut]:
-    return [AdminUserListItemOut(**row) for row in users_service.list_for_admin(session)]
-
-
-@router.patch("/users/{user_id}/password", status_code=status.HTTP_204_NO_CONTENT)
-def update_user_password(
-    user_id: int,
-    payload: AdminUserPasswordUpdate,
-    session: AdminDB,
-) -> None:
-    if users_service.set_password(session, user_id, payload.password) is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Пользователь не найден")
+    return users_service.list_for_admin(session, q=q, limit=limit, offset=offset)
 
 
 @router.get("/feedback", response_model=list[AdminFeedbackListItemOut])

@@ -6,7 +6,8 @@ from threading import Lock
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
-from ..database import SessionLocal
+from sqlalchemy.orm import Session
+from ..database import get_session
 from ..dependencies import current_user_id, require_group_member
 
 router = APIRouter(prefix="/api/groups/{group_id}/purchase", tags=["shopping"])
@@ -15,10 +16,10 @@ _lock = Lock()
 _timeout = 22
 
 
-def authorize(group_id: int, user: int = Depends(current_user_id)):
+def authorize(group_id: int, user: int = Depends(current_user_id), db: Session = Depends(get_session)):
     # Не занимать соединение с БД, пока клиент ждёт изменения.
-    with SessionLocal() as db:
-        require_group_member(group_id, user, db)
+    require_group_member(group_id, user, db)
+    db.close()
 
 
 def notify(group_id):

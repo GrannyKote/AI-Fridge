@@ -2,6 +2,7 @@ import { useAuth } from '../auth/useAuth.js'
 import { AppHeader } from '../components/AppHeader.jsx'
 import { FamilySettings } from '../components/FamilySettings.jsx'
 import { MealExample } from '../components/MealExample.jsx'
+import { RecoveryCode } from '../components/AccountRecovery.jsx'
 import { PilotHelp } from '../components/PilotHelp.jsx'
 import { PreparedPush } from '../components/PreparedPush.jsx'
 import { PantryDock } from '../components/PantryDock.jsx'
@@ -58,6 +59,7 @@ export default function SettingsPage() {
           </fieldset>
 
           <FamilySettings />
+          <RecoveryCode key={user.id} />
 
           {group?.data_mode === 'real' && <PreparedPush user={user} />}
 

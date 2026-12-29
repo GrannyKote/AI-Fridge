@@ -12,6 +12,7 @@ def create_access_token(user: User) -> str:
     issued_at = datetime.now().astimezone()
     payload = {
         "sub": str(user.id),
+        "version": user.session_version,
         "aud": settings.db_schema,
         "login": user.login,
         "iat": issued_at,
@@ -20,8 +21,8 @@ def create_access_token(user: User) -> str:
     return jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
 
 
-def read_user_id(token: str) -> int:
-    """Достаёт id пользователя из токена. ValueError — токен просрочен или подделан."""
+def read_identity(token: str) -> tuple[int, int]:
+    """Достаёт id и версию входа. После смены пароля старые входы недействительны."""
     try:
         payload = jwt.decode(
             token, settings.jwt_secret, algorithms=[settings.jwt_algorithm],
@@ -37,4 +38,7 @@ def read_user_id(token: str) -> int:
     if not isinstance(subject, str) or not subject.isdigit():
         raise ValueError("В токене нет пользователя")
 
-    return int(subject)
+    version = payload.get("version")
+    if type(version) is not int:
+        raise ValueError("Войдите в приложение заново")
+    return int(subject), version

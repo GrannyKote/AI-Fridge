@@ -1,6 +1,7 @@
 import { useAuth } from '../auth/useAuth.js'
 import { roleName } from '../auth/adminAccess.js'
 import { LogoutIcon } from './icons.jsx'
+import { RecoveryCode } from './AccountRecovery.jsx'
 
 export function AdminHeader() {
   const { user, signOut } = useAuth()
@@ -24,6 +25,7 @@ export function AdminHeader() {
           </button>
         </div>
       </div>
+      <RecoveryCode key={user.id} />
     </header>
   )
 }
