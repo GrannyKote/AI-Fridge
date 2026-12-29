@@ -1,0 +1,30 @@
+services:
+  backend:
+    environment:
+      PD_HYBRID_OCR: "1"
+    volumes:
+      - ocr_socket:/run/pd-ocr:ro
+  ocr:
+    image: pd910-ocr:local
+    build:
+      context: ./backend
+      dockerfile: OCR.Dockerfile
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    mem_limit: 2g
+    cpus: 2
+    pids_limit: 96
+    restart: "on-failure:3"
+    volumes:
+      - ocr_socket:/run/pd-ocr
+      - type: bind
+        source: ${PD_OCR_MODELS:?Set PD_OCR_MODELS}
+        target: /models
+        read_only: true
+        bind:
+          create_host_path: false
+volumes:
+  ocr_socket:

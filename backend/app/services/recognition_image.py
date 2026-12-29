@@ -9,6 +9,7 @@ from PIL import Image, ImageOps
 from . import appearance, receipt_region
 from .recognition import Unreadable
 from .receipt_photo import prepare_receipt
+from .receipt_hybrid import recognize
 
 
 MAX_BYTES = 8 * 1024 * 1024
@@ -100,6 +101,7 @@ def read_image(mode, data, region=None):
                 except ValueError:
                     raise Unreadable("Проверьте размер выделенной области.") from None
             image = prepare_receipt(image)
+            return recognize(image, _ocr(image))
         return _codes(image, mode) if mode in ("qr", "barcode") else _ocr(image)
     finally:
         _SLOTS.release()
