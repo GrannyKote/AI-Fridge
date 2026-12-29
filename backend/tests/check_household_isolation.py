@@ -716,6 +716,14 @@ def check_schema():
         assert client.get(journal, headers=other).status_code == 403
         actions = client.get(journal, headers=headers).json()
         assert actions[0]["kind"] == "meal" and actions[0]["meal_id"] == mid
+        from datetime import datetime as clock
+        from zoneinfo import ZoneInfo
+        actual_day = clock.fromisoformat(actions[0]["created_at"]).astimezone(ZoneInfo("Europe/Moscow")).date()
+        cooked_url = url+f"/history?start={actual_day}&end={actual_day}"
+        assert client.get(cooked_url, headers=other).status_code == 403
+        actual = client.get(cooked_url, headers=headers).json()
+        assert actual[0]["id"] == mid and actual[0]["amounts"] == [100]
+        assert actual[0]["cooked_at"].endswith("+03:00")
         assert len({a["cycle_id"] for a in actions if a["kind"] == "purchase"}) >= 2
         assert all(a["group_id"] == group and a["created_at"] for a in actions)
         assert client.get(journal+"?before="+str(actions[0]["id"]), headers=headers).json()[0] == actions[1]
@@ -728,6 +736,8 @@ def check_schema():
         assert undo(actions[0]).status_code == 409
         assert balance() == initial
         assert not day("2027-01-01")[0]["cooked"]
+        assert not any(m["id"] == mid for m in client.get(cooked_url, headers=headers).json())
+        print(schema, "cooked history / Moscow time / undo OK", flush=True)
         assert client.get(journal, headers=headers).json()[0]["undone_at"]
         last_purchase = next(a for a in actions if a["kind"] == "purchase")
         assert undo(last_purchase).status_code == 200

@@ -1,5 +1,7 @@
 """Календарное время задаётся в местном времени семьи."""
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, time, timezone, timedelta
+from zoneinfo import ZoneInfo
+from ..models import StockAction
 from ..services.plan_check import stock_index
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, NaiveDatetime, model_validator
@@ -107,6 +109,25 @@ def catalog(group_id: int, session: Session = Depends(get_session)):
                                           base_portions=d.base_portions, ingredients=[]))
         row["ingredients"].append(dict(name=item.name, amount=float(item.amount), unit=item.unit))
     return list(dishes.values())
+
+
+@router.get("/history")
+def cooking_history(group_id: int, start: date, end: date, session: Session = Depends(get_session)):
+    if not 0 <= (end - start).days <= 365 or end == date.max:
+        raise HTTPException(422, "Выберите период от одного до 366 дней")
+    zone = ZoneInfo("Europe/Moscow")
+    query = (select(Meal, StockAction.created_at)
+        .join(StockAction, StockAction.meal_id == Meal.id)
+        .where(Meal.group_id == group_id, StockAction.group_id == group_id,
+               StockAction.kind == "meal", StockAction.undone_at.is_(None),
+               StockAction.created_at >= datetime.combine(start, time.min, zone),
+               StockAction.created_at < datetime.combine(end + timedelta(days=1), time.min, zone))
+        .order_by(StockAction.created_at.desc(), StockAction.id.desc()))
+    return [dict(id=m.id, name=m.current["name"], portions=m.current["portions"],
+                 planned_at=m.planned_at, cooked_at=at.astimezone(zone),
+                 ingredients=m.current["ingredients"],
+                 amounts=[float(q) for q in m.consumption["amounts"]])
+            for m, at in session.execute(query) if m.consumption]
 
 
 @router.get("/recipes")
