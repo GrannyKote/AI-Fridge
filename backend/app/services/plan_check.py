@@ -154,13 +154,8 @@ def checks(rows, meals, reviews, index, today):
     return {rid: text for rid, (text, _) in _calculate(rows, meals, today, supply).items()}
 
 
-def _with_completed(session, group_id, purchase_id, pending):
-    """Купленные строки того же цикла резервируют запас до готовки.
-
-    При докупке у остатка новый ID. Для каждой потребности оставляем только
-    одну строку и исходный приоритет в пределах дня.
-    """
-    completed = session.execute(select(
+def _completed(session, group_id, purchase_id):
+    return session.execute(select(
         UserGroupPurchaseProduct.id, UserGroupPurchaseProduct.meal_source
     ).where(
         UserGroupPurchaseProduct.id_user_group == group_id,
@@ -168,6 +163,14 @@ def _with_completed(session, group_id, purchase_id, pending):
         UserGroupPurchaseProduct.is_purchased.is_(True),
         UserGroupPurchaseProduct.meal_source.is_not(None),
     ).order_by(UserGroupPurchaseProduct.id)).mappings().all()
+
+
+def _with_completed(pending, completed):
+    """Купленные строки того же цикла резервируют запас до готовки.
+
+    При докупке у остатка новый ID. Для каждой потребности оставляем только
+    одну строку и исходный приоритет в пределах дня.
+    """
     owner = {}
     active = {}
     for row in [*pending, *completed]:
@@ -188,20 +191,27 @@ def _with_completed(session, group_id, purchase_id, pending):
     return active.values()
 
 
-def _supply_for(session, group_id, purchase_id):
+def _supply_for(session, group_id, purchase_id, completed):
     reviews = {}
     for r in session.scalars(select(StockReview).where(
             StockReview.group_id == group_id).order_by(StockReview.id.desc())):
         reviews.setdefault((key(r.detail["name"]), r.detail["unit"]), r)
-    lots = {}
-    for lot in pantry.list_products(session, group_id):
-        lots.setdefault(key(lot["product_name"]), []).append(lot)
+    ingredients = {row["id"]: key(row["meal_source"]["ingredient"]) for row in completed}
+    assigned = {}
     purchased = {}
     for action in session.scalars(select(StockAction).where(
             StockAction.group_id == group_id, StockAction.cycle_id == purchase_id,
             StockAction.kind == "purchase", StockAction.undone_at.is_(None))):
         for line in action.lines:
             purchased[line["lot"]] = _utc(action.created_at)
+            if line.get("line") in ingredients:
+                # Подтверждённая замена относится только к исходной потребности.
+                # Не добавляем вторую копию партии под фактическим названием.
+                assigned[line["lot"]] = ingredients[line["line"]]
+    lots = {}
+    for lot in pantry.list_products(session, group_id):
+        name = assigned.get(lot["id"], key(lot["product_name"]))
+        lots.setdefault(name, []).append(lot)
 
     def supply(name, unit):
         return _supply(name, unit, reviews.get((name, unit)), lots.get(name, []), purchased)
@@ -230,7 +240,8 @@ def period_needs(session, group_id, start, end):
             for rid, ((name, unit), versions) in enumerate(groups.items())]
     purchase_id = session.scalar(select(UserGroupPurchase.id).where(
         UserGroupPurchase.id_user_group == group_id).order_by(UserGroupPurchase.id.desc()).limit(1))
-    suggestions = _calculate(rows, meals, date.today().isoformat(), _supply_for(session, group_id, purchase_id))
+    supply = _supply_for(session, group_id, purchase_id, _completed(session, group_id, purchase_id))
+    suggestions = _calculate(rows, meals, date.today().isoformat(), supply)
     results = []
     for rid, (name, unit) in enumerate(groups):
         _, missing = suggestions[rid]
@@ -242,12 +253,14 @@ def period_needs(session, group_id, start, end):
 def annotate(session, group_id, rows, purchase_id):
     if not any(row["meal_source"] for row in rows):
         return rows
-    active = _with_completed(session, group_id, purchase_id, rows)
+    completed = _completed(session, group_id, purchase_id)
+    active = _with_completed(rows, completed)
     ids = {int(mid) for row in active for mid in row["meal_source"]["versions"]}
     meals = {m.id: m for m in session.scalars(select(Meal).where(
         Meal.group_id == group_id, Meal.id.in_(ids)))}
 
-    suggestions = _calculate(active, meals, date.today().isoformat(), _supply_for(session, group_id, purchase_id))
+    supply = _supply_for(session, group_id, purchase_id, completed)
+    suggestions = _calculate(active, meals, date.today().isoformat(), supply)
     annotated = []
     for row in rows:
         source = row["meal_source"]

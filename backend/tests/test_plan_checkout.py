@@ -113,6 +113,34 @@ class PlanCheckout(unittest.TestCase):
         self.buy(rest["id"], quantity=160)
         self.assertEqual(self.rows()[0]["plan_quantity"], 0.36)
 
+    def test_replacement_covers_only_the_line_for_which_it_was_accepted(self):
+        self.line(qty=260)
+        self.line(mid=2)
+        name = "Рис длиннозёрный"
+        self.db.add(Product(id=2, name=name, id_product_category=1))
+        other = self.db.get(UserGroupPurchaseProduct, 2)
+        other.meal_source = dict(other.meal_source, ingredient=name)
+        other.product_name, other.id_product = name, 2
+        meal = self.db.get(Meal, 2)
+        meal.current = dict(meal.current, ingredients=[dict(name=name, unit="г", amount=180)])
+        self.db.commit()
+        self.review(100)
+        self.buy(1, quantity=160, replacement_id=2)
+        alternative, rest = self.rows()
+        self.assertEqual((rest["quantity"], rest["plan_quantity"]), (100, 100))
+        self.assertIsNone(alternative["plan_quantity"])
+        self.assertEqual(self.db.scalar(select(UserGroupProduct.product_name)), name)
+
+    def test_unknown_expiry_does_not_count_as_usable_or_confirmed_zero(self):
+        self.line()
+        self.review(100)
+        shopping.checkout_purchase(self.db, 1, PurchaseCheckout(items=[
+            dict(id=1, quantity=100, storage_place_id=1, best_before=None, plan_quantity=260)]))
+        rest, = self.rows()
+        self.assertEqual(rest["quantity"], 160)
+        self.assertIsNone(rest["plan_quantity"])
+        self.assertIn("Уточните остаток", rest["plan_check"])
+
     def test_lots_use_remaining_volume_and_expiry_order(self):
         self.line(unit_id=4, ingredient_unit="мл", amount=500)
         self.line(mid=2, day=2, unit_id=3, ingredient_unit="л", amount=0.5)
