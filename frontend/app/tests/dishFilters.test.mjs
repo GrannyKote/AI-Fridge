@@ -4,6 +4,15 @@ import { dishDraft, searchDishes, savedFavourites } from '../src/lib/dishCatalog
 import { draftKey } from '../src/lib/formDraft.js'
 import { dishPhoto } from '../src/lib/dishPhotos.js'
 
+test('Исключаем по отметкам и словам, при активном фильтре аллергенов не показываем неполные данные', () => {
+  const row = {name:'Салат',ingredients:[{name:'Зелёный лук'}],nutrition:{allergens:[],missing:[]}}
+  const rows = [row,{...row,nutrition:{allergens:['молоко']}},{...row,nutrition:null},
+    {...row,nutrition:{allergens:[],missing:['Заправка']}}]
+  assert.deepEqual(searchDishes(rows,'','',{avoid:['яйца','молоко']}),[row])
+  assert.deepEqual(searchDishes(rows,'','',{exclude:' чеснок, зеленый ЛУК; '}),[])
+  assert.deepEqual(searchDishes(rows,'','',{exclude:'морковь'}),rows)
+})
+
 test('Фильтры совмещаются, в план переходят инструкции без ID семейного блюда', () => {
   const row = {id:10,minutes:22,difficulty:'Легко',name:'Сырники',ingredients:[],steps:['Протереть творог','Смешать']}
   const rows = [row,{...row,id:11},{...row,id:22,minutes:42}]

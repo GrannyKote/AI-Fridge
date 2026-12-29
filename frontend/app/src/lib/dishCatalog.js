@@ -1,13 +1,17 @@
 const normalize = text => text.toLowerCase().replaceAll('ё','е').trim().replace(/\s+/g,' ')
 
-export function searchDishes(rows, query, category, {minutes,difficulty,favourites,photos} = {}) {
+export function searchDishes(rows, query, category, {minutes,difficulty,favourites,photos,avoid=[],exclude=''} = {}) {
   const q = normalize(query)
+  const excluded = exclude.split(/[,;]/).map(normalize).filter(Boolean)
   return rows.filter(d => {
     if (category && d.category !== category) return false
     if (minutes && !(d.minutes <= Number(minutes))) return false
     if (difficulty && d.difficulty !== difficulty) return false
     if (favourites && !favourites.includes(d.id)) return false
     if (photos && !photos(d.id)) return false
+    if (avoid.length && (!Array.isArray(d.nutrition?.allergens) || d.nutrition.missing?.length ||
+        avoid.some(tag => d.nutrition.allergens.includes(tag)))) return false
+    if (excluded.length && d.ingredients.some(i => excluded.some(token => normalize(i.name).includes(token)))) return false
     const words = normalize([d.name, ...d.ingredients.map(i => i.name)].join(' '))
     return q.split(' ').every(token => words.includes(token))
   }).sort((a,b) => Number(normalize(b.name).includes(q)) - Number(normalize(a.name).includes(q)))

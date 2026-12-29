@@ -52,6 +52,8 @@ export function DishCatalog({groupId, day, onChoose, onClose}) {
   const [difficulty,setDifficulty] = useState('')
   const [photos,setPhotos] = useState(false)
   const [savedOnly,setSavedOnly] = useState(false)
+  const [avoid,setAvoid] = useState([])
+  const [exclude,setExclude] = useState('')
   const {user} = useAuth()
   const key = draftKey(user,groupId,'favourites')
   const [saved,setSaved] = useState(() => savedFavourites(key))
@@ -72,7 +74,7 @@ export function DishCatalog({groupId, day, onChoose, onClose}) {
     return () => { live = false }
   }, [groupId])
 
-  const matches = searchDishes(rows || [],query,category,{minutes,difficulty,
+  const matches = searchDishes(rows || [],query,category,{minutes,difficulty,avoid,exclude,
     favourites:savedOnly && saved,photos:photos && dishPhoto})
   function reset() { setSelected(null); setLimit(5) }
   return <section className="dish-library" aria-label="Каталог блюд">
@@ -93,6 +95,21 @@ export function DishCatalog({groupId, day, onChoose, onClose}) {
           <option value="">Любая</option>{[...new Set(rows.map(d => d.difficulty))].map(v =>
             <option key={v}>{v}</option>)}</select></label>
       </div>
+      <details className="dish-avoid">
+        <summary>Пищевые ограничения{(avoid.length || exclude.trim()) ? ' · включены' : ''}</summary>
+        <small>Скрыть блюда с отмеченными аллергенами. Не все ингредиенты и следы учтены. Фильтр не гарантирует безопасность при аллергии.</small>
+        <div className="dish-filters" role="group" aria-label="Исключить отмеченные аллергены">
+          {[...new Set(rows.flatMap(d => d.nutrition?.allergens || []))].sort((a,b) => a.localeCompare(b,'ru')).map(tag =>
+            <button type="button" key={tag} aria-pressed={avoid.includes(tag)} onClick={() => {
+              setAvoid(avoid.includes(tag) ? avoid.filter(t => t !== tag) : [...avoid,tag]); reset()
+            }}>{tag}</button>)}
+        </div>
+        <label>Скрыть по названию ингредиента
+          <input value={exclude} maxLength={180} placeholder="Например, лук, морковь"
+            onChange={e => {setExclude(e.target.value);reset()}} /></label>
+        {(!!avoid.length || exclude.trim()) && <button type="button"
+          onClick={() => {setAvoid([]);setExclude('');reset()}}>Снять ограничения</button>}
+      </details>
       <div className="dish-filters">
         <button type="button" aria-pressed={savedOnly} onClick={() => {setSavedOnly(!savedOnly);reset()}}>Избранное · {saved.length}</button>
         <button type="button" aria-pressed={photos} onClick={() => {setPhotos(!photos);reset()}}>С фото</button>
@@ -107,7 +124,8 @@ export function DishCatalog({groupId, day, onChoose, onClose}) {
             onClick={() => setPortions(portions+1)}>+</button></span></div>
       {!matches.length && <><p>Подходящих блюд нет. Можно ввести своё блюдо вручную.</p>
         <button type="button" onClick={() => {
-          setQuery('');setCategory('');setMinutes('');setDifficulty('');setPhotos(false);setSavedOnly(false);reset()
+          setQuery('');setCategory('');setMinutes('');setDifficulty('');setPhotos(false);setSavedOnly(false)
+          setAvoid([]);setExclude('');reset()
         }}>Сбросить фильтры</button></>}
       {matches.slice(0,limit).map(d => {
         const open = selected === d.id

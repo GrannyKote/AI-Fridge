@@ -15,3 +15,6 @@
 .dish-estimate,.dish-macros { padding:12px; border-radius:12px; background:var(--surface-2) }
 .dish-macros { font-variant-numeric:tabular-nums; line-height:1.6 }
 .dish-library .dish-filters button { font-size:14px; margin-top:6px }
+.dish-library .dish-avoid { margin:4px 0 }
+.dish-avoid summary { padding:12px 0; font-size:14px; line-height:20px }
+.dish-avoid small { line-height:1.45 }
