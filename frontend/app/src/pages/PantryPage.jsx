@@ -5,6 +5,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { clearFilters, filteredProducts } from '../lib/pantryFilters.js'
 import { useAuth } from '../auth/useAuth.js'
 import { AddProductDialog } from '../components/AddProductDialog.jsx'
+import { VoiceConsume } from '../components/VoiceConsume.jsx'
 import { AppHeader } from '../components/AppHeader.jsx'
 import { BulkConsumeDialog } from '../components/BulkConsumeDialog.jsx'
 import { ConsumeDialog } from '../components/ConsumeDialog.jsx'
@@ -399,6 +400,10 @@ export default function PantryPage() {
               </button>
             </form>
 
+            {state === 'ready' && products.length > 0 && <VoiceConsume key={groupId}
+              groupId={groupId} products={products} onConsumed={handleConsumed}
+              onWasted={handleWasted} onRefresh={() => load(true)} />}
+
             <div className="filters">
               {visible.length > 0 && (query || activeCategory !== 'all' || activePlace !== 'all') &&
                 <button type="button" className="chip" onClick={resetFilters}>Сбросить поиск и фильтры</button>}
@@ -545,6 +550,11 @@ export default function PantryPage() {
           units={units}
           places={places}
           onClose={closeAdd}
+          onImported={({added, replayed}) => {
+            closeAdd()
+            setToast(replayed ? 'Этот импорт уже был зачислен' : 'Добавлено в кладовую: ' + added)
+            notifyPurchaseChanged()
+          }}
           onCreated={handleCreated}
         />
       )}
