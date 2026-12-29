@@ -77,10 +77,11 @@ export function proposeLine(item, {rows, products, places, corrections, pantry})
     : row?.placeId ? {placeId:row.placeId, hint:'Из списка'} : suggestPlace(name,category,places,products)
   return {
     name:row?.name || name, category, ...place, raw:item.raw || '', memoryId,
-    remembered:Boolean(known), remember:false, checked:pantry ? false : Boolean(row),
+    remembered:Boolean(known), remember:false, checked:item.manual || (!pantry && Boolean(row)),
     quantity:item.quantity == null ? '' : String(item.quantity),
     unit:measures.includes(item.unit) ? item.unit : '', price:item.price == null ? '' : String(item.price),
     bestBefore:'', target:row ? String(row.id) : '', ambiguous:matches.length > 1,
+    inStock:same.some(p => p.remaining > 0),
   }
 }
 

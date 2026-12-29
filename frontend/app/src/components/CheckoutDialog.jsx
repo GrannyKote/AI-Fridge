@@ -10,6 +10,7 @@ import { checkoutDraft, checkoutDraftKey, readCheckoutDraft, resumeCheckout } fr
 import { writeDraft } from '../lib/formDraft.js'
 import { useAuth } from '../auth/useAuth.js'
 import { DraftChoice } from './DraftChoice.jsx'
+import { ScanPanel } from './ScanPanel.jsx'
 import { importReceipt } from '../lib/receiptImport.js'
 import { reviewDelivery } from '../lib/delivery.js'
 import { ArrowLeftIcon, CheckIcon } from './icons.jsx'
@@ -69,6 +70,7 @@ function CheckoutEditor({ groupId, purchaseId, items, onClose, onDone, storageKe
   const [failed, setFailed] = useState(false)
   const [draftNotice, setDraftNotice] = useState('')
   const [categories, setCategories] = useState(null)
+  const [scan, setScan] = useState(null)
   const [extraKey, setExtraKey] = useState(() => 'extra_' + crypto.getRandomValues(new Uint32Array(4)).join('_'))
   function addExtra(draft) {
     const [row] = toRows([draft], places)
@@ -86,6 +88,18 @@ function CheckoutEditor({ groupId, purchaseId, items, onClose, onDone, storageKe
   const [receipt, setReceipt] = useState(null)
 
   const [pasted, setPasted] = useState('')
+
+  async function openScanner() {
+    setPending(true)
+    setFormError('')
+    try {
+      const [units, categories, products] = await Promise.all([
+        pantryApi.units(), pantryApi.categories(), pantryApi.products(groupId).catch(() => []),
+      ])
+      setScan({units, categories, products})
+    } catch (e) { setFormError(e.message) }
+    finally { setPending(false) }
+  }
 
   useEffect(() => {
     if (dirty && storageKey) setFailed(!writeDraft(storageKey, checkoutDraft(rows, extraKey, receipt)))
@@ -127,13 +141,14 @@ function CheckoutEditor({ groupId, purchaseId, items, onClose, onDone, storageKe
   useEffect(() => {
     function handleKeyDown(event) {
       if (event.key === 'Escape' && !categories && !pending) {
-        onClose()
+        if (scan) setScan(null)
+        else onClose()
       }
     }
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [onClose, categories, pending])
+  }, [onClose, categories, pending, scan])
 
   useEffect(() => {
     let cancelled = false
@@ -220,6 +235,30 @@ function CheckoutEditor({ groupId, purchaseId, items, onClose, onDone, storageKe
 
   if (categories) return <AddPurchaseDialog groupId={groupId} purchaseId={purchaseId}
     draftOnly categories={categories} onClose={() => setCategories(null)} onCreated={addExtra} />
+  if (scan) return <div className="dialog dialog--page" role="dialog" aria-modal="true" aria-labelledby="scan-title">
+    <div className="add">
+      <header className="add__head">
+        <button className="icon-btn icon-btn--round" type="button" onClick={() => setScan(null)} aria-label="Назад">
+          <ArrowLeftIcon />
+        </button>
+        <h2 className="add__title" id="scan-title">Сверить покупки</h2>
+      </header>
+      <ScanPanel {...scan} groupId={groupId} purchaseId={purchaseId} places={places} rows={rows}
+        attachedReceipt={receipt?.key}
+        onDate={(id,bestBefore) => {
+          patchRow(id,{bestBefore, unknownExpiry:false, errors:{}})
+          setScan(null)
+        }}
+        onApply={(next,key,count,remembered) => {
+          setRows(next)
+          setDirty(true)
+          if (key) setReceipt({key,count,issues:[]})
+          setDraftNotice('Перенесено позиций: ' + count + '. Проверьте количество и сроки.')
+          if (!remembered) setFormError('Не удалось запомнить подсказки на устройстве.')
+          setScan(null)
+        }} />
+    </div>
+  </div>
   return (
     <div className="dialog dialog--page" role="dialog" aria-modal="true" aria-labelledby="checkout-title">
       <div className="add">
@@ -238,15 +277,17 @@ function CheckoutEditor({ groupId, purchaseId, items, onClose, onDone, storageKe
         }} /> : <form className="form add__form checkout-form" onSubmit={handleSubmit} noValidate inert={pending}>
           {failed ? <FormAlert>Не удалось сохранить черновик на устройстве</FormAlert>
             : draftNotice && <small role="status">{draftNotice}</small>}
+          <button className="btn btn--ghost" type="button" disabled={pending || !places.length}
+            onClick={openScanner}>Чек, фото, штрихкод или голос</button>
           {purchaseId && <button type="button" disabled={pending || !places.length} onClick={async () => {
             setPending(true)
             try { setCategories(await pantryApi.categories()) }
             catch (e) { setFormError(e.message) }
             finally { setPending(false) }
           }}>Добавить внеплановый товар</button>}
-          {hasExtras && <p>Внеплановые товары попадут только в факт покупки. Для нового импорта удалите их.</p>}
+          {hasExtras && <p>Внеплановые товары попадут только в факт покупки. Для загрузки JSON удалите их.</p>}
           {!hasExtras && <details className="meals">
-            <summary>{receipt ? 'Чек или доставка · совпало: ' + receipt.count : 'Сверить с чеком, голосовой заметкой или доставкой'}</summary>
+            <summary>{receipt ? 'Чек или доставка · перенесено: ' + receipt.count : 'Импорт JSON чека или доставки'}</summary>
             <p>Выберите подтверждённый JSON стенда или ответ продавца. Отметки и количества совпавших строк заменятся. Проверьте их перед зачислением.</p>
             <input aria-label="Подтверждённый JSON" type="file" accept=".json,application/json"
               disabled={pending || !places.length} onChange={event => {

@@ -185,6 +185,7 @@ export function AddProductDialog({
   editProduct = null,
   onClose,
   onCreated,
+  onImported,
   onUpdated,
 }) {
   const isEdit = editProduct != null
@@ -247,14 +248,14 @@ export function AddProductDialog({
 
   useEffect(() => {
     function handleKeyDown(event) {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !pending) {
         onClose()
       }
     }
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [onClose])
+  }, [onClose, pending])
 
   const update = useCallback((patch) => {
     setForm((current) => {
@@ -444,7 +445,7 @@ export function AddProductDialog({
     <div className="dialog dialog--page" role="dialog" aria-modal="true" aria-labelledby="add-title">
       <div className="add">
         <header className="add__head">
-          <button className="icon-btn icon-btn--round" type="button" onClick={onClose} aria-label="Назад">
+          <button className="icon-btn icon-btn--round" type="button" disabled={pending} onClick={onClose} aria-label="Назад">
             <ArrowLeftIcon />
           </button>
           <h2 className="add__title" id="add-title">
@@ -461,14 +462,10 @@ export function AddProductDialog({
                 type="button"
                 role="tab"
                 aria-selected={method === item.key}
+                disabled={pending}
                 onClick={() => {
-                  if (item.key !== 'voice') {
-                    setMethod(item.key)
-                    setFormError('')
-                    return
-                  }
-
-                  setFormError(`Способ «${item.title}» появится позже`)
+                  setMethod(item.key)
+                  setFormError('')
                 }}
               >
                 {item.icon}
@@ -478,11 +475,21 @@ export function AddProductDialog({
           </div>
         )}
 
-        {method === 'receipt' ? (
-          <ReceiptLine key={groupId} groupId={groupId} bases={bases} onChange={refreshAliases} onPick={(item, amount) => {
+        {method !== 'manual' ? (
+          <ReceiptLine key={groupId} groupId={groupId} bases={bases} onChange={refreshAliases}
+            initialMode={method} products={products} places={places} categories={categories} units={units}
+            onImported={onImported || onClose} onBusy={setPending}
+            onDate={(_,bestBefore) => {
+              setUnknownDate(false)
+              setBestBeforeTouched(true)
+              update({bestBefore})
+              clearError('bestBefore')
+              setMethod('manual')
+            }} onPick={(item, amount) => {
             const unit = amount && units.find((u) => u.name === amount.base_unit ||
               (u.base_unit === amount.base_unit && u.factor === 1))
             setAmountTouched(true)
+            setUnknownDate(false)
             setBestBeforeTouched(false)
             setPlaceTouched(false)
             setForm({ ...EMPTY_FORM, name: item.name, category: item.category,

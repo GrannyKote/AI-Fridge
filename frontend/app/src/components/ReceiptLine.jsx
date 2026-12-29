@@ -1,12 +1,23 @@
 import { useState } from 'react'
 import { pantryApi } from '../api/client.js'
 import { FormAlert } from './FormAlert.jsx'
+import { ScanPanel } from './ScanPanel.jsx'
 
 function targetKey(item) {
   return item.base_product_id + ':' + (item.variant_id ?? '')
 }
 
-export function ReceiptLine({ groupId, bases, onChange, onPick }) {
+export function ReceiptLine({ groupId, bases, onChange, onPick, ...props }) {
+  return <>
+    <details className="scan-rules">
+      <summary>Одна строка чека и правила семьи</summary>
+      <FamilyRule groupId={groupId} bases={bases} onChange={onChange} onPick={onPick} />
+    </details>
+    <ScanPanel pantry groupId={groupId} {...props} />
+  </>
+}
+
+function FamilyRule({ groupId, bases, onChange, onPick }) {
   const [line, setLine] = useState('')
   const [preview, setPreview] = useState(null)
   const [error, setError] = useState('')
@@ -85,7 +96,7 @@ export function ReceiptLine({ groupId, bases, onChange, onPick }) {
     <form className="form add__form" onSubmit={parse}>
       <label className="field" htmlFor="receipt-line">
         <span className="field__label">Одна строка чека без цены</span>
-        <input id="receipt-line" className="field__input" maxLength={512} autoFocus
+        <input id="receipt-line" className="field__input" maxLength={512}
           placeholder="МОЛ ПРОСТОКВ ПАСТ 3.2% 930МЛ"
           value={line} disabled={busy}
           onChange={(event) => { setLine(event.target.value); setPreview(null); setError('') }} />

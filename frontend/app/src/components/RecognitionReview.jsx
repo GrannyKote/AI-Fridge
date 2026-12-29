@@ -1,0 +1,283 @@
+import { useRef, useState } from 'react'
+import { request } from '../api/client.js'
+import { useAuth } from '../auth/useAuth.js'
+import {
+  captureItems, forgetCorrection, importProblem, measures, memoryKey, mergeImport, pantryImport,
+  proposeLine, readCorrections, rememberCorrections, suggestPlace,
+} from '../lib/importReview.js'
+import { RecognitionInput } from './RecognitionInput.jsx'
+import { FormAlert } from './FormAlert.jsx'
+import '../styles/recognition.css'
+
+function newKey() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  return 'receipt_' + Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
+}
+
+function Options({label, options, value, change, useName = false}) {
+  return <label className="field">
+    <span>{label}</span>
+    <select className="field__input field__select" value={value} onChange={e => change(e.target.value)}>
+      <option value="">Не указано</option>
+      {options.map(item => <option key={item.id} value={useName ? item.name : item.id}>{item.name}</option>)}
+    </select>
+  </label>
+}
+
+function ImportLine({line, number, issue, rows, pantry, places, categories, products, patch, forget}) {
+  function match(target) {
+    const row = rows.find(r => String(r.id) === target)
+    patch(row ? {target, name:row.name, category:row.category, placeId:row.placeId, hint:'Из списка', distinct:false}
+      : {target, distinct:false})
+  }
+  function correct(values) {
+    const {name, category} = {...line,...values}
+    const place = line.manualPlace ? {} : suggestPlace(name,category,places,products)
+    const inStock = products.some(p => p.remaining > 0 && p.name.toLowerCase() === name.trim().toLowerCase())
+    patch({...values, ...place, distinct:false, inStock})
+  }
+  return <article className="scan__line">
+    <label className="scan__check">
+      <input type="checkbox" checked={line.checked} onChange={e => patch({checked:e.target.checked})} />
+      <strong>{number}. {line.name || 'Без названия'}</strong>
+    </label>
+    {line.raw && <small>Исходная строка: {line.raw}</small>}
+    {line.inStock && <small>Уже есть в кладовой. При зачислении появится новая партия.</small>}
+    {!line.checked && (!line.quantity || !line.unit) && <small>Отметьте, чтобы уточнить количество и единицу.</small>}
+    {line.ambiguous && !line.target && <small>В списке несколько совпадений. Укажите нужную позицию.</small>}
+    {line.checked && <>
+      {!pantry && <label className="field">Куда перенести
+        <select className="field__input field__select" value={line.target} onChange={e => match(e.target.value)}>
+          <option value="">Выберите позицию</option>
+          {rows.filter(r => !r.replacement).map(row =>
+            <option key={row.id} value={row.id}>{row.name} · {row.needed} {row.unit} · №{row.id}</option>)}
+          <option value="extra">Отдельный внеплановый товар</option>
+        </select>
+      </label>}
+      {(pantry || line.target === 'extra' || !line.target) && <>
+        <label className="field">Название
+          <input className="field__input" maxLength={512} value={line.name}
+            onChange={e => correct({name:e.target.value})} />
+        </label>
+        <Options label="Категория" useName options={categories} value={line.category} change={category => correct({category})} />
+      </>}
+      <div className="scan__pair">
+        <label className="field">Количество
+          <input className="field__input" inputMode="decimal" value={line.quantity}
+            onChange={e => patch({quantity:e.target.value})} />
+        </label>
+        <label className="field">Единица
+          <select className="field__input field__select" value={line.unit} onChange={e => patch({unit:e.target.value})}>
+            <option value="">Выберите</option>
+            {measures.map(unit => <option key={unit}>{unit}</option>)}
+          </select>
+        </label>
+      </div>
+      <label className="field">Цена за всю позицию, ₽
+        <input className="field__input" inputMode="decimal" value={line.price} placeholder="Необязательно"
+          onChange={e => patch({price:e.target.value})} />
+      </label>
+      <Options label="Место хранения" options={places} value={line.placeId}
+        change={placeId => patch({placeId, manualPlace:true, hint:''})} />
+      {line.hint && <small>{line.hint}. Можно изменить.</small>}
+      <label className="field">Годен до
+        <input className="field__input" type="date" disabled={!!line.unknownExpiry} value={line.bestBefore}
+          onChange={e => patch({bestBefore:e.target.value})} />
+      </label>
+      {pantry && <label className="scan__check"><input type="checkbox" checked={!!line.unknownExpiry}
+        onChange={e => patch({unknownExpiry:e.target.checked, bestBefore:''})} /> Не знаю срок</label>}
+      {(line.distinct || issue.startsWith('Повтор')) &&
+        <label className="scan__check"><input type="checkbox" checked={!!line.distinct}
+          onChange={e => patch({distinct:e.target.checked})} /> Это отдельная партия, не дубль</label>}
+      {line.memoryId && <label className="scan__check">
+        <input type="checkbox" checked={line.remember} onChange={e => patch({remember:e.target.checked})} />
+        {line.remembered ? 'Обновить' : 'Запомнить'} название, категорию и место на устройстве
+      </label>}
+      {line.remembered && <button type="button" className="btn btn--ghost" onClick={forget}>Забыть подсказку</button>}
+      {issue && <p className="field__error">{issue}</p>}
+    </>}
+  </article>
+}
+
+function BulkChanges({places, categories, apply, pantry}) {
+  const [place,setPlace] = useState('')
+  const [category,setCategory] = useState('')
+  const [date,setDate] = useState('')
+  const [unknown,setUnknown] = useState(false)
+  return <details>
+    <summary>Изменить отмеченные</summary>
+    <div className="scan__bulk">
+      <Options label="Общее место хранения" options={places} value={place} change={setPlace} />
+      <Options label={pantry ? 'Общая категория' : 'Категория внеплановых товаров'} useName
+        options={categories} value={category} change={setCategory} />
+      <label className="field">Общий срок
+        <input type="date" className="field__input" disabled={unknown} value={date} onChange={e => setDate(e.target.value)} />
+      </label>
+      {pantry && <label className="scan__check"><input type="checkbox" checked={unknown}
+        onChange={e => { setUnknown(e.target.checked); setDate('') }} /> Срок неизвестен</label>}
+      <button type="button" className="btn btn--ghost" disabled={!place && !category && !date && !unknown}
+        onClick={() => apply(line => ({
+          ...(place && {placeId:place, manualPlace:true, hint:''}),
+          ...(category && (pantry || line.target === 'extra') && {category}),
+          ...((date || unknown) && {bestBefore:date, unknownExpiry:unknown}),
+        }))}>Применить к отмеченным</button>
+    </div>
+  </details>
+}
+
+export function RecognitionReview({
+  groupId, places, products, units, categories, initialMode = 'receipt',
+  pantry = false, rows = [], purchaseId, onApply, onDate, onImported, onBusy, attachedReceipt,
+}) {
+  const { user } = useAuth()
+  const key = memoryKey(user,groupId)
+  const [lines,setLines] = useState([])
+  const [receipt,setReceipt] = useState(null)
+  const [receiptId,setReceiptId] = useState(null)
+  const [operation] = useState(newKey)
+  const [warning,setWarning] = useState('')
+  const [expiry,setExpiry] = useState('')
+  const [destination,setDestination] = useState('')
+  const [onlyImported,setOnlyImported] = useState(true)
+  const [error,setError] = useState('')
+  const [confirm,setConfirm] = useState(false)
+  const [busy,setBusy] = useState(false)
+  const heading = useRef(null)
+  const selected = lines.filter(line => line.checked)
+  const issues = lines.map(line => line.checked ? importProblem(line,lines,rows,pantry) : '')
+  const hasErrors = issues.some(Boolean)
+  const tooMany = pantry && selected.length > 100
+
+  function append(items) {
+    if (lines.length + items.length > 500) throw new Error('Допустимо до 500 строк. Разделите ввод на части.')
+    const context = {rows,products,places,corrections:readCorrections(key),pantry}
+    const added = items.map(item => proposeLine(item,context))
+    setLines(current => [...current,...added])
+  }
+
+  function capture(result) {
+    setError('')
+    if (result.mode === 'qr') {
+      setReceipt(result.receipt)
+      setReceiptId(result.operation_id)
+    } else if (result.mode === 'expiry') {
+      setExpiry(result.best_before)
+      setDestination('')
+    } else {
+      append(captureItems(result))
+      if (result.mode === 'receipt' && !receiptId) setReceiptId(result.operation_id)
+    }
+    setWarning(result.warning)
+    heading.current?.focus()
+  }
+
+  function patch(index, values) {
+    setLines(current => current.map((line,i) => i === index ? {...line,...values} : line))
+    setError('')
+  }
+  function applyDate() {
+    if (destination.startsWith('line:')) {
+      patch(Number(destination.slice(5)), {bestBefore:expiry, unknownExpiry:false, checked:true})
+      setExpiry('')
+    } else onDate(Number(destination),expiry)
+  }
+  function remember() {
+    if (!selected.some(line => line.remember)) return true
+    return rememberCorrections(key,selected)
+  }
+  async function submit() {
+    if (busy || !selected.length || hasErrors || tooMany) return
+    setError('')
+    if (pantry && !confirm) {
+      setConfirm(true)
+      heading.current?.focus()
+      return
+    }
+    try {
+      if (!pantry) {
+        const next = mergeImport(rows,lines,{purchaseId,units,onlyImported})
+        onApply(next,receiptId,selected.length,remember())
+        return
+      }
+      const body = pantryImport(lines,units,receiptId || operation)
+      setBusy(true)
+      onBusy(true)
+      const result = await request('/groups/' + groupId + '/products/import',{method:'POST',body})
+      if (!remember()) {
+        window.alert('Партии зачислены, но не удалось сохранить подсказки на устройстве.')
+      }
+      onImported(result)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy(false)
+      onBusy?.(false)
+    }
+  }
+  return <div className="scan">
+    {!confirm && <RecognitionInput key={initialMode} groupId={groupId} initialMode={initialMode} onResult={capture}
+      attachedReceipt={!!attachedReceipt} hasReceipt={!!(receiptId || attachedReceipt)} />}
+    <div ref={heading} tabIndex={-1} className="scan__summary" aria-live="polite">
+      {receipt && <strong>QR: {receipt.date} · сумма {receipt.total} ₽</strong>}
+      {warning && <p>{warning}</p>}
+      {confirm && <strong>Проверьте партии перед зачислением</strong>}
+    </div>
+    {!confirm && expiry && <div className="scan__line">
+      <label className="field">Прочитан срок<input type="date" className="field__input" value={expiry}
+        onChange={e => setExpiry(e.target.value)} /></label>
+      <label className="field">Для какого товара
+        <select className="field__input field__select" value={destination} onChange={e => setDestination(e.target.value)}>
+          <option value="">Выберите товар</option>
+          {lines.map((line,i) => <option key={i} value={'line:' + i}>Строка {i+1}: {line.name}</option>)}
+          {!lines.length && rows.map(row => <option key={row.id} value={row.id}>{row.name} · {row.needed} {row.unit}</option>)}
+          {pantry && !lines.length && <option value="0">Открыть ручную форму</option>}
+        </select>
+      </label>
+      <button type="button" className="btn btn--ghost" disabled={!destination || !expiry}
+        onClick={applyDate}>Подставить срок</button>
+    </div>}
+    {!confirm && <button type="button" className="btn btn--ghost" disabled={lines.length >= 500}
+      onClick={() => append([{name:'',manual:true}])}>Добавить строку вручную</button>}
+    {!!lines.length && !confirm && <>
+      <p>Отметьте нужные товары. Сверьте строки с оригиналом: возможны пропуски и повторы.</p>
+      <div className="scan__modes">
+        <button type="button" className="btn btn--ghost" onClick={() => setLines(lines.map(l => ({...l, checked:true})))}>
+          Отметить все
+        </button>
+        <button type="button" className="btn btn--ghost" onClick={() => setLines(lines.map(l => ({...l, checked:false})))}>
+          Снять все
+        </button>
+      </div>
+      <BulkChanges places={places} categories={categories} pantry={pantry}
+        apply={values => setLines(lines.map(line => line.checked ? {...line,...values(line)} : line))} />
+      {lines.map((line,index) => <ImportLine key={index} line={line} number={index+1} issue={issues[index]}
+        rows={rows} pantry={pantry} categories={categories} products={products} places={places}
+        patch={values => patch(index,values)} forget={() => {
+          if (forgetCorrection(key,line.memoryId)) patch(index,{remembered:false,remember:false})
+          else setError('Не удалось удалить подсказку на этом устройстве.')
+        }} />)}
+      {!pantry && <label className="scan__check"><input type="checkbox" checked={onlyImported}
+        onChange={e => setOnlyImported(e.target.checked)} /> Снять отметки с остальных товаров в списке</label>}
+      <small>{pantry ? 'Запасы изменятся только после подтверждения.' : 'Перенос изменит черновик. Зачисление выполняется отдельно.'}
+        {' '}Запоминание действует только на этом устройстве для текущей семьи и пользователя.</small>
+    </>}
+    {confirm && <>
+      {selected.map((line,i) => <div key={i} className="scan__line">
+        <strong>{line.name} · {line.quantity} {line.unit}</strong>
+        <span>{line.category} · {places.find(p => String(p.id) === line.placeId)?.name || 'Место по умолчанию'}</span>
+        <span>{line.unknownExpiry ? 'Срок неизвестен' : 'До ' + line.bestBefore}{line.price && ' · ' + line.price + ' ₽'}</span>
+      </div>)}
+      <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => setConfirm(false)}>Исправить</button>
+    </>}
+    <FormAlert>{error}</FormAlert>
+    {!!lines.length && <div className="scan__footer">
+      {tooMany ? <small>За один раз можно зачислить не более 100 позиций.</small> :
+        hasErrors && <small>Проверьте строки: {issues.flatMap((reason,i) => reason ? [i+1] : []).join(', ')}</small>}
+      <button type="button" className="btn btn--primary" disabled={!selected.length || busy || hasErrors || tooMany}
+        onClick={submit}>
+        {busy ? 'Зачисляем…' : !pantry ? 'Перенести в форму' : confirm ? 'Зачислить в кладовую' : 'Проверить партии'}
+        {' · '}{selected.length} из {lines.length}
+      </button>
+    </div>}
+  </div>
+}
