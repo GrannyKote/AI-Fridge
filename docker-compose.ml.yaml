@@ -1,0 +1,38 @@
+services:
+  backend:
+    environment:
+      PD_APPEARANCE_MODE: service
+    networks:
+      - default
+      - inference
+
+  ml:
+    build:
+      context: ./backend
+      dockerfile: ML.Dockerfile
+    networks:
+      - inference
+    volumes:
+      - type: bind
+        source: ${PD_ML_MODEL_PATH:?Set PD_ML_MODEL_PATH to the absolute path of mobilenetv2-12.onnx}
+        target: /opt/pd-models/mobilenetv2-12.onnx
+        read_only: true
+        bind:
+          create_host_path: false
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    cpus: "1.0"
+    mem_limit: 512m
+    pids_limit: 64
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import http.client,sys; c=http.client.HTTPConnection('127.0.0.1',8081,timeout=1); c.request('GET','/health'); sys.exit(c.getresponse().status != 200)"]
+      interval: 15s
+      timeout: 3s
+      start_period: 20s
+      retries: 3
+
+networks:
+  inference:
+    internal: true
