@@ -6,7 +6,7 @@ from threading import BoundedSemaphore
 
 from PIL import Image, ImageOps
 
-from . import appearance
+from . import appearance, receipt_region
 from .recognition import Unreadable
 from .receipt_photo import prepare_receipt
 
@@ -71,7 +71,7 @@ def _ocr(image):
     return result.stdout.decode("utf-8", errors="replace")
 
 
-def read_image(mode, data):
+def read_image(mode, data, region=None):
     if not _SLOTS.acquire(blocking=False):
         raise Unavailable("Распознавание занято. Повторите через несколько секунд.")
     try:
@@ -88,7 +88,17 @@ def read_image(mode, data):
                 raise Unreadable("Нет уверенного совпадения. Снимите один фрукт или овощ крупнее.")
             return candidate
         image = _decode(data)
+        if mode == "bounds":
+            box = receipt_region.propose(image)
+            if not box:
+                raise Unreadable("Не удалось выделить товары. Распознайте весь снимок.")
+            return box
         if mode == "receipt":
+            if region is not None:
+                try:
+                    image = receipt_region.crop(image, region)
+                except ValueError:
+                    raise Unreadable("Проверьте размер выделенной области.") from None
             image = prepare_receipt(image)
         return _codes(image, mode) if mode in ("qr", "barcode") else _ocr(image)
     finally:

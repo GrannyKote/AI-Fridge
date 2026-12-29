@@ -6,14 +6,16 @@ from threading import BoundedSemaphore
 from fastapi import FastAPI, HTTPException, Request
 from PIL import Image
 
-from app.services import appearance
+from app.services import appearance, receipt_bounds
 
 
 @asynccontextmanager
 async def lifespan(app):
     app.state.model = appearance.local_session()
+    app.state.bounds = receipt_bounds.local_session()
     yield
     app.state.model = None
+    app.state.bounds = None
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -27,13 +29,13 @@ async def health():
     return {"ready": True}
 
 
-async def _read(request):
+async def _read(request, size=appearance.FRAME_BYTES):
     frame = bytearray()
     async for chunk in request.stream():
-        if len(frame) + len(chunk) > appearance.FRAME_BYTES:
+        if len(frame) + len(chunk) > size:
             raise HTTPException(413, "Frame too large")
         frame.extend(chunk)
-    if len(frame) != appearance.FRAME_BYTES:
+    if len(frame) != size:
         raise HTTPException(422, "Invalid frame size")
     return bytes(frame)
 
@@ -68,3 +70,35 @@ async def classify(request: Request):
     except Exception:
         raise HTTPException(503, "Model unavailable") from None
     return {"name": name}
+
+
+@app.get("/v1/receipt-bounds")
+async def bounds_status():
+    return {"available": app.state.bounds is not None}
+
+
+def _infer_bounds(frame, model):
+    if not _slot.acquire(blocking=False):
+        raise HTTPException(503, "Model busy")
+    try:
+        return receipt_bounds.predict_frame(frame, model)
+    finally:
+        _slot.release()
+
+
+@app.post("/v1/receipt-bounds")
+async def bounds(request: Request):
+    if app.state.bounds is None:
+        raise HTTPException(503, "Model unavailable")
+    if request.headers.get("content-type") != "application/octet-stream":
+        raise HTTPException(415, "Expected grayscale frame")
+    if request.headers.get("content-length") != str(receipt_bounds.FRAME_BYTES):
+        raise HTTPException(413, "Expected a fixed-size grayscale frame")
+    try:
+        frame = await asyncio.wait_for(_read(request, receipt_bounds.FRAME_BYTES), 1)
+        box = await asyncio.wait_for(asyncio.to_thread(_infer_bounds, frame, app.state.bounds), 3)
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(503, "Model unavailable") from None
+    return {"box": box}

@@ -14,6 +14,7 @@ RUN pip install --no-cache-dir -r requirements-appearance.txt \
     && cp /usr/share/common-licenses/Apache-2.0 /opt/pd-models/LICENSE
 
 COPY app/services/appearance.py ./app/services/appearance.py
+COPY app/services/receipt_bounds.py ./app/services/receipt_bounds.py
 COPY ml_service.py ./
 USER 65534:65534
 CMD ["python", "-m", "uvicorn", "ml_service:app", "--host", "0.0.0.0", "--port", "8081", "--workers", "1", "--no-access-log", "--no-proxy-headers", "--limit-concurrency", "8", "--backlog", "8", "--timeout-keep-alive", "2", "--timeout-graceful-shutdown", "5"]

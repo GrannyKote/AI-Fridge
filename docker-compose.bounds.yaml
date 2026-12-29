@@ -1,0 +1,15 @@
+# Optional, use together with docker-compose.ml.yaml. No public port or DB.
+services:
+  backend:
+    environment:
+      PD_RECEIPT_BOUNDS_ENABLED: "1"
+  ml:
+    environment:
+      PD_RECEIPT_BOUNDS_MODEL: /opt/pd-models/receipt-bounds.onnx
+    volumes:
+      - type: bind
+        source: ${PD_BOUNDS_MODEL_PATH:?Specify an absolute path to receipt-bounds.onnx}
+        target: /opt/pd-models/receipt-bounds.onnx
+        read_only: true
+        bind:
+          create_host_path: false

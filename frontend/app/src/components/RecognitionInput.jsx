@@ -15,7 +15,7 @@ const methods = {
   voice:['Голос или текст', 'Два литра молока и полкило риса'],
 }
 
-function ReceiptPhoto({file,onFile}) {
+function ReceiptPhoto({file,onFile,findBox,box,setBox,useBox,setUseBox}) {
   const [preview,setPreview] = useState('')
   useEffect(()=>{
     if (!file || isReceiptPdf(file)) return
@@ -26,8 +26,34 @@ function ReceiptPhoto({file,onFile}) {
   return <>
     <p>Снимите товары с ценами или выберите один чек в PDF. QR-код не нужен. Закройте личные данные.</p>
     {isReceiptPdf(file) ? <p role="status">PDF выбран. Проверьте, что в нём один чек, не более 10 страниц.</p> : file ? <>
-      {preview && <img className="scan__preview" src={preview} alt="Выбранный чек перед отправкой" />}
+      {preview && <div className="scan__frame">
+        <img className="scan__preview" src={preview} alt="Выбранный чек перед отправкой" />
+        {box && <span className="scan__box" aria-hidden="true" style={{
+          inset:box[0]*100+'% '+(1-box[1])*100+'% '+(1-box[2])*100+'% '+box[3]*100+'%',
+        }} />}
+      </div>}
       <small>Убедитесь, что видны все строки и нет бликов.</small>
+      {findBox && !box && <>
+        <button className="btn btn--ghost" type="button" onClick={findBox}>Найти область товаров</button>
+        <small>Эксперимент. Для поиска отправим фото на сервер приложения. По умолчанию читаем весь чек.</small>
+      </>}
+      {box && <>
+        <details>
+          <summary>Поправить рамку</summary>
+          {['Верх','Справа','Низ','Слева'].map((label,i)=><label className="scan__edge" key={label}>
+            {label}
+            <input type="range" min={i===1 || i===2 ? Math.ceil(box[(i+2)%4]*100)+6 : 0}
+              max={i===0 || i===3 ? Math.floor(box[(i+2)%4]*100)-6 : 100}
+              value={Math.round(box[i]*100)} onChange={event=>{
+                setBox(box.map((v,index)=>index===i ? Number(event.target.value)/100 : v))
+                setUseBox(false)
+              }} />
+          </label>)}
+        </details>
+        <label className="scan__check"><input type="checkbox" checked={useBox}
+          onChange={e=>setUseBox(e.target.checked)} />Распознать только выделенное</label>
+        <small>Строки за рамкой, включая «ИТОГО», не попадут в результат при обрезке.</small>
+      </>}
     </> : <div className="scan__modes">
       <label className="btn btn--ghost scan__pick">Снять чек
         <input type="file" capture="environment" accept="image/jpeg,image/png,image/webp" onChange={onFile} />
@@ -50,6 +76,9 @@ export function RecognitionInput({groupId, initialMode, onResult, hasReceipt, at
   const [speaking,setSpeaking] = useState(false)
   const [error,setError] = useState('')
   const [appearance,setAppearance] = useState(false)
+  const [bounds,setBounds] = useState(false)
+  const [box,setBox] = useState(null)
+  const [useBox,setUseBox] = useState(false)
   const stop = useRef(null)
   const active = useRef(false)
   useEffect(() => {
@@ -60,10 +89,10 @@ export function RecognitionInput({groupId, initialMode, onResult, hasReceipt, at
     }
   }, [])
   useEffect(() => {
-    if (receiptOnly) return
     let current = true
     request('/groups/' + groupId + '/recognition/status').then(status => {
       if (current) setAppearance(status?.appearance === true)
+      if (current) setBounds(status?.receipt_bounds === true)
     }).catch(() => { if (current) setAppearance(false) })
     return () => { current = false }
   },[groupId,receiptOnly])
@@ -71,8 +100,23 @@ export function RecognitionInput({groupId, initialMode, onResult, hasReceipt, at
   function selectFile(e) {
     const next = e.target.files?.[0]
     if (!next) return
+    setBox(null)
+    setUseBox(false)
     try { validatePhoto(next,mode); setFile(next); setError('') }
     catch (err) { setError(err.message); setFile(null); e.target.value = '' }
+  }
+
+  async function findBox() {
+    if (busy || !file) return
+    setBusy(true)
+    setError('')
+    try {
+      const form=captureForm('bounds',file,'')
+      const result=await request('/groups/'+groupId+'/recognition/bounds',{method:'POST',form})
+      if (active.current) setBox(result.box)
+    } catch (err) {
+      setError(err.message)
+    } finally { setBusy(false) }
   }
 
   function changeMode(next) {
@@ -101,7 +145,7 @@ export function RecognitionInput({groupId, initialMode, onResult, hasReceipt, at
         if (!items.length) throw new Error('Назовите продукт и количество.')
         result = {mode, items, warning:'Сверьте названия, количество и единицы.'}
       } else {
-        const form = captureForm(mode,file,text)
+        const form = captureForm(mode,file,text,mode==='receipt' && file && useBox ? box : null)
         result = await request('/groups/' + groupId + '/recognition/' + mode, {method:'POST',form})
       }
       if (!active.current) return
@@ -136,7 +180,8 @@ export function RecognitionInput({groupId, initialMode, onResult, hasReceipt, at
       {mode === 'appearance' && <small>Снимите один продукт крупным планом. Проверьте предложенное название, количество и единицу укажите сами.</small>}
       {mode === 'barcode' && <small>EAN-8, EAN-13 или UPC-A. Для незнакомого кода укажите товар самостоятельно.</small>}
       {mode === 'expiry' && <small>Нужна пометка «Годен до» или EXP. Дату изготовления не используем.</small>}
-      {mode === 'receipt' ? <ReceiptPhoto file={file} onFile={selectFile} /> : <label className="field">
+      {mode === 'receipt' ? <ReceiptPhoto file={file} onFile={selectFile} findBox={bounds ? findBox : null}
+        box={box} setBox={setBox} useBox={useBox} setUseBox={setUseBox} /> : <label className="field">
         <span>Снять или выбрать фото</span>
         <input key={mode + Boolean(file)} type="file" accept="image/jpeg,image/png,image/webp"
           onChange={selectFile} />

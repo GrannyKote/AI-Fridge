@@ -91,8 +91,30 @@
 }
 .scan__pick:focus-within { outline:2px solid var(--accent-ink); outline-offset:2px }
 .scan__pdf { grid-column:1/-1 }
+.scan__frame {
+  position:relative;
+  justify-self:center;
+  max-width:100%;
+  overflow:hidden;
+}
+.scan__box {
+  position:absolute;
+  border:2px solid #007347;
+  outline:1px solid white;
+  box-shadow:0 0 0 100vmax rgb(0 0 0 / 38%);
+  pointer-events:none;
+}
+.scan__edge {
+  display:grid;
+  grid-template-columns:5em minmax(0,1fr);
+  align-items:center;
+  min-height:44px;
+}
+.scan__edge input { min-width:0; accent-color:var(--green) }
 .scan__preview {
-  width:100%;
+  display:block;
+  width:auto;
+  max-width:100%;
   max-height:40vh;
   object-fit:contain;
   background:var(--surface-2);

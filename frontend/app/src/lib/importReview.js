@@ -50,11 +50,13 @@ export function validatePhoto(file, mode) {
   if (!file.size || file.size > 8 * 1024 * 1024) throw new Error('Выберите непустое фото до 8 МиБ.')
 }
 
-export function captureForm(mode, file, text) {
+export function captureForm(mode, file, text, crop=null) {
   const form = new FormData()
+  if (crop && (mode !== 'receipt' || !file || isReceiptPdf(file))) throw new Error('Выберите фотографию чека.')
   if (file) {
     validatePhoto(file,mode)
     form.append('file',file,isReceiptPdf(file) ? 'receipt.pdf' : 'image')
+    if (crop) form.append('crop',JSON.stringify(crop))
   } else {
     if (mode === 'appearance') throw new Error('Для распознавания по виду выберите фото.')
     if (!text.trim()) throw new Error('Введите текст или выберите фото.')
