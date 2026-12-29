@@ -10,6 +10,17 @@ test('Поиск по составу и названию с учётом кат�
   assert.deepEqual(searchDishes([dish],'плов','Ужин'),[])
   assert.equal(searchDishes([{...dish,name:'Свёкла'}],'свекла','').length,1)
 })
+test('Учебная овсяная каша находит овсянку, а не всё с хлопьями', () => {
+  const breakfast = name => ({ name, category:'Завтрак', ingredients:[{name:'Овсяные хлопья'}] })
+  const banana = breakfast('Овсянка с бананом')
+  const plain = breakfast('Овсяная каша')
+  const rows = [banana, breakfast('Овсяные оладьи'), plain, breakfast('Овсяное печенье')]
+  assert.deepEqual(searchDishes(rows, ' ОВСЯНАЯ   каша ', ''), [plain, banana])
+  assert.deepEqual(searchDishes(rows, 'овсянка', 'Завтрак'), [banana, plain])
+  assert.deepEqual(searchDishes(rows, 'каша овсяная банан', ''), [banana])
+  assert.deepEqual(searchDishes(rows, 'овсяная каша', 'Обед'), [])
+  assert.deepEqual(searchDishes(rows, 'овсяная каша', '', {exclude:'хлопья'}), [])
+})
 test('В план не переходит ID каталога, состав не масштабируется дважды', () => {
   assert.equal(dishPreview(dish,4)[0].amount,360)
   const draft = dishDraft(dish,4,'2027-01-01')

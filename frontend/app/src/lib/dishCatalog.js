@@ -1,5 +1,14 @@
 const normalize = text => text.toLowerCase().replaceAll('ё','е').trim().replace(/\s+/g,' ')
 
+// Название из учебного примера и разговорное название в каталоге.
+// Не расширяем состав: овсяные хлопья встречаются и в печенье.
+function searchableTitle(name) {
+  const title = normalize(name)
+  if (/(^| )овсянка( |$)/u.test(title)) return title + ' овсяная каша'
+  if (/(^| )овсяная каша( |$)/u.test(title)) return title + ' овсянка'
+  return title
+}
+
 export function searchDishes(rows, query, category, {minutes,difficulty,favourites,photos,avoid=[],exclude=''} = {}) {
   const q = normalize(query)
   const excluded = exclude.split(/[,;]/).map(normalize).filter(Boolean)
@@ -12,7 +21,7 @@ export function searchDishes(rows, query, category, {minutes,difficulty,favourit
     if (avoid.length && (!Array.isArray(d.nutrition?.allergens) || d.nutrition.missing?.length ||
         avoid.some(tag => d.nutrition.allergens.includes(tag)))) return false
     if (excluded.length && d.ingredients.some(i => excluded.some(token => normalize(i.name).includes(token)))) return false
-    const words = normalize([d.name, ...d.ingredients.map(i => i.name)].join(' '))
+    const words = normalize([searchableTitle(d.name), ...d.ingredients.map(i => i.name)].join(' '))
     return q.split(' ').every(token => words.includes(token))
   }).sort((a,b) => Number(normalize(b.name).includes(q)) - Number(normalize(a.name).includes(q)))
 }
