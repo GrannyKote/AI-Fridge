@@ -1,5 +1,5 @@
 import { shiftDay } from './calendarDays.js'
-import { toDisplayDate } from './pantry.js'
+import { toDisplayDate, toIsoDate } from './pantry.js'
 
 export const slots = ['Завтрак', 'Обед', 'Ужин', 'Перекус', 'Любое время']
 
@@ -53,7 +53,7 @@ export function project(row, today) {
   const eaten = row.today === today ? row.eaten_today || 0 : 0
   const result = { row, days: [], warning: '', priority: 5, eaten }
   if (remaining === 0) return result
-  if (!best_before || remaining == null) {
+  if (!best_before || toIsoDate(best_before) !== best_before || remaining == null) {
     return { ...result, warning: 'Уточните остаток и срок годности.', priority: 1 }
   }
   if (best_before < today) {

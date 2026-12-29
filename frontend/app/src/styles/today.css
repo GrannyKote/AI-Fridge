@@ -90,6 +90,27 @@
   margin-top: auto;
 }
 
+.today-ready h3 { margin: 0; font-size: 1rem }
+.today-ready .today-dish {
+  display: flex;
+  flex-wrap: wrap;
+  flex: 1 0 100%;
+  align-items: center;
+  min-height: 44px;
+  gap: 4px 10px;
+  color: inherit;
+  text-decoration: none;
+}
+.today-dish svg { color: var(--accent-ink); flex: none }
+.today-dish:hover strong, .today-dish:focus-visible strong { text-decoration: underline }
+.today-ready li .today-serving {
+  background: var(--green-soft);
+  color: var(--accent-ink);
+  padding: 4px 8px;
+  border-radius: 8px;
+  font-weight: 600;
+}
+
 @media (min-width: 760px) {
   .today-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

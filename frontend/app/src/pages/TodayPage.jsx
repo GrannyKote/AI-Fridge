@@ -12,7 +12,7 @@ import { PantryDock } from '../components/PantryDock.jsx'
 import { ArrowRightIcon, CartIcon, FridgeIcon, PlusIcon, UtensilsIcon } from '../components/icons.jsx'
 import { badgeTextOf, dateAfterDays, displayProductName, formatAmount, formatShortDate, toIsoDate } from '../lib/pantry.js'
 import { usePurchaseChanged } from '../lib/purchaseEvents.js'
-import { dailyMeals, pantrySummary } from '../lib/today.js'
+import { dailyMeals, mealPriorities, pantrySummary } from '../lib/today.js'
 import { useToast } from '../lib/useToast.js'
 import '../styles/pantry.css'
 import '../styles/today.css'
@@ -65,6 +65,36 @@ function stockWarning(row) {
   return row.needs_review ? deadline + ' · Сверить остаток' : deadline
 }
 
+function MealPriorities({ items, today, userId }) {
+  const { first, family, review } = mealPriorities(items, today, userId)
+  function renderMeal({row, portion, days, warning, priority}) {
+    const next = days[0]
+    const until = row.best_before
+    return <li key={row.id}>
+      <Link className="today-dish" to={'/menu?ready=1#prepared-' + row.id}>
+        <strong>{row.name}</strong>
+        {row.remaining != null && <span>Осталось {portionsText(row.remaining, row.remaining_g)}</span>}
+        <ArrowRightIcon />
+      </Link>
+      {portion && <span className="today-serving">
+        {portion.user_id ? 'Вам' : 'На семью'} · {portion.slot || row.slot} · {portionsText(portion.count, portion.grams)}
+      </span>}
+      {!portion && next && <span>{next.day === today ? 'Для других участников' : 'Далее ' + formatShortDate(next.day)}
+        {' · '}{portionsText(next.count, next.grams)}</span>}
+      {priority > 1 && <span>Годно до <time dateTime={until}>{formatShortDate(until)}</time></span>}
+      {warning && <span className={'ready-risk' + (priority === 0 ? ' expired' : '')}>{warning}</span>}
+    </li>
+  }
+  return <>
+    {first.length ? <>
+      <p>На сегодня, начиная с ближайшего срока годности.</p>
+      <ul>{first.map(renderMeal)}</ul>
+    </> : <p>На сегодня для вас нет запланированных порций.</p>}
+    {!!review.length && <><h3>Проверьте перед списанием</h3><ul>{review.map(renderMeal)}</ul></>}
+    {!!family.length && <><h3>Остальной план семьи</h3><ul>{family.map(renderMeal)}</ul></>}
+  </>
+}
+
 export default function TodayPage() {
   const { user } = useAuth()
   const groupId = user.groups?.[0]?.id
@@ -90,8 +120,8 @@ export default function TodayPage() {
           </time>
           {!groupId ? <p role="alert">Для работы с продуктами нужна семейная группа.</p> :
             <div className="today-grid" key={groupId}>
-              <section className="today-block today-ready" aria-label="Что съесть сегодня">
-                <h2><Link to="/menu?ready=1"><UtensilsIcon />Что съесть сегодня<ArrowRightIcon /></Link></h2>
+              <section className="today-block today-ready" aria-label="Что съесть первым">
+                <h2><Link to="/menu?ready=1"><UtensilsIcon />Что съесть первым<ArrowRightIcon /></Link></h2>
                 {error ? <p role="alert">{error} <button className="btn" onClick={reload}>Повторить</button></p> :
                   loading ? <p role="status">Загрузка…</p> : <>
                   {!items.length ? <div className="ready-buddy">
@@ -99,15 +129,7 @@ export default function TodayPage() {
                     <div><strong>Начнём с одного блюда?</strong>
                       <p>Запишите вес и срок, а я разложу порции по дням. <Link to="/settings#example">Пройти пример</Link></p>
                     </div>
-                  </div> : <ul>{items.map(({row,days,priority,warning})=>{
-                    const next = days[0]
-                    const slots = next?.parts?.length ? [...new Set(next.parts.map(p=>p.slot))].join(', ') : row.slot
-                    return <li key={row.id}>
-                      <strong>{row.name}</strong>
-                      {next && <span>{next.day === mealDate ? slots : 'Далее ' + formatShortDate(next.day)} · {portionsText(next.count,next.grams)}</span>}
-                      {warning && <span className={'ready-risk' + (priority === 0 ? ' expired' : '')}>{warning}</span>}
-                    </li>
-                  })}</ul>}
+                  </div> : <MealPriorities items={items} today={mealDate} userId={user.id} />}
                   <Link className="btn btn--ghost" to={items.length ? '/menu?ready=1' : '/menu?ready=1&add=1'}>
                     {items.length ? 'Календарь и отметки' : 'Добавить готовое блюдо'}</Link>
                 </>}
