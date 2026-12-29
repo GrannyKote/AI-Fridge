@@ -220,7 +220,7 @@ export function RecognitionReview({
       attachedReceipt={!!attachedReceipt} hasReceipt={!!(receiptId || attachedReceipt)} />}
     <div ref={heading} tabIndex={-1} className="scan__summary" aria-live="polite">
       {receipt && <strong>QR: {receipt.date} · сумма {receipt.total} ₽</strong>}
-      {total && <p>{total}</p>}
+      {confirm && total && <p>{total}</p>}
       {warning && <p>{warning}</p>}
       {confirm && <strong>Проверьте партии перед зачислением</strong>}
     </div>
@@ -271,7 +271,7 @@ export function RecognitionReview({
       </div>)}
       <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => setConfirm(false)}>Исправить</button>
     </>}
-    {!confirm && total && <p>{total}</p>}
+    {!confirm && total && <p role="status">{total}</p>}
     <FormAlert>{error}</FormAlert>
     {!!lines.length && <div className="scan__footer">
       {tooMany ? <small>За один раз можно зачислить не более 100 позиций.</small> :
