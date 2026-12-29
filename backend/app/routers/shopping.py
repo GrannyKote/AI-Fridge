@@ -13,6 +13,7 @@ router = APIRouter(prefix="/api", tags=["shopping"], dependencies=[Depends(requi
 def _to_item(row) -> PurchaseOut:
     return PurchaseOut(
         plan_check=row.get("plan_check"),
+        plan_quantity=row.get("plan_quantity"),
         author=row["author"],
         edits=row["edits"] or [],
         meal_source=row["meal_source"],

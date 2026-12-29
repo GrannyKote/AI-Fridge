@@ -318,6 +318,7 @@ class QuantityEdit(BaseModel):
 
 class PurchaseOut(ProductClassification):
     plan_check: str | None = None
+    plan_quantity: float | None = None
     edits: list[dict] = Field(default_factory=list)
     author: str | None = None
     meal_source: SavedMealSource | None = None
@@ -358,6 +359,8 @@ class ExtraProduct(BaseModel):
 
 class CheckoutItem(BaseModel):
     id: int
+    # Выбранная цель в единицах строки, а не фактическое количество.
+    plan_quantity: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     extra: ExtraProduct | None = None
     replacement_id: int | None = Field(default=None, gt=0)
     unplanned: bool = False

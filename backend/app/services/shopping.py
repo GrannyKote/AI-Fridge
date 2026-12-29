@@ -117,7 +117,7 @@ def list_purchases(session: Session, group_id: int):
         )
         .order_by(UserGroupPurchaseProduct.id)
     )
-    return plan_check.annotate(session, group_id, session.execute(statement).mappings().all())
+    return plan_check.annotate(session, group_id, session.execute(statement).mappings().all(), purchase.id)
 
 
 def get_purchase(session: Session, group_id: int, item_id: int):
@@ -402,6 +402,8 @@ def checkout_purchase(session: Session, group_id: int, payload: PurchaseCheckout
     fields = {"unplanned","replacement_id"} if legacy else set()
     if not any(i.extra for i in payload.items):
         fields.add("extra")
+    if not any(i.plan_quantity is not None for i in payload.items):
+        fields.add("plan_quantity")
     omit = {"items":{"__all__":fields}}
     digest = hashlib.sha256(payload.model_dump_json(exclude=omit).encode()).hexdigest()
     if payload.operation_id:
@@ -420,6 +422,14 @@ def checkout_purchase(session: Session, group_id: int, payload: PurchaseCheckout
     purchase = _open_purchase(session, group_id, lock=True)
     if purchase is None:
         raise ValueError("Нет открытого списка покупок")
+
+    # Все выбранные цели проверяются до зачисления первой партии: второй
+    # товар в этом же запросе не должен увидеть уже изменившийся запас.
+    targets = {i.id: i.plan_quantity for i in payload.items if i.plan_quantity is not None}
+    if targets:
+        suggestions = {r["id"]: r.get("plan_quantity") for r in list_purchases(session, group_id)}
+        if any(suggestions.get(rid) != value for rid, value in targets.items()):
+            raise OperationConflict("Расчёт изменился. Обновите список и выберите количество ещё раз.")
 
     seen: set[int] = set()
     now = datetime.now()
@@ -501,7 +511,8 @@ def checkout_purchase(session: Session, group_id: int, payload: PurchaseCheckout
             continue
         row.is_purchased = True
         # У остатка новый ID: повтор исходного запроса не зачислит его второй раз.
-        if actual < row.quantity:
+        target = Decimal(str(targets[item.id])) if item.id in targets else row.quantity
+        if actual < target:
             session.add(UserGroupPurchaseProduct(
                 author_id=row.author_id,
                 edits=row.edits,
@@ -512,7 +523,7 @@ def checkout_purchase(session: Session, group_id: int, payload: PurchaseCheckout
                 product_name=row.product_name,
                 id_unit_of_measurement=row.id_unit_of_measurement,
                 id_product_category=row.id_product_category,
-                quantity=row.quantity - actual,
+                quantity=target - actual,
                 create_date_time=now,
             ))
 
