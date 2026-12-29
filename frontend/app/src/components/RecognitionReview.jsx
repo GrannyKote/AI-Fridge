@@ -69,7 +69,7 @@ function ImportLine({line, number, issue, rows, pantry, places, categories, prod
       <input type="checkbox" checked={line.checked} onChange={e => patch({checked:e.target.checked})} />
       <strong>{number}. {line.name || 'Без названия'}</strong>
     </label>
-    {line.raw && <small>Исходная строка: {line.raw}</small>}
+    {line.raw && <small className="scan__original">Исходная строка: {line.raw}</small>}
     {line.billing && <small>По чеку до скидки: {line.billing.rate.toLocaleString('ru-RU')} ₽ за единицу.
       {' '}Скидка {line.billing.percent != null ? line.billing.percent.toLocaleString('ru-RU')+'%' :
         line.billing.discount.toLocaleString('ru-RU')+' ₽'} уже учтена в сумме строки.</small>}

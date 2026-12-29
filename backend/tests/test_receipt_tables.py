@@ -2,10 +2,19 @@
 import unittest
 
 from app.services.receipt_tables import rebuild_tables
-from app.services.recognition import _items, _receipt_total
+from app.services.recognition import _items, _receipt_total, preview
 
 
 class RebuildTables(unittest.TestCase):
+    def test_user_sees_original_columns_and_wraps_even_on_repeats(self):
+        first = "1. Рис\nбурый\nЦена * Кол 50.00 * 2 шт = 100.00"
+        second = "1. Рис бурый\nЦена * Кол\n50.00 * 2 шт = 100.00"
+        third = "3. Чай\nзелёный\n70.00\n2 шт\n140.00"
+        text = first + "\nПредмет расчета Товар\n" + second + "\nТовар Цена Количество Сумма\n" + third
+        rows = preview("receipt", text)["items"]
+        self.assertEqual([i["raw"] for i in rows], [first, second, third])
+        self.assertEqual([i["price"] for i in rows], [100, 100, 140])
+
     def test_numbered_wrapped_package(self):
         text = ("1. Молоко пастеризованное\n3,2%, 900 мл\n"
                 "Цена * Кол 95.50 * 2 шт. = 191.00\nНДС 10% 17.36\n"

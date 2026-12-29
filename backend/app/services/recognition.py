@@ -287,10 +287,11 @@ def _item(raw, label):
                 unit=unit, price=float(price) if price is not None else None)
 
 
-def _items(text, label):
+def _items(text, label, originals=None):
     lines = []
+    display = {}
     service = _SERVICE if label else _RECEIPT_SERVICE
-    for raw in text.splitlines():
+    for offset, raw in enumerate(text.splitlines()):
         line = " ".join(raw.split())
         if not line:
             continue
@@ -318,6 +319,8 @@ def _items(text, label):
                 and not _PRICE.search(previous) and not service.search(previous)):
             lines[-1] += (" " + line) if label else ("\n" + raw)
         else:
+            if originals and offset in originals:
+                display[len(lines)] = originals[offset]
             lines.append(line if label else raw)
     items = []
     for index, raw in enumerate(lines):
@@ -328,10 +331,11 @@ def _items(text, label):
             clean, evidence = line_discount(raw, extra)
             item = _item(clean, False)
             if item:
-                item["raw"] = raw
+                normalized, original = display.get(index, (None, None))
+                item["raw"] = original if normalized == raw else raw
                 if evidence and item["quantity"] is not None and item["price"] is not None:
                     item.update(evidence)
-                    if extra and clean == raw and len(raw) + len(extra[0]) < 512:
+                    if extra and clean == raw and len(item["raw"]) + len(extra[0]) < 512:
                         item["raw"] += "\n" + extra[0]
         if item:
             items.append(item)
@@ -370,7 +374,9 @@ def preview(mode, text, *, photo=None):
     elif mode == "receipt":
         if photo:
             result["operation_id"] = "receipt_" + sha256(photo).hexdigest()[:32]
-        result.update(items=_items(rebuild_tables(text), False), receipt_total=_receipt_total(lines),
+        originals = {}
+        rebuilt = rebuild_tables(text, originals=originals)
+        result.update(items=_items(rebuilt, False, originals), receipt_total=_receipt_total(lines),
                       warning="Проверьте все строки, количество и стоимость. Возможны пропуски и ошибки.")
     else:
         raise Unreadable("Неизвестный режим распознавания.")

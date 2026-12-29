@@ -43,6 +43,7 @@
   color: var(--accent-ink);
 }
 
+.scan__original { white-space:pre-wrap; overflow-wrap:anywhere; min-width:0 }
 .scan__line, .scan__bulk {
   padding: 12px;
   gap: 10px;

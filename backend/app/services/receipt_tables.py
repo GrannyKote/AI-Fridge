@@ -95,7 +95,7 @@ def _service_subject(lines, end):
     return False
 
 
-def rebuild_tables(text: str) -> str:
+def rebuild_tables(text: str, *, originals=None) -> str:
     """Preserve ordinary photos and totals. No deduplication by name or amount."""
     if len(text) > 32_000:
         return text
@@ -147,8 +147,13 @@ def rebuild_tables(text: str) -> str:
                     break
         if found:
             start, name, formula, end = found
+            # Key by the start offset in the rebuilt *line list*, not by name:
+            # two identical items may have different original wrapping.
+            original = "\n".join(out[start:] + lines[i:end])
             del out[start:]
             if not _service_subject(lines, end):
+                if originals is not None and len(original) <= 512:
+                    originals[start] = (name + "\n" + formula, original)
                 out.extend((name, formula))
             i = end
         else:
