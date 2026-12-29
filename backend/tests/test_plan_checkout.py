@@ -140,6 +140,8 @@ class PlanCheckout(unittest.TestCase):
         self.assertEqual(rest["quantity"], 160)
         self.assertIsNone(rest["plan_quantity"])
         self.assertIn("Уточните остаток", rest["plan_check"])
+        self.assertIn("Сколько докупить, пока неизвестно", rest["plan_check"])
+        self.assertEqual(rest["plan_check"].count("360 г"), 1)
 
     def test_lots_use_remaining_volume_and_expiry_order(self):
         self.line(unit_id=4, ingredient_unit="мл", amount=500)

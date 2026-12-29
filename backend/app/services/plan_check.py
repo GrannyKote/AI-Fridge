@@ -59,7 +59,7 @@ def describe(unit, parts, changed, used, shared):
     prefix = "План изменился. " if changed else ""
     prefix += f"По связанным блюдам нужно {fmt(total)}, первая дата: {min(parts)[0]}. "
     if used is None:
-        return prefix + f"Уточните остаток и срок: если хватает, покупать не нужно; если нет запаса, нужно {fmt(total)}"
+        return prefix + "Уточните остаток и срок в кладовой. Сколько докупить, пока неизвестно."
     prefix += ("Из общего запаса" if shared else "Из запаса") + f" учтено {fmt(used)}. "
     missing = total - used
     return prefix + ("Запаса хватает" if not missing else "Не хватает " + fmt(missing))
