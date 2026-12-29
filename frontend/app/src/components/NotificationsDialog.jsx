@@ -10,7 +10,7 @@ const GROUPS = [
   { key: 'soon', title: 'Скоро испортится', icon: <ClockIcon /> },
 ]
 
-export function NotificationsDialog({ groupId, products = [], onClose, onGo, onViewed }) {
+export function NotificationsDialog({ groupId, products = [], dishes = [], mealStatus, onMeals, onClose, onGo, onViewed }) {
   const viewed = useRef(false)
   const [recipes, setRecipes] = useState([])
   useEffect(() => {
@@ -59,7 +59,17 @@ export function NotificationsDialog({ groupId, products = [], onClose, onGo, onV
         <h2 className="dialog__title">Требуют внимания</h2>
 
         <div className="notifications__panel">
-          {groups.length === 0 ? (
+          {mealStatus && <p role="status">{mealStatus}</p>}
+          {dishes.length > 0 && <section className="notifications__group notifications__group--soon">
+            <h3 className="notifications__head"><ClockIcon />Готовые блюда · {dishes.length}</h3>
+            <ul className="notifications__list">
+              {dishes.map(({row,warning})=><li key={row.id} className="notifications__item">
+                <strong>{row.name}</strong><div>{warning}</div>
+              </li>)}
+            </ul>
+            <button className="btn btn--primary" type="button" onClick={onMeals}>Открыть календарь еды</button>
+          </section>}
+          {groups.length === 0 && !dishes.length && !mealStatus ? (
             <p className="notifications__empty">Всё в порядке</p>
           ) : (
             groups.map((group) => (

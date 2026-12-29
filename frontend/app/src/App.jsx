@@ -1,4 +1,5 @@
-import { Fragment, lazy, Suspense } from 'react'
+import { lazy, Suspense } from 'react'
+import { ReadyMeals } from './components/ReadyMeals.jsx'
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { EntryPage } from './pages/EntryPage.jsx'
 import { AuthProvider } from './auth/AuthProvider.jsx'
@@ -30,7 +31,7 @@ function RequireUser({ children }) {
     return <Navigate to="/admin/news" replace />
   }
 
-  return <Fragment key={user.id + ':' + user.groups?.[0]?.id}>{children}</Fragment>
+  return <ReadyMeals groupId={user.groups?.[0]?.id} key={user.id + ':' + user.groups?.[0]?.id}>{children}</ReadyMeals>
 }
 
 function RequireAdmin({ children }) {

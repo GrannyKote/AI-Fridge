@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { mealsApi, pantryApi, request, shoppingApi } from '../api/client.js'
+import { mealsApi, pantryApi, shoppingApi } from '../api/client.js'
 import { MealBuddy } from '../components/MealBuddy.jsx'
-import { agenda, familyDay, portionsText } from '../lib/servings.js'
+import { portionsText } from '../lib/servings.js'
+import { useReadyMeals } from '../lib/useReadyMeals.js'
 import '../styles/servings.css'
 import { useAuth } from '../auth/useAuth.js'
 import { AppHeader } from '../components/AppHeader.jsx'
@@ -16,9 +17,6 @@ import '../styles/pantry.css'
 import '../styles/today.css'
 
 const loaders = {
-  async ready(groupId, date) {
-    return agenda(await request('/groups/' + groupId + '/meals/leftovers'), date)
-  },
   async menu(groupId, date) {
     return dailyMeals(await mealsApi.list(groupId, date, date), date)
   },
@@ -51,7 +49,7 @@ function TodaySection({ section, groupId, date, icon, title, path, children }) {
   }, [section, groupId, date, revision])
 
   return (
-    <section className={`today-block today-block--${section} ${section === 'ready' ? 'today-ready' : ''}`} aria-label={title}>
+    <section className={`today-block today-block--${section}`} aria-label={title}>
       <h2><Link to={path}>{icon}{title}<ArrowRightIcon /></Link></h2>
       {failed ? <div role="alert">
         <p>Не удалось загрузить данные.</p>
@@ -71,10 +69,10 @@ export default function TodayPage() {
   const groupId = user.groups?.[0]?.id
   const [toast, setToast] = useToast()
   const [date, setDate] = useState(() => dateAfterDays())
-  const [mealDate, setMealDate] = useState(familyDay)
+  const { today:mealDate, items, error, loading, reload } = useReadyMeals()
 
   useEffect(() => {
-    const tick = () => { setDate(dateAfterDays()); setMealDate(familyDay()) }
+    const tick = () => setDate(dateAfterDays())
     const timer = window.setInterval(tick, 60_000)
     window.addEventListener('focus', tick)
     return () => { window.clearInterval(timer); window.removeEventListener('focus', tick) }
@@ -91,9 +89,10 @@ export default function TodayPage() {
           </time>
           {!groupId ? <p role="alert">Для работы с продуктами нужна семейная группа.</p> :
             <div className="today-grid" key={groupId}>
-              <TodaySection section="ready" title="Что съесть сегодня" path="/menu?ready=1"
-                groupId={groupId} date={mealDate} icon={<UtensilsIcon />}>
-                {items => <>
+              <section className="today-block today-ready" aria-label="Что съесть сегодня">
+                <h2><Link to="/menu?ready=1"><UtensilsIcon />Что съесть сегодня<ArrowRightIcon /></Link></h2>
+                {error ? <p role="alert">{error} <button className="btn" onClick={reload}>Повторить</button></p> :
+                  loading ? <p role="status">Загрузка…</p> : <>
                   {!items.length ? <div className="ready-buddy">
                     <MealBuddy />
                     <div><strong>Начнём с одного блюда?</strong>
@@ -110,7 +109,7 @@ export default function TodayPage() {
                   <Link className="btn btn--ghost" to={items.length ? '/menu?ready=1' : '/menu?ready=1&add=1'}>
                     {items.length ? 'Календарь и отметки' : 'Добавить готовое блюдо'}</Link>
                 </>}
-              </TodaySection>
+              </section>
               <TodaySection section="menu" title="Меню на сегодня" path="/menu"
                 groupId={groupId} date={date} icon={<UtensilsIcon />}>
                 {rows => <>

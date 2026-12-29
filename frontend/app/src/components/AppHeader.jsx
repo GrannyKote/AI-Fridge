@@ -10,6 +10,7 @@ import { CheckoutDialog } from './CheckoutDialog.jsx'
 import { FeedbackDialog } from './FeedbackDialog.jsx'
 import { NewsDialog } from './NewsDialog.jsx'
 import { NotificationsDialog } from './NotificationsDialog.jsx'
+import { useReadyMeals } from '../lib/useReadyMeals.js'
 import { PlanPurchaseDialog } from './PlanPurchaseDialog.jsx'
 import { PlannedPurchaseBanner } from './PlannedPurchaseBanner.jsx'
 import { BellIcon, FeedbackIcon, NewsIcon, UserIcon } from './icons.jsx'
@@ -39,6 +40,8 @@ export function AppHeader({ onToast }) {
   const [items, setItems] = useState([])
   // Продукты из групп «Просрочено» и «Скоро испортится»: счётчик и список в форме.
   const [attention, setAttention] = useState([])
+  const { alerts, error:readyError, loading:readyLoading } = useReadyMeals()
+  const attentionCount = attention.length + alerts.length
   const [dialogProducts, setDialogProducts] = useState([])
   const [planOpen, setPlanOpen] = useState(false)
   const [checkoutOpen, setCheckoutOpen] = useState(false)
@@ -132,15 +135,15 @@ export function AppHeader({ onToast }) {
                 setNotificationsOpen(true)
               }}
               aria-label={
-                attention.length > 0
-                  ? `Требуют внимания, ${attention.length}`
+                attentionCount > 0
+                  ? `Требуют внимания, ${attentionCount}`
                   : 'Требуют внимания'
               }
               aria-expanded={notificationsOpen}
             >
               <BellIcon />
-              {attention.length > 0 && (
-                <span className="icon-btn__badge">{attention.length}</span>
+              {attentionCount > 0 && (
+                <span className="icon-btn__badge">{attentionCount}</span>
               )}
             </button>
 
@@ -211,6 +214,9 @@ export function AppHeader({ onToast }) {
           key={groupId}
           groupId={groupId}
           products={dialogProducts}
+          dishes={alerts}
+          mealStatus={readyError ? 'Не удалось проверить сроки блюд.' : readyLoading ? 'Проверяем сроки блюд…' : ''}
+          onMeals={() => { setNotificationsOpen(false); navigate('/menu?ready=1') }}
           onClose={() => setNotificationsOpen(false)}
           onViewed={markRemindersSeen}
           onGo={() => {

@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { request } from '../api/client.js'
 import { toDisplayDate } from '../lib/pantry.js'
 import { shiftDay } from '../lib/calendarDays.js'
-import { agenda, familyDay, portionsText, servingInput, slots } from '../lib/servings.js'
-import { notifyPurchaseChanged, usePurchaseChanged } from '../lib/purchaseEvents.js'
+import { portionsText, servingInput, slots } from '../lib/servings.js'
+import { useReadyMeals } from '../lib/useReadyMeals.js'
+import { notifyPurchaseChanged } from '../lib/purchaseEvents.js'
 import { ServingFields } from './ServingFields.jsx'
 import { MealBuddy } from './MealBuddy.jsx'
 import '../styles/servings.css'
@@ -133,32 +134,11 @@ function EatingWeek({ items, today }) {
 
 export function Leftovers({ groupId, initialAdd }) {
   const [adding, setAdding] = useState(initialAdd)
-  const [today, setToday] = useState(familyDay)
-  const [revision, refresh] = useState(0)
-  const [rows, setRows] = useState(null)
+  const { today, items, error, reload, loading } = useReadyMeals()
   const [message, setMessage] = useState('')
-  const [error, setError] = useState('')
-  const reload = () => refresh(n=>n+1)
-  usePurchaseChanged(reload)
-  useEffect(() => {
-    const tick = () => setToday(familyDay())
-    const timer = setInterval(tick, 60000)
-    window.addEventListener('focus', tick)
-    return () => { clearInterval(timer); window.removeEventListener('focus', tick) }
-  }, [])
-  useEffect(() => {
-    let live = true
-    setError('')
-    request('/groups/' + groupId + '/meals/leftovers')
-      .then(data => { if(live) setRows(data) })
-      .catch(e => { if(live) setError(e.message) })
-    return () => { live = false }
-  }, [groupId,today,revision])
-  const items = agenda(rows || [], today)
   function done(text) {
     setAdding(false)
     setMessage(text)
-    setRows(null)
     notifyPurchaseChanged()
   }
   return <section className="meals ready">
@@ -168,7 +148,7 @@ export function Leftovers({ groupId, initialAdd }) {
     {adding && <ReadyForm groupId={groupId} onClose={()=>setAdding(false)} onDone={done} />}
     {message && <div className="ready-buddy" role="status"><MealBuddy />{message}</div>}
     {error ? <p role="alert">{error} <button onClick={reload}>Повторить</button></p> :
-      rows == null ? <p role="status">Загрузка…</p> : !rows.length ?
+      loading ? <p role="status">Загрузка…</p> : !items.length ?
         !adding && <div className="ready-buddy">{!message && <MealBuddy />}<div>
           <strong>Что уже есть в холодильнике?</strong>
           <p>Добавьте одно блюдо, и появится план по дням. Можно начать с <Link to="/settings#example">примера</Link>.</p>
