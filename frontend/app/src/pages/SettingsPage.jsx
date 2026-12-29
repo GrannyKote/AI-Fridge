@@ -1,6 +1,8 @@
 import { useAuth } from '../auth/useAuth.js'
 import { AppHeader } from '../components/AppHeader.jsx'
 import { FamilySettings } from '../components/FamilySettings.jsx'
+import { MealExample } from '../components/MealExample.jsx'
+import { PilotHelp } from '../components/PilotHelp.jsx'
 import { PantryDock } from '../components/PantryDock.jsx'
 import { ClipboardListIcon, LogoutIcon } from '../components/icons.jsx'
 import { useTheme } from '../theme/useTheme.js'
@@ -8,8 +10,6 @@ import { APP_VERSION } from '../lib/appVersion.js'
 import { useToast } from '../lib/useToast.js'
 import '../styles/pantry.css'
 import '../styles/settings.css'
-import '../styles/meals.css'
-import { Link } from 'react-router-dom'
 import { useState } from 'react'
 import { reminderKey, readReminder, writeReminder } from '../lib/repeatReminder.js'
 
@@ -40,6 +40,9 @@ export default function SettingsPage() {
             </div>
           </section>
 
+          <MealExample />
+          <PilotHelp />
+
           <fieldset className="settings-theme">
             <legend>Тема оформления</legend>
             <div className="settings-theme__options">
@@ -69,23 +72,6 @@ export default function SettingsPage() {
             </label>
             <p>Только в этом браузере, после завершённой закупки. Без писем и push-уведомлений.</p>
           </section>}
-          <details className="meals">
-            <summary>Как пользоваться приложением</summary>
-            <article><strong>Покупки и блюда</strong>
-              <p>Откройте <Link to="/menu">«Меню»</Link>. Выберите дни, добавьте блюдо, укажите порции и состав. Для повторного использования отметьте «Сохранить как новый рецепт».</p>
-              <p>Нажмите «Сверить». Ноль означает, что продукта нет. Если не уверены, выберите «Не знаю». Перенесите недостающее кнопкой «В список покупок», проверьте категорию и количество.</p>
-              <p>Назначьте день закупки. Чтобы сохранить список для семьи, откройте «Ещё» и выберите «Согласовать список».</p>
-              <p>Нажмите «Начать покупки», оставьте отмеченным только купленное и проверьте количество. Нажмите «Зачислить в кладовую». Чтобы докупить оставшееся, снова выберите «Начать покупки». После готовки проверьте расход в карточке блюда.</p>
-              <Link to="/shopping">Перейти к покупкам</Link>
-            </article>
-            <article><strong>Кладовая</strong>
-              <p>Нажмите название для правки, значок слева для выбора нескольких продуктов. Нажатие места хранения при выделении переносит выбранные продукты. Для обычной фильтрации сначала снимите выбор.</p>
-              <p>«Сбросить поиск и фильтры» возвращает все товары. Через значок приборов укажите расход или фактический остаток. Ошибочную операцию отмените в «Истории кладовой».</p>
-            </article>
-            <article><strong>Аналитика и помощь</strong>
-              <p>В «Аналитике» выберите тип и период. Прогноз не списывает продукты. Для обращения нажмите «Обратная связь» в шапке настроек. Ответ ищите в «Новостях».</p>
-            </article>
-          </details>
           <div className="settings-footer">
             <section className="settings-about" aria-label="О приложении">
               <div className="settings-about__head">
