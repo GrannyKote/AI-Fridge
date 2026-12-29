@@ -13,7 +13,7 @@ from ..services.recognition import Unreadable, preview
 from ..services.recognition_image import MAX_BYTES, Unavailable, Unsupported, read_image
 from ..services.receipt_pdf import read_pdf
 from ..services.receipt_dictionary import base_names, suggest_name
-from ..services.receipt_semantics import candidates
+from ..services.receipt_semantics import candidates, context_candidates
 from ..services.receipt_metrics import metrics
 
 
@@ -97,6 +97,8 @@ async def recognize(mode: Literal["qr", "barcode", "receipt", "expiry", "product
                 if suggestion := suggest_name(item["name"]):
                     item["suggested_name"] = suggestion
                 alternatives = [name for name in candidates(item["name"]) if name != suggestion]
+                if not alternatives and not suggestion:
+                    alternatives = context_candidates(item["name"])
                 if alternatives:
                     item["suggested_names"] = alternatives
         if is_pdf:

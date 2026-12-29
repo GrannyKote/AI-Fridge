@@ -172,3 +172,153 @@ def candidates(name: str) -> list[str]:
     if not options and (direct := suggest_name(phrase)):
         options = (direct,)
     return [n for n in options if names.get(text) != n][:3]
+
+
+# 9.11: brand tokens are context, never evidence for the product itself.
+# Only remove one complete known phrase, and only within its product family.
+_BRANDS = {
+    "dairy": ("простоквашино", "домик в деревне", "вкуснотеево", "село зеленое",
+              "эконива", "савушкин", "сарафаново", "коровка из кореновки"),
+    "grain": ("мистраль", "увелка", "агро-альянс", "агроальянс", "националь", "макфа"),
+    "pasta": ("макфа", "барилла", "barilla"),
+    "chicken": ("петелинка", "троекурово", "приосколье"),
+    "turkey": ("индилайт", "пава-пава"),
+    "eggs": ("окское", "село зеленое"),
+}
+
+# Each entry describes an entire product, not a list of independent keywords.
+# Never drop species, varieties, "без", "с", etc. in order to find a match.
+_CONTEXT_PRODUCTS = {
+    "dairy": {
+        "Молоко": ("мол паст", "молоко паст", "молоко питьевое", "молоко пастеризованное",
+                   "молоко питьевое пастеризованное", "молоко коровье пастеризованное",
+                   "молоко цельное пастеризованное", "молоко питьевое паст"),
+        "Молоко ультрапастеризованное": ("молоко ультрапаст", "мол ультрапаст",
+                                        "молоко питьевое ультрапастеризованное",
+                                        "молоко питьевое ультрапаст"),
+        "Молоко безлактозное": ("молоко без лактозы", "молоко питьевое безлактозное"),
+        "Молоко козье": ("молоко козье пастеризованное",),
+        "Кефир": ("кефир классический",),
+        "Сметана": ("сметана классическая",),
+        "Творог": ("творог классический", "творог рассыпчатый", "творог зерненый"),
+        "Сливочное масло": ("масло сливочное традиционное", "масло сливочное крестьянское"),
+        "Йогурт греческий": ("йогурт греческий натуральный",),
+    },
+    "grain": {
+        "Рис": ("рис длиннозерный", "рис шлифованный", "крупа рисовая"),
+        "Рис басмати": ("рис басмати длиннозерный", "рис басмати длиннозерный шлифованный",
+                        "рис басмати шлифованный", "рис басмати белый длиннозерный"),
+        "Рис жасмин": ("рис жасмин длиннозерный", "рис жасмин шлифованный"),
+        "Рис круглозерный": ("рис круглозерный шлифованный", "рис круглозерный белый"),
+        "Рис белый длиннозерный": ("рис белый длиннозерный шлифованный",),
+        "Рис пропаренный": ("рис длиннозерный пропаренный",),
+        "Рис бурый": ("рис бурый нешлифованный", "рис длиннозерный бурый"),
+        "Гречка": ("крупа гречневая", "гречка ядрица", "гречневая крупа ядрица",
+                   "гречневая крупа ядрица первый сорт", "гречневая крупа ядрица высший сорт"),
+        "Овсяные хлопья": ("хлопья овсяные геркулес",),
+        "Мука пшеничная": ("мука пшеничная высший сорт", "мука пшеничная в/с",
+                           "мука пшеничная хлебопекарная высший сорт"),
+    },
+    "pasta": {
+        "Макароны спагетти": ("спагетти", "спагетти из твердых сортов пшеницы"),
+        "Макароны перья": ("пенне", "макароны пенне"),
+        "Макароны спирали": ("фузилли", "макароны фузилли"),
+        "Макароны бантики": ("фарфалле",),
+    },
+    "chicken": {
+        "Куриное филе": ("филе цыпленка", "филе цыпленка-бройлера"),
+        "Куриная грудка": ("грудка цыпленка", "филе грудки цыпленка",
+                          "филе грудки цыпленка-бройлера", "филе куриной грудки"),
+        "Куриные бедра": ("бедро куриное", "бедро цыпленка-бройлера"),
+        "Куриный фарш": ("фарш из курицы",),
+    },
+    "turkey": {
+        "Филе индейки": ("филе индюшки",),
+        "Грудка индейки": ("филе грудки индейки",),
+        "Фарш индейки": ("фарш из индейки",),
+    },
+    "eggs": {
+        "Яйца": ("яйца куриные", "яйцо куриное", "яйца куриные столовые",
+                 "яйцо куриное столовое", "яйца столовые", "яйцо столовое"),
+    },
+}
+
+_CONTEXT_PACK = re.compile(
+    r"(?<!\S)([1-9][0-9]{0,3}(?:[.,][0-9]{1,3})?|0[.,][0-9]{1,3}) ?(кг|г|гр|мл|л|шт)(?!\S)"
+)
+_CONTEXT_PERCENT = re.compile(r"(?<!\S)[0-9]{1,2}(?:,[0-9]{1,2})?%(?!\S)")
+_CHILLED = {"охл", "охлажденное", "охлажденная", "охлажденный", "охлажденные"}
+_EGG_CLASS = {"с0", "со", "с1", "с2", "с3", "св"}
+
+
+def _context_signature(words):
+    # Varieties and grades can move around a catalogue phrase. Preserve all
+    # multiplicities, and keep the exact phrase order around connectors.
+    if {"из", "для", "без", "с", "и", "в", "на"}.intersection(words):
+        return tuple(words)
+    return tuple(sorted(words))
+
+
+@lru_cache(maxsize=1)
+def _context_index():
+    reviewed = _index()[0]
+    entries = defaultdict(set)
+    for family, products in _CONTEXT_PRODUCTS.items():
+        for target, forms in products.items():
+            if _fold(target) in reviewed:
+                for form in (target, *forms):
+                    entries[_context_signature(_fold(form).split())].add((family, target))
+    return {k: next(iter(v)) for k, v in entries.items() if len(v) == 1}
+
+
+def context_candidates(name: str) -> list[str]:
+    """Additional opt-in suggestions only. Unknown or conflicting context means abstain."""
+    if not isinstance(name, str) or not 1 <= len(name) <= 160 or name.splitlines() != [name]:
+        return []
+    if candidates(name) or suggest_name(name):
+        return []
+    text = _fold(re.sub(r'[«»“”"]|,(?![0-9])', " ", name))
+    if not text or text in _index()[0]:
+        return []
+    pack = _CONTEXT_PACK.search(text)
+    if pack:
+        qty, unit = pack.groups()
+        if float(qty.replace(",", ".")) <= 0 or (unit == "шт" and not qty.isdigit()):
+            return []
+        text = _CONTEXT_PACK.sub(" ", text, count=1)
+    percent = _CONTEXT_PERCENT.search(text)
+    if percent:
+        text = _CONTEXT_PERCENT.sub(" ", text, count=1)
+    # Any second quantity/percentage, unknown brand or qualifier stays in
+    # the signature and prevents a match. Quotes never hide unknown words.
+    padded = " " + " ".join(text.split()) + " "
+    brands = {b for group in _BRANDS.values() for b in group if f" {b} " in padded}
+    if len(brands) > 1:
+        return []
+    brand = next(iter(brands), None)
+    if brand:
+        padded = padded.replace(f" {brand} ", " ", 1)
+    words = padded.split()
+    qualifiers = [w for w in words if w in _CHILLED or w in _EGG_CLASS]
+    if len(qualifiers) > 1:
+        return []
+    if qualifiers:
+        words.remove(qualifiers[0])
+    match = _context_index().get(_context_signature(words))
+    if not match:
+        return []
+    family, target = match
+    if brand and brand not in _BRANDS[family]:
+        return []
+    if qualifiers:
+        allowed = {"eggs"} if qualifiers[0] in _EGG_CLASS else {"chicken", "turkey"}
+        if family not in allowed:
+            return []
+    if pack:
+        if (unit == "шт") != (family == "eggs"):
+            return []
+        if unit in {"л", "мл"} and not (target.startswith("Молоко") or target == "Кефир"):
+            return []
+    if percent and suggest_name(f"{target} {percent[0]}") != target:
+        return []
+    return [target]

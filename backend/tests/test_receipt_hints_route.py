@@ -6,6 +6,19 @@ from app.routers.recognition import router
 
 
 class Hints(unittest.TestCase):
+    def test_context_option_is_advisory_and_only_for_receipts(self):
+        app = FastAPI()
+        app.include_router(router)
+        app.dependency_overrides[require_group_member] = lambda: True
+        with TestClient(app) as client:
+            for name, expected in (("Молоко Простоквашино 2,5%", ["Молоко"]),
+                                   ("Молоко соевое 2,5%", []), ("Сырный продукт", [])):
+                raw = name+" 900 мл 99,00"
+                row, = client.post("/api/groups/1/recognition/receipt", data={"text":raw}).json()["items"]
+                self.assertEqual(row.get("suggested_names", []), expected)
+                self.assertEqual((row["raw"], row["name"]), (raw, name.capitalize()))
+                self.assertEqual((row["price"], row["quantity"], row["unit"]), (99, 900, "мл"))
+
     def test_receipt_choices_need_consent(self):
         app = FastAPI()
         app.include_router(router)
