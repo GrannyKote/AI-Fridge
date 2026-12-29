@@ -12,6 +12,8 @@ import { displayProductName, formatAmount } from '../lib/pantry.js'
 import { notifyPurchaseChanged, usePurchaseChanged } from '../lib/purchaseEvents.js'
 import { useToast } from '../lib/useToast.js'
 import { sellerDraft } from '../lib/delivery.js'
+import { checkoutDraftKey } from '../lib/checkoutDraft.js'
+import { writeDraft } from '../lib/formDraft.js'
 import '../styles/pantry.css'
 import '../styles/shopping.css'
 
@@ -136,6 +138,7 @@ export default function ShoppingPage() {
     try {
       const action = startingNew ? shoppingApi.next : finishing ? shoppingApi.finish : shoppingApi.cancel
       const result = await action(groupId, purchase.id, confirmation.items?.map((item) => item.id))
+      writeDraft(checkoutDraftKey(user, groupId, purchase.id), null)
       setPurchase(result)
       setItems([])
       setToast(startingNew ? 'Создана новая закупка' : finishing ? 'Закупка завершена' : 'Закупка отменена')

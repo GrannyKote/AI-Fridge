@@ -6,6 +6,10 @@ import { AddPurchaseDialog } from './AddPurchaseDialog.jsx'
 import { FormAlert } from './FormAlert.jsx'
 import { PackageFields } from './PackageFields.jsx'
 import { checkoutErrors, checkoutItem, chooseTarget, needsChoice, planDifference, targetOf } from '../lib/checkout.js'
+import { checkoutDraft, checkoutDraftKey, readCheckoutDraft, resumeCheckout } from '../lib/checkoutDraft.js'
+import { writeDraft } from '../lib/formDraft.js'
+import { useAuth } from '../auth/useAuth.js'
+import { DraftChoice } from './DraftChoice.jsx'
 import { importReceipt } from '../lib/receiptImport.js'
 import { reviewDelivery } from '../lib/delivery.js'
 import { ArrowLeftIcon, CheckIcon } from './icons.jsx'
@@ -53,12 +57,23 @@ function toRows(items, places) {
   }))
 }
 
-export function CheckoutDialog({ groupId, purchaseId, items, onClose, onDone }) {
+export function CheckoutDialog(props) {
+  const { user } = useAuth()
+  const scope = checkoutDraftKey(user, props.groupId, props.purchaseId)
+  return <CheckoutEditor key={scope} {...props} storageKey={scope} />
+}
+
+function CheckoutEditor({ groupId, purchaseId, items, onClose, onDone, storageKey }) {
+  const [saved, setSaved] = useState(() => readCheckoutDraft(storageKey, purchaseId))
+  const [dirty, setDirty] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const [draftNotice, setDraftNotice] = useState('')
   const [categories, setCategories] = useState(null)
-  const [extraKey] = useState(() => 'extra_' + crypto.getRandomValues(new Uint32Array(4)).join('_'))
+  const [extraKey, setExtraKey] = useState(() => 'extra_' + crypto.getRandomValues(new Uint32Array(4)).join('_'))
   function addExtra(draft) {
     const [row] = toRows([draft], places)
     const {purchase_id, name, category, product_id, unit_id} = draft
+    setDirty(true)
     setRows(current => [...current, {...row, id:Math.min(0,...current.map(r => r.id))-1, unplanned:true,
       extra:{purchase_id, name, category, product_id, unit_id}}])
     setCategories(null)
@@ -72,6 +87,24 @@ export function CheckoutDialog({ groupId, purchaseId, items, onClose, onDone }) 
 
   const [pasted, setPasted] = useState('')
 
+  useEffect(() => {
+    if (dirty && storageKey) setFailed(!writeDraft(storageKey, checkoutDraft(rows, extraKey, receipt)))
+  }, [dirty, storageKey, rows, extraKey, receipt])
+
+  function resume() {
+    const restored = resumeCheckout(saved, toRows(items, places))
+    setRows(restored.rows.map(row => ({
+      ...row, placeId:places.length && !places.some(p => String(p.id) === row.placeId) ? '' : row.placeId,
+    })))
+    setExtraKey(saved.extraKey)
+    setReceipt(restored.receipt)
+    setDraftNotice(restored.changed
+      ? 'Список или план изменился. Проверьте восстановленные строки и отметьте новые товары.'
+      : 'Черновик восстановлен. Проверьте количество и сроки перед зачислением.')
+    setSaved(null)
+    setDirty(true)
+  }
+
   async function loadReceipt(file) {
     if (!file || pending) return
     setPending(true)
@@ -81,13 +114,13 @@ export function CheckoutDialog({ groupId, purchaseId, items, onClose, onDone }) 
       const input = JSON.parse(await file.text())
       const review = input?.source === 'delivery' ? reviewDelivery : importReceipt
       const result = review(input, toRows(items, places))
+      setDirty(true)
       setReceipt({key:result.key, count:result.count, issues:result.issues})
       setRows(result.rows.map(row => ({...row, factEdited:row.checked})))
       setPasted('')
     } catch (e) {
       setFormError(e instanceof SyntaxError ? 'Не удалось прочитать JSON' : e.message)
-      setRows(toRows(items, places).map(r => ({...r, checked:false})))
-      setReceipt(null)
+      setRows(current => current.map(row => ({...row, checked:false})))
     } finally { setPending(false) }
   }
 
@@ -116,7 +149,9 @@ export function CheckoutDialog({ groupId, purchaseId, items, onClose, onDone }) 
         setRows((current) =>
           current.map((row) => ({
             ...row,
-            placeId: row.placeId || placeIdOf(list, row.name, row.category),
+            placeId: row.placeId
+              ? list.some(p => String(p.id) === row.placeId) ? row.placeId : ''
+              : placeIdOf(list, row.name, row.category),
           })),
         )
       })
@@ -128,6 +163,7 @@ export function CheckoutDialog({ groupId, purchaseId, items, onClose, onDone }) 
   }, [])
 
   function patchRow(id, patch) {
+    if (Object.keys(patch).some(field => field !== 'expanded' && field !== 'options')) setDirty(true)
     setRows((current) => current.map((row) => (row.id === id ? { ...row, ...patch } : row)))
   }
 
@@ -160,7 +196,7 @@ export function CheckoutDialog({ groupId, purchaseId, items, onClose, onDone }) 
 
   async function handleSubmit(event) {
     event.preventDefault()
-    if (pending || !selected.length) return
+    if (pending || !places.length || !selected.length) return
     setFormError('')
     if (firstInvalid) {
       focusInvalid()
@@ -173,6 +209,7 @@ export function CheckoutDialog({ groupId, purchaseId, items, onClose, onDone }) 
         selected.map(checkoutItem),
         receipt?.key || (selected.some(r => r.extra) ? extraKey : undefined),
       )
+      writeDraft(storageKey, null)
       onDone(selected.length)
     } catch (error) {
       setFormError(error.message)
@@ -195,7 +232,12 @@ export function CheckoutDialog({ groupId, purchaseId, items, onClose, onDone }) 
           </h2>
         </header>
 
-        <form className="form add__form checkout-form" onSubmit={handleSubmit} noValidate inert={pending}>
+        {saved ? <DraftChoice saved={saved} onResume={resume} onDiscard={() => {
+          setFailed(!writeDraft(storageKey, null))
+          setSaved(null)
+        }} /> : <form className="form add__form checkout-form" onSubmit={handleSubmit} noValidate inert={pending}>
+          {failed ? <FormAlert>Не удалось сохранить черновик на устройстве</FormAlert>
+            : draftNotice && <small role="status">{draftNotice}</small>}
           {purchaseId && <button type="button" disabled={pending || !places.length} onClick={async () => {
             setPending(true)
             try { setCategories(await pantryApi.categories()) }
@@ -204,7 +246,7 @@ export function CheckoutDialog({ groupId, purchaseId, items, onClose, onDone }) 
           }}>Добавить внеплановый товар</button>}
           {hasExtras && <p>Внеплановые товары попадут только в факт покупки. Для нового импорта удалите их.</p>}
           {!hasExtras && <details className="meals">
-            <summary>Сверить с чеком, голосовой заметкой или доставкой</summary>
+            <summary>{receipt ? 'Чек или доставка · совпало: ' + receipt.count : 'Сверить с чеком, голосовой заметкой или доставкой'}</summary>
             <p>Выберите подтверждённый JSON стенда или ответ продавца. Отметки и количества совпавших строк заменятся. Проверьте их перед зачислением.</p>
             <input aria-label="Подтверждённый JSON" type="file" accept=".json,application/json"
               disabled={pending || !places.length} onChange={event => {
@@ -377,11 +419,11 @@ export function CheckoutDialog({ groupId, purchaseId, items, onClose, onDone }) 
             {firstInvalid && <button className="checkout-issue" type="button" onClick={focusInvalid}>
               {firstInvalid.name}: {Object.values(checkoutErrors(firstInvalid))[0]}
             </button>}
-            <button className="btn btn--primary checkout-submit" type="submit" disabled={pending || !selected.length}>
+            <button className="btn btn--primary checkout-submit" type="submit" disabled={pending || !places.length || !selected.length}>
               {pending ? 'Подождите...' : `Зачислить в кладовую · ${selected.length} из ${rows.length}`}
             </button>
           </div>
-        </form>
+        </form>}
       </div>
     </div>
   )
