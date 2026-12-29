@@ -40,7 +40,7 @@ function wait(ms) {
   })
 }
 
-export async function request(path, { method = 'GET', body, form, attempt = 0 } = {}) {
+export async function request(path, { method = 'GET', body, form, attempt = 0, signal } = {}) {
   const token = readSession()?.token
   let response
 
@@ -48,12 +48,13 @@ export async function request(path, { method = 'GET', body, form, attempt = 0 } 
     response = await fetch(`${BASE_URL}${path}`, {
       method,
       headers: form ? headers(null, token) : headers(body, token),
+      signal,
       body: form ?? (body ? JSON.stringify(body) : undefined),
     })
   } catch {
-    if (method === 'GET' && attempt + 1 < MAX_GET_ATTEMPTS) {
+    if (!signal?.aborted && method === 'GET' && attempt + 1 < MAX_GET_ATTEMPTS) {
       await wait(300 * (attempt + 1))
-      return request(path, { method, body, form, attempt: attempt + 1 })
+      return request(path, { method, body, form, signal, attempt: attempt + 1 })
     }
     throw new Error('Сервер недоступен. Проверьте, что бэкенд запущен')
   }
@@ -70,12 +71,12 @@ export async function request(path, { method = 'GET', body, form, attempt = 0 } 
 
   if (!response.ok) {
     if (
-      method === 'GET' &&
+      !signal?.aborted && method === 'GET' &&
       RETRYABLE_STATUSES.has(response.status) &&
       attempt + 1 < MAX_GET_ATTEMPTS
     ) {
       await wait(300 * (attempt + 1))
-      return request(path, { method, body, form, attempt: attempt + 1 })
+      return request(path, { method, body, form, signal, attempt: attempt + 1 })
     }
     throw Object.assign(new Error(extractMessage(payload, 'Не удалось выполнить запрос')), {
       status: response.status,

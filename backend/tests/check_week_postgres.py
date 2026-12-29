@@ -7,6 +7,7 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from unittest.mock import patch
+from threading import Event
 
 import pgserver
 from alembic import command
@@ -63,6 +64,31 @@ class WeekTest(unittest.TestCase):
         self.assertEqual(next(r["plan_quantity"] for r in rows if r["name"]=="Помидоры"),350)
         self.assertEqual(self.get(self.group+"/products")[0]["remaining"],0.4)
         self.assertTrue(all(len(r["meal_source"]["versions"]) == 2 for r in rows))
+
+    def test_list_watch(self):
+        from app.routers import list_watch
+        from fastapi import Request
+        attached = Event()
+        original = Request.is_disconnected
+        async def subscribed(request):
+            attached.set()
+            return await original(request)
+        url = self.group + "/purchase/watch"
+        gid = int(self.group.split("/")[-1])
+        with patch.object(Request, "is_disconnected", subscribed), patch.object(list_watch, "_timeout", 3):
+            with ThreadPoolExecutor(1) as pool:
+                waiting = pool.submit(self.client.get, url)
+                self.assertTrue(attached.wait(2))
+                list_watch.notify(gid + 1)
+                self.assertFalse(waiting.done())
+                self.client.post(self.group+"/purchases", json=dict(name="Рис", category="Крупы",
+                    unit_id=self.units["г"], quantity=10)).raise_for_status()
+                response = waiting.result(timeout=2)
+                self.assertEqual(response.json(), {"changed":True})
+                self.assertEqual(response.headers["cache-control"],"no-store")
+        self.assertNotIn(gid,list_watch._waiting)
+        self.setUp()
+        self.assertEqual(self.client.get(url).status_code,403)
 
     def test_rollback_and_save_only(self):
         from app.services import shopping

@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from .config import settings
 from .database import engine, get_session
-from .routers import admin, auth, family, feedback, meals, news, pantry, recognition, shopping
+from .routers import admin, auth, family, feedback, list_watch, meals, news, pantry, recognition, shopping
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -24,6 +24,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="AI-Fridge API", version="0.1.0", lifespan=lifespan)
+app.middleware("http")(list_watch.signal_after_write)
 
 app.add_middleware(
     CORSMiddleware,
@@ -39,6 +40,7 @@ app.include_router(family.router)
 app.include_router(recognition.router)
 app.include_router(pantry.router)
 app.include_router(shopping.router)
+app.include_router(list_watch.router)
 app.include_router(meals.router)
 app.include_router(feedback.router)
 app.include_router(news.router)

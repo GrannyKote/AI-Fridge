@@ -76,6 +76,35 @@ export function useListSync(user, groupId) {
   }, [base, scope, groupId, user.id])
 
   useEffect(() => {
+    if (offline || !scope) return
+    let controller
+    async function subscribe(signal) {
+      while (!signal.aborted && currentScope() === scope) {
+        try {
+          const result = await request(base+'watch', {signal})
+          if (signal.aborted || typeof result?.changed !== 'boolean') return
+          if (result.changed) await load()
+        } catch {
+          // Если прокси не поддерживает ожидание, остаётся периодическая сверка.
+          return
+        }
+      }
+    }
+    function visibility() {
+      controller?.abort()
+      if (document.hidden) return
+      controller = new AbortController()
+      subscribe(controller.signal)
+    }
+    visibility()
+    document.addEventListener('visibilitychange', visibility)
+    return () => {
+      document.removeEventListener('visibilitychange', visibility)
+      controller?.abort()
+    }
+  }, [offline, scope, base, load])
+
+  useEffect(() => {
     refreshQueue()
     load()
     function refresh() { if (!document.hidden) load(true) }
