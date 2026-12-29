@@ -8,6 +8,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
+    Index,
     false,
     Integer,
     JSON,
@@ -527,7 +528,8 @@ class UserNewsSeen(Base):
 # Для ORM достаточно колонки id.
 class PersonalNews(Base):
     __tablename__ = "personal_news"
-    __table_args__ = {"schema": SCHEMA}
+    __table_args__ = (Index("ix_support_reply", "id_feedback", "id_user", "datetime_created"),
+                      {"schema": SCHEMA})
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     id_user: Mapped[int] = mapped_column(Integer, nullable=False)
