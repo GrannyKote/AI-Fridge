@@ -8,3 +8,28 @@
 .meals .meal-week button[aria-current=date] { box-shadow: inset 0 0 0 2px var(--green) }
 .meals .meal-week button[aria-pressed=true] { background: var(--green); color: #06210f; font-weight: 650 }
 .meal-week__days button:focus-visible { outline-offset: -3px }
+.meal-extras textarea, .meals textarea {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 10px;
+  margin-top: 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  background: var(--surface-2);
+  font: inherit;
+  font-size: 16px;
+  resize: vertical;
+}
+.meals .meal-extras input[type=file], .meals .meal-extras button, .meal-extras img {
+  max-width: 100%;
+  box-sizing: border-box;
+  margin-inline-end: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.draft-choice { min-width: 0; overflow-wrap: anywhere }
+.draft-choice button { max-width: 100%; white-space: normal }
