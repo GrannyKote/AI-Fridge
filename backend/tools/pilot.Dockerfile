@@ -9,6 +9,9 @@ RUN node node_modules/vite/bin/vite.js build
 
 FROM python:3.12-slim-bookworm
 WORKDIR /srv/backend
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-rus tesseract-ocr-eng \
+    && rm -rf /var/lib/apt/lists/*
 COPY backend/requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt pgserver==0.1.4 httpx==0.29.0
 COPY backend/app ./app

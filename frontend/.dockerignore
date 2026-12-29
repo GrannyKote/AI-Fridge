@@ -2,6 +2,7 @@ app/node_modules
 app/dist
 app/dev-dist
 app/.git
+**/.env*
 **/.DS_Store
 README.md
 index.html
