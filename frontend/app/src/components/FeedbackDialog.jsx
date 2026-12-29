@@ -1,24 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { feedbackApi } from '../api/client.js'
+import { attachmentError, imageTypes, maxImages } from '../lib/feedbackFiles.js'
 import { CameraIcon, TrashIcon } from './icons.jsx'
 import { FormAlert } from './FormAlert.jsx'
 import '../styles/dialog.css'
-
-const MAX_IMAGES = 3
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024
-const ALLOWED_TYPES = new Set([
-  'image/jpeg',
-  'image/jpg',
-  'image/png',
-  'image/webp',
-  'image/gif',
-  'image/heic',
-  'image/heif',
-])
-
-function isAllowedImage(file) {
-  return ALLOWED_TYPES.has(file.type)
-}
 
 export function FeedbackDialog({ onClose, onSent }) {
   const textId = useId()
@@ -28,19 +13,20 @@ export function FeedbackDialog({ onClose, onSent }) {
   const [files, setFiles] = useState([])
   const [previews, setPreviews] = useState([])
   const [error, setError] = useState('')
+  const [fileError, setFileError] = useState('')
   const [formError, setFormError] = useState('')
   const [pending, setPending] = useState(false)
 
   useEffect(() => {
     function handleKeyDown(event) {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !pending) {
         onClose()
       }
     }
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [onClose])
+  }, [onClose,pending])
 
   useEffect(() => {
     const urls = files.map((file) => URL.createObjectURL(file))
@@ -49,32 +35,19 @@ export function FeedbackDialog({ onClose, onSent }) {
   }, [files])
 
   function addFiles(selected) {
-    const nextError = []
-    const accepted = []
-
-    for (const file of selected) {
-      if (!isAllowedImage(file) || file.type === 'image/svg+xml') {
-        nextError.push('Можно прикладывать только изображения')
-        continue
-      }
-      if (file.size > MAX_IMAGE_BYTES) {
-        nextError.push('Каждая картинка должна быть не больше 5 МБ')
-        continue
-      }
-      accepted.push(file)
-    }
-
-    setFiles((current) => [...current, ...accepted].slice(0, MAX_IMAGES))
-    setError(nextError[0] ?? '')
+    const problem = attachmentError(files, selected)
+    setFileError(problem)
+    if (!problem) setFiles((current) => [...current, ...selected])
   }
 
   function removeFile(index) {
     setFiles((current) => current.filter((_, itemIndex) => itemIndex !== index))
-    setError('')
+    setFileError('')
   }
 
   async function handleSubmit(event) {
     event.preventDefault()
+    if (pending) return
     setFormError('')
 
     const message = text.trim()
@@ -85,8 +58,8 @@ export function FeedbackDialog({ onClose, onSent }) {
 
     setPending(true)
     try {
-      await feedbackApi.create(message, files)
-      onSent()
+      const ticket = await feedbackApi.create(message, files)
+      onSent(ticket)
     } catch (submitError) {
       setFormError(submitError.message)
     } finally {
@@ -96,7 +69,7 @@ export function FeedbackDialog({ onClose, onSent }) {
 
   return (
     <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="feedback-title">
-      <button className="dialog__backdrop" type="button" onClick={onClose} aria-label="Закрыть" />
+      <button className="dialog__backdrop" type="button" disabled={pending} onClick={onClose} aria-label="Закрыть" />
 
       <div className="dialog__sheet">
         <div className="dialog__grabber" aria-hidden="true" />
@@ -104,6 +77,8 @@ export function FeedbackDialog({ onClose, onSent }) {
         <h2 className="dialog__title" id="feedback-title">
           Обратная связь
         </h2>
+        <p className="dialog__subtitle">Администратор увидит ваш логин, текст и выбранные изображения.
+          Не отправляйте пароли, контакты или целые чеки. Скройте личные данные на снимках.</p>
 
         <form className="form" onSubmit={handleSubmit} noValidate>
           <div className={`field${error && !text.trim() ? ' field--invalid' : ''}`}>
@@ -113,18 +88,20 @@ export function FeedbackDialog({ onClose, onSent }) {
             <div className="field__control">
               <textarea
                 id={textId}
+                disabled={pending}
+                aria-invalid={!!error}
                 className="field__input field__textarea"
                 value={text}
                 onChange={(event) => {
                   setText(event.target.value)
                   setError('')
                 }}
-                placeholder="Расскажите, что можно улучшить"
+                placeholder="Что вы хотели сделать? На каком шаге возникла проблема?"
                 rows={5}
                 maxLength={4000}
               />
             </div>
-            {error && !text.trim() && <p className="field__error">{error}</p>}
+            {error && <p className="field__error" role="alert">{error}</p>}
           </div>
 
           <div className="field">
@@ -138,6 +115,7 @@ export function FeedbackDialog({ onClose, onSent }) {
                   <button
                     className="feedback__remove"
                     type="button"
+                    disabled={pending}
                     onClick={() => removeFile(index)}
                     aria-label={`Удалить ${file.name}`}
                   >
@@ -146,10 +124,11 @@ export function FeedbackDialog({ onClose, onSent }) {
                 </div>
               ))}
 
-              {files.length < MAX_IMAGES && (
+              {files.length < maxImages && (
                 <button
                   className="feedback__add"
                   type="button"
+                  disabled={pending}
                   onClick={() => fileRef.current?.click()}
                 >
                   <CameraIcon />
@@ -162,18 +141,16 @@ export function FeedbackDialog({ onClose, onSent }) {
               ref={fileRef}
               className="feedback__file"
               type="file"
-              accept="image/*"
+              accept={imageTypes.join(',')}
+              disabled={pending}
               multiple
               onChange={(event) => {
                 addFiles(Array.from(event.target.files ?? []))
                 event.target.value = ''
               }}
             />
-            {error && text.trim() ? (
-              <p className="field__error">{error}</p>
-            ) : (
-              <p className="field__hint">До трёх изображений, каждое не больше 5 МБ</p>
-            )}
+            {fileError && <p className="field__error" role="alert">{fileError}</p>}
+            <p className="field__hint">Необязательно. Выбрано: {files.length} из {maxImages}, до 5 МБ каждое.</p>
           </div>
 
           <FormAlert>{formError}</FormAlert>
@@ -181,6 +158,7 @@ export function FeedbackDialog({ onClose, onSent }) {
           <button className="btn btn--primary" type="submit" disabled={pending}>
             {pending ? 'Отправляем...' : 'Отправить'}
           </button>
+          <button type="button" className="btn btn--ghost" disabled={pending} onClick={onClose}>Отмена</button>
         </form>
       </div>
     </div>

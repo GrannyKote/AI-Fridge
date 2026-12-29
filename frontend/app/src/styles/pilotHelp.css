@@ -1,0 +1,14 @@
+.pilot-help {
+  padding: 6px var(--space-lg) var(--space-md);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+.pilot-help details { border-bottom: 1px solid var(--border); scroll-margin: 12px }
+.pilot-help summary { cursor: pointer; font-weight: 600; padding-block: 12px; min-height: var(--target) }
+.pilot-help h3 { font-size: 1rem; margin: 12px 0 8px }
+.pilot-help p { margin: 8px 0 12px; line-height: 1.5 }
+.pilot-help .btn { margin-top: var(--space-md); width: 100%; white-space: normal }
+.pilot-help [role=status] { font-size: var(--text-sm); color: var(--muted); margin-bottom: 0 }
+.pilot-help #pilot-terms p:first-of-type { color: var(--yellow) }
