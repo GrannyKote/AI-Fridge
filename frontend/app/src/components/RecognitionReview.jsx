@@ -249,7 +249,7 @@ export function RecognitionReview({
     try {
       if (!pantry) {
         const next = mergeImport(rows,lines,{purchaseId,units,onlyImported})
-        onApply(next,receiptId,selected.length,remember())
+        onApply(next,receiptId,selected.length)
         return
       }
       const body = pantryImport(lines,units,receiptId || operation)
@@ -257,7 +257,7 @@ export function RecognitionReview({
       onBusy(true)
       const result = await request('/groups/' + groupId + '/products/import',{method:'POST',body})
       if (!remember()) {
-        window.alert('Партии зачислены, но не удалось сохранить подсказки на устройстве.')
+        window.alert('Партии зачислены. Не все подсказки сохранены: проверьте, нет ли разных правок для одного названия и доступна ли память браузера.')
       }
       onImported(result)
     } catch (err) {
@@ -316,7 +316,8 @@ export function RecognitionReview({
       {!pantry && <label className="scan__check"><input type="checkbox" checked={onlyImported}
         onChange={e => setOnlyImported(e.target.checked)} /> Снять отметки с остальных товаров в списке</label>}
       <small>{pantry ? 'Запасы изменятся только после подтверждения.' : 'Перенос изменит черновик. Зачисление выполняется отдельно.'}
-        {' '}Запоминание действует только на этом устройстве для текущей семьи и пользователя.</small>
+        {' '}Подсказки сохраняются после зачисления только на этом устройстве для текущей семьи и пользователя.
+        Разные правки одного названия не запоминаются одновременно.</small>
     </>}
     {confirm && <>
       {selected.map((line,i) => <div key={i} className="scan__line">

@@ -22,14 +22,29 @@ export function readCorrections(key) {
 }
 
 export function rememberCorrections(key, lines) {
-  const records = new Map(readCorrections(key).map(entry => [entry.key, entry]))
+  const pending = new Map()
   for (const line of lines) {
-    if (!line.checked || !line.memoryId || !line.remember || !line.name.trim()) continue
+    if (!line.checked || !line.memoryId || !line.remember || !line.name.trim() || line.replacement) continue
     const id = line.memoryId
-    records.delete(id)
-    records.set(id, {key:id, name:line.name.trim(), category:line.category, placeId:line.placeId})
+    const entry = {key:id,name:line.name.trim(),category:line.category,placeId:line.placeId}
+    const previous = pending.get(id)
+    if (previous === null || (previous && (normalize(previous.name) !== normalize(entry.name)
+        || previous.category !== entry.category || previous.placeId !== entry.placeId))) {
+      pending.set(id,null)
+    } else pending.set(id,entry)
   }
-  return writeDraft(key, [...records.values()].slice(-150))
+  if (!pending.size) return true
+  const records = new Map(readCorrections(key).map(entry => [entry.key, entry]))
+  let conflict = false
+  for (const [id,entry] of pending) {
+    if (!entry) {
+      conflict = true
+      continue
+    }
+    records.delete(id)
+    records.set(id,entry)
+  }
+  return writeDraft(key, [...records.values()].slice(-150)) && !conflict
 }
 
 export function forgetCorrection(key, id) {
@@ -233,6 +248,8 @@ export function mergeImport(rows, lines, {purchaseId, units, onlyImported}) {
     const row = next[index]
     next[index] = {
       ...row, checked:true, factEdited:true, pack:null, errors:{}, quantity:quantityIn(line,row.unit),
+      // Ephemeral: neither checkoutDraft nor checkoutItem serializes these fields.
+      memoryId:line.remember ? line.memoryId : '', remember:Boolean(line.remember),
       price:line.price.trim() || row.price, placeId:line.placeId || row.placeId,
       ...(line.bestBefore && {bestBefore:line.bestBefore, unknownExpiry:false}),
     }

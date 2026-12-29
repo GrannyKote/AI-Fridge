@@ -12,6 +12,7 @@ import { useAuth } from '../auth/useAuth.js'
 import { DraftChoice } from './DraftChoice.jsx'
 import { ScanPanel } from './ScanPanel.jsx'
 import { importReceipt } from '../lib/receiptImport.js'
+import { memoryKey, rememberCorrections } from '../lib/importReview.js'
 import { reviewDelivery } from '../lib/delivery.js'
 import { ArrowLeftIcon, CheckIcon } from './icons.jsx'
 import '../styles/dialog.css'
@@ -65,6 +66,7 @@ export function CheckoutDialog(props) {
 }
 
 function CheckoutEditor({ groupId, purchaseId, items, onClose, onDone, storageKey }) {
+  const { user } = useAuth()
   const [saved, setSaved] = useState(() => readCheckoutDraft(storageKey, purchaseId))
   const [dirty, setDirty] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -224,6 +226,9 @@ function CheckoutEditor({ groupId, purchaseId, items, onClose, onDone, storageKe
         selected.map(checkoutItem),
         receipt?.key || (selected.some(r => r.extra) ? extraKey : undefined),
       )
+      if (!rememberCorrections(memoryKey(user,groupId),selected)) {
+        window.alert('Закупка зачислена. Не все подсказки сохранены: проверьте, нет ли разных правок для одного названия и доступна ли память браузера.')
+      }
       writeDraft(storageKey, null)
       onDone(selected.length)
     } catch (error) {
@@ -249,12 +254,11 @@ function CheckoutEditor({ groupId, purchaseId, items, onClose, onDone, storageKe
           patchRow(id,{bestBefore, unknownExpiry:false, errors:{}})
           setScan(null)
         }}
-        onApply={(next,key,count,remembered) => {
+        onApply={(next,key,count) => {
           setRows(next)
           setDirty(true)
           if (key) setReceipt({key,count,issues:[]})
           setDraftNotice('Перенесено позиций: ' + count + '. Проверьте количество и сроки.')
-          if (!remembered) setFormError('Не удалось запомнить подсказки на устройстве.')
           setScan(null)
         }} />
     </div>

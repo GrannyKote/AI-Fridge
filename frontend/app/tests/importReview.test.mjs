@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { checkoutDraft } from '../src/lib/checkoutDraft.js'
+import { checkoutItem } from '../src/lib/checkout.js'
 import {
   captureForm, captureItems, fiscalCheck, forgetCorrection, importProblem, memoryKey, mergeImport, pantryImport,
   proposeLine, readCorrections, rememberCorrections, suggestPlace, validatePhoto,
@@ -15,6 +17,26 @@ const settings = {units,purchaseId:5,onlyImported:true}
 const context = {rows, places, products:[], corrections:[]}
 const rice = proposeLine({name:'рис',quantity:0.3,unit:'кг',price:42},context)
 const drink = proposeLine({name:'кефир',quantity:900,unit:'мл'},context)
+
+test('Подсказки закупки ждут зачисления, исключают замены и не попадают в черновик или запрос', () => {
+  const mem = new Map()
+  globalThis.localStorage = {getItem:k=>mem.get(k),setItem:(k,v)=>mem.set(k,v)}
+  try {
+    const [row] = mergeImport(rows,[{...rice,remember:true,memoryId:'name:только локально'}],settings)
+    assert.equal(mem.size,0)
+    assert.doesNotMatch(JSON.stringify([checkoutItem(row),checkoutDraft([row],'extra_123')]),/только локально|memoryId|remember/)
+    assert.ok(rememberCorrections('test',[{...row,checked:false},{...row,replacement:{id:1}}]))
+    assert.equal(mem.size,0)
+    assert.ok(rememberCorrections('test',[{...row,placeId:'2'}]))
+    assert.deepEqual(readCorrections('test'),[{key:row.memoryId,name:'Рис',category:'Крупы',placeId:'2'}])
+    const conflict = {...row,name:'Чай'}
+    for (const entries of [[row,conflict,row],[conflict,row],[row,{...row,placeId:'3'}]]) {
+      assert.equal(rememberCorrections('test',[...entries,{...drink,remember:true,placeId:'1'}]),false)
+      assert.equal(readCorrections('test')[0].placeId,'2')
+      assert.equal(readCorrections('test')[1].name,'Кефир')
+    }
+  } finally { delete globalThis.localStorage }
+})
 
 test('QR и срок не создают продукты, штрихкод не угадывает товар, фото проверяется до отправки', () => {
   for (const mode of ['qr','expiry']) assert.deepEqual(captureItems({mode,items:[rice]}),[])
