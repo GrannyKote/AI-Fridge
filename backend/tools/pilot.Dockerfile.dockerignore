@@ -1,0 +1,16 @@
+**
+!backend/requirements.txt
+!backend/app/**
+!backend/alembic/**
+!backend/alembic.ini
+!backend/assign_pilot.py
+!backend/tools/pilot_server.py
+!frontend/app/package.json
+!frontend/app/package-lock.json
+!frontend/app/vite.config.js
+!frontend/app/index.html
+!frontend/app/src/**
+!frontend/app/public/**
+**/.env*
+**/__pycache__/**
+**/*.pyc
