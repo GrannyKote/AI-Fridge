@@ -591,7 +591,7 @@ def check_schema():
             assert "непустой журнал" in str(exc)
         else:
             raise AssertionError("Откат уничтожил бы журнал")
-        assert sql("SELECT version_num FROM alembic_version").scalar() == "0042"
+        assert sql("SELECT version_num FROM alembic_version").scalar() == "0043"
         url = f"/api/groups/{group}/meals"
         library = client.get(url+"/catalog", headers=headers).json()
         from app.routers.meals import Plan

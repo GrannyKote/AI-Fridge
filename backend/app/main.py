@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from .config import settings
 from .database import engine, get_session
-from .routers import admin, auth, family, feedback, list_watch, meals, news, pantry, recognition, shopping
+from .routers import admin, auth, family, feedback, list_watch, meals, news, pantry, planning, recognition, shopping
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -37,6 +37,7 @@ app.add_middleware(
 
 app.include_router(auth.router)
 app.include_router(family.router)
+app.include_router(planning.router)
 app.include_router(recognition.router)
 app.include_router(pantry.router)
 app.include_router(shopping.router)
