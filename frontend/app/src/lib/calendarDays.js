@@ -1,3 +1,8 @@
+// Добавленная вручную готовая еда не является заданием приготовить блюдо.
+export function cookingPlan(rows) {
+  return rows.filter(row => !row.prepared_only)
+}
+
 // Calendar dates are not instants. UTC arithmetic avoids DST and timezone shifts.
 export function shiftDay(date, offset) {
   const time = new Date(date + 'T00:00:00Z')

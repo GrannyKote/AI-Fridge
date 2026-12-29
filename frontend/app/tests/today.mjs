@@ -1,6 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { dailyMeals, pantrySummary } from '../src/lib/today.js'
+import { cookingPlan, calendarDays } from '../src/lib/calendarDays.js'
+
+test('Готовое блюдо не дублируется в меню готовки и не увеличивает счётчик дня', () => {
+  const day = '2026-12-29'
+  const cooked = {id:1, planned_at:day+'T09:00', cooked:true}
+  const rows = [cooked, {...cooked,id:2,prepared_only:true}]
+  assert.deepEqual(dailyMeals(rows,day), [cooked])
+  assert.equal(calendarDays(day,day,cookingPlan(rows))[0].count,1)
+})
 
 test('Сегодня: местная дата семьи, по времени и без отменённых блюд', () => {
   const dates = ['2027-01-02T18:00', '2027-01-02T00:15', '2027-01-03T00:00', '2027-01-02T11:00']

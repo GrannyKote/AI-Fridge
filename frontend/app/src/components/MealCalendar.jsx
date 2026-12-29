@@ -13,7 +13,7 @@ import { WeeklyPlanner } from './WeeklyPlanner.jsx'
 import { Link } from 'react-router-dom'
 import { MealExtras } from './MealExtras.jsx'
 import { canSaveMeal, mealPayload, mealScreen, recipeCopy } from '../lib/mealEditor.js'
-import { selectedMeals } from '../lib/calendarDays.js'
+import { cookingPlan, selectedMeals } from '../lib/calendarDays.js'
 import { recipeText } from '../lib/recipeText.js'
 import { Replenishment } from './Replenishment.jsx'
 import { mealNeeds, purchaseDraft } from '../lib/mealNeeds.js'
@@ -240,7 +240,7 @@ function CalendarEditor({ groupId, onAdd, storageKey, defaultOpen = false, initi
     }).catch(() => { /* При недоступности подсказки остаётся ручная сверка. */ })
     Promise.all([mealsApi.list(groupId, start, end), mealsApi.recipes(groupId),
       mealsApi.reviews(groupId)]).then(([data, saved, checks]) => {
-      if (active) { setRows(data); setRecipes(saved); setReviews(checks) }
+      if (active) { setRows(cookingPlan(data)); setRecipes(saved); setReviews(checks) }
     }).catch(e => { if (active) setError(e.message) })
     return () => { active = false }
   }, [open, groupId, start, end, revision, planner])
@@ -390,7 +390,7 @@ function CalendarEditor({ groupId, onAdd, storageKey, defaultOpen = false, initi
         {row.ingredients?.map((i,n) => <small key={n}>{i.name}: {row.amounts[n] == null
           ? 'уточните количество' : row.amounts[n].toLocaleString('ru-RU', {maximumFractionDigits:6}) + ' ' + i.unit}</small>)}
         {row.version > 1 && <small>Исходно: {row.original.name}, {describe(row.original)}</small>}
-        {row.cooked && <p>{row.prepared_only ? 'Добавлено без списания продуктов' : 'Приготовлено · Расход учтён'}
+        {row.cooked && <p>Приготовлено · Расход учтён
           {' · '}<Link to="/menu?ready=1">Готовые блюда и порции</Link></p>}
         {!row.cancelled && !row.cooked && <div>
           {!!row.ingredients?.length && <Cook key={row.version} row={row} groupId={groupId} />}

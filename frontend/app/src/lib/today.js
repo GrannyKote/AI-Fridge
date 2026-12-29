@@ -1,7 +1,8 @@
 import { mergeMatchingProducts, statusOf, toIsoDate } from './pantry.js'
+import { cookingPlan } from './calendarDays.js'
 
 export function dailyMeals(rows, date) {
-  return rows
+  return cookingPlan(rows)
     .filter(row => !row.cancelled && row.planned_at.slice(0, 10) === date)
     .sort((a, b) => a.planned_at.localeCompare(b.planned_at))
 }

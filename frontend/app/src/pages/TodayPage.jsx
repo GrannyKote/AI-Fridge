@@ -101,9 +101,10 @@ export default function TodayPage() {
                     </div>
                   </div> : <ul>{items.map(({row,days,priority,warning})=>{
                     const next = days[0]
+                    const slots = next?.parts?.length ? [...new Set(next.parts.map(p=>p.slot))].join(', ') : row.slot
                     return <li key={row.id}>
                       <strong>{row.name}</strong>
-                      {next && <span>{next.day === mealDate ? row.slot : 'Далее ' + formatShortDate(next.day)} · {portionsText(next.count,next.grams)}</span>}
+                      {next && <span>{next.day === mealDate ? slots : 'Далее ' + formatShortDate(next.day)} · {portionsText(next.count,next.grams)}</span>}
                       {warning && <span className={'ready-risk' + (priority === 0 ? ' expired' : '')}>{warning}</span>}
                     </li>
                   })}</ul>}
@@ -118,7 +119,7 @@ export default function TodayPage() {
                     <time dateTime={row.planned_at}>{row.planned_at.slice(11, 16)}</time>
                     <strong>{row.name}</strong>
                     <span>{row.cooked ? 'Приготовлено' : 'Порций: ' + row.portions}</span>
-                  </li>)}</ul> : <p>На сегодня блюд пока нет. Выберите блюдо, чтобы сверить ингредиенты с запасами.</p>}
+                  </li>)}</ul> : <p>На сегодня готовка не запланирована. Выберите блюдо, чтобы сверить ингредиенты с запасами.</p>}
                   <Link className="btn btn--primary" to="/menu?catalog=1"><PlusIcon />Выбрать блюдо</Link>
                   <div style={{display:'flex', flexWrap:'wrap', gap:8}}>
                     <Link className="btn" to="/menu?stock=1">Из запасов</Link>
