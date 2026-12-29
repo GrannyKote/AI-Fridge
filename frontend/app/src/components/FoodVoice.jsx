@@ -11,6 +11,8 @@ import { CameraIcon, MicIcon } from './icons.jsx'
 import { ReadyForm } from './Leftovers.jsx'
 import { ScanPanel } from './ScanPanel.jsx'
 import { FoodReview } from './FoodReview.jsx'
+import { VoiceClip } from './VoiceClip.jsx'
+import { clipWarning } from '../lib/voiceClip.js'
 import '../styles/meals.css'
 import '../styles/foodVoice.css'
 
@@ -101,6 +103,7 @@ export function FoodVoice({groupId,day,userId,onToast}) {
   const [error,setError] = useState('')
   const [draft,setDraft] = useState(null)
   const [listening,setListening] = useState(false)
+  const [recording,setRecording] = useState(false)
   const [busy,setBusy] = useState(false)
   const cancel = useRef(null)
   const input = useRef(null)
@@ -163,23 +166,31 @@ export function FoodVoice({groupId,day,userId,onToast}) {
       </div> : !draft ? <>
         <label className="food-note__input">Что произошло сегодня?
           <textarea rows={3} maxLength={1500} ref={input} placeholder={examples[0]} value={text}
-            disabled={busy || listening} onChange={e=>{setText(e.target.value); setError('')}} />
+            disabled={busy || listening || recording} onChange={e=>{setText(e.target.value); setError('')}} />
         </label>
         <details>
           <summary>Примеры фраз</summary>
-          {examples.map(example=><button key={example} type="button" disabled={busy || listening}
+          {examples.map(example=><button key={example} type="button" disabled={busy || listening || recording}
             onClick={()=>{setError(''); setText(example); input.current.focus()}}>{example}</button>)}
         </details>
-        <small>{voiceSupported() ? voiceNotice : 'Распознавание речи недоступно. Введите фразу вручную.'}</small>
-        {listening && <p role="status">Слушаю… Назовите одно действие.</p>}
         {error && <p role="alert">{error}</p>}
+        <VoiceClip key={groupId} groupId={groupId} disabled={busy || listening} lock={setRecording}
+          onText={phrase=>{
+            const next = [text.trim(),phrase].filter(Boolean).join(' ')
+            setText(next)
+            setError(clipWarning(next))
+            requestAnimationFrame(()=>input.current?.focus())
+          }} />
+        <small>{voiceSupported() ? voiceNotice : 'Диктовка браузера недоступна. Можно ввести фразу вручную.'}</small>
+        {listening && <p role="status">Слушаю… Назовите одно действие.</p>}
         <div className="food-note__actions">
-          {voiceSupported() && <button type="button" className="btn btn--ghost" onClick={listen} disabled={busy}>
+          {voiceSupported() && <button type="button" className="btn btn--ghost" onClick={listen} disabled={busy || recording}>
             <MicIcon />{listening ? 'Прервать запись' : 'Продиктовать'}</button>}
-          <button type="button" className="btn btn--primary" disabled={!text.trim() || listening || busy} onClick={analyze}>
+          <button type="button" className="btn btn--primary" disabled={!text.trim() || listening || busy || recording || text.length>1500} onClick={analyze}>
             {busy ? 'Проверяем…' : 'Разобрать фразу'}</button>
           <button type="button" className="btn btn--ghost" onClick={close} disabled={busy}>Отмена</button>
         </div>
+        {text.length>1500 && <p role="alert">Сократите фразу до 1500 знаков.</p>}
       </> : <>
         {draft.intent==='receipt' ? <h2 ref={heading} tabIndex={-1}>Товары с фото чека</h2> :
           <p ref={heading} tabIndex={-1}>Ваша фраза: «{text}»</p>}
