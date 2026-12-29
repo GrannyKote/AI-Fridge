@@ -105,6 +105,18 @@ class WeekTest(unittest.TestCase):
         self.assertEqual(len(self.get(self.period)),2)
         self.assertEqual(self.get(self.group+"/purchases"),[])
 
+    def test_rescheduled_purchase_stales_preview(self):
+        endpoint = self.group + "/purchase/plan"
+        self.client.patch(endpoint, json=dict(plan_date=str(self.start))).raise_for_status()
+        preview = self.send()
+        self.client.patch(endpoint, json=dict(plan_date=str(self.start+timedelta(days=1)))).raise_for_status()
+        self.send(409, action="shop", revision=preview["revision"])
+        self.assertEqual(self.get(self.period), [])
+        self.assertEqual(self.get(self.group+"/purchases"), [])
+        fresh = self.send()
+        self.assertNotEqual(fresh["revision"],preview["revision"])
+        self.assertEqual(self.send(action="shop", revision=fresh["revision"])["added"],4)
+
     def test_unknown_date_existing_line_members_and_plan(self):
         self.stock(None)
         first = self.send()

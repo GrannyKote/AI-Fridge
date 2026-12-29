@@ -36,7 +36,8 @@ async def signal_after_write(request, call_next):
     if request.method in ("PATCH", "POST", "DELETE", "PUT") and 200 <= response.status_code < 300:
         group = request.path_params.get("group_id")
         path = request.url.path
-        if group and ("/purchase" in path or path.endswith(("/family/assignee", "/meals/week"))):
+        if group and ("/purchase" in path or path.endswith("/family/assignee")
+                      or getattr(request.state, "list_changed", False)):
             notify(int(group))
     return response
 

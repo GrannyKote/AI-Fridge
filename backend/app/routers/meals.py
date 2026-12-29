@@ -6,7 +6,7 @@ from datetime import date, datetime, time, timezone, timedelta
 from zoneinfo import ZoneInfo
 from ..models import StockAction
 from ..services.plan_check import stock_index
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, NaiveDatetime, model_validator
 from typing import Literal
 from sqlalchemy import select
@@ -128,10 +128,12 @@ def view(row):
 
 
 @router.post("/week")
-def week(group_id: int, body: weekly.Week, session: Session = Depends(get_session),
+def week(group_id: int, body: weekly.Week, request: Request, session: Session = Depends(get_session),
          user_id: int = Depends(current_user_id)):
     try:
-        return weekly.process(session, group_id, user_id, body)
+        result = weekly.process(session, group_id, user_id, body)
+        request.state.list_changed = result["added"] > 0
+        return result
     except shopping.OperationConflict as error:
         session.rollback()
         raise HTTPException(409, str(error)) from error

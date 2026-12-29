@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, NaiveDatetime, PositiveInt
 from sqlalchemy import select
 
 from ..family_models import family_members
-from ..models import (DishIngredient, DishTemplate, Meal, Product, ProductCategory,
+from ..models import (DishIngredient, DishTemplate, Meal, Product, ProductCategory, PurchaseEvent,
                       StockReview, UnitOfMeasurement, UserGroupProduct)
 from ..schemas import PurchaseCreate
 from . import pantry, plan_check as checks, shopping, units
@@ -171,7 +171,12 @@ def process(db, group, user, body):
     pid = purchase.id if purchase else None
     items, skipped, sources = _needs(db, group, meals, drafts, pending, pid, stock, reviews, today)
     last = db.scalar(select(Meal.id).where(Meal.group_id == group).order_by(Meal.id.desc()).limit(1))
-    state = [group, last, today, body.start, members, sorted(body.member_ids or []),
+    # Дата, согласование или смена цикла могут измениться даже при том же
+    # наборе строк. Прежнее подтверждение для них уже не подходит.
+    event = db.scalar(select(PurchaseEvent.id).where(PurchaseEvent.household_id == group,
+        PurchaseEvent.source != "noop").order_by(PurchaseEvent.id.desc()).limit(1))
+    header = (purchase.plan_date, purchase.status) if purchase else None
+    state = [group, last, today, event, header, body.start, members, sorted(body.member_ids or []),
              [d.current for d in drafts.values()], [(m.id, m.version) for m in existing],
              stock, reviews, pid, [(r["id"], r["quantity"], r["edits"]) for r in pending],
              items, skipped]
