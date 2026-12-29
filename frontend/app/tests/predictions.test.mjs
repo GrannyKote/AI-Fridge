@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createElement as h } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { MemoryRouter } from 'react-router-dom'
+import { createServer } from 'vite'
 import { SESSION_KEY } from '../src/auth/sessionStore.js'
 import { listScope } from '../src/lib/listSync.js'
 import {
@@ -84,4 +90,32 @@ test('Чтение ничего не записывает, только явно
   controller.abort()
   await assert.rejects(confirm)
   assert.equal(writes.length,1)
+})
+
+test('Карточки разделяют срок и исчерпание запаса, при холодном старте и сомнениях предлагают ручной путь', async () => {
+  const vite = await createServer({
+    configFile:false, appType:'custom', cacheDir:join(tmpdir(),'pd-predictions-tests'),
+    server:{middlewareMode:true,hmr:false}, optimizeDeps:{noDiscovery:true,include:[]},
+    oxc:{jsx:{runtime:'automatic'}},
+  })
+  try {
+    const {PredictionReport} = await vite.ssrLoadModule('/src/components/PredictionsView.jsx')
+    const render = value => renderToStaticMarkup(h(MemoryRouter,null,h(PredictionReport,{data:value})))
+    const ready = render(data)
+    for (const text of ['30 дек. 2026',data.purchase_reason,'Что докупить на 7 дней',
+      item.reason,'300 г','100 г','400 г','2 янв. 2027','1 мая 2027','В покупки','Как считали'])
+      assert.ok(ready.includes(text),text)
+    assert.doesNotMatch(ready,/Подтвердить/)
+    const start = render({...data,cold_start:true,next_purchase_date:null,products:[],recommendations:[]})
+    assert.match(start,/недостаточно данных/)
+    assert.match(start,/Составить список вручную/)
+    assert.match(start,/pantry\?add=1/)
+    assert.doesNotMatch(start,/Что докупить|В покупки|Подтвердить/)
+    const review = render({...data,recommendations:[],products:[{...product,
+      reasons:['Проверьте партии.'],reliability:'review',remaining:null,runout_date:null}]})
+    assert.match(review,/Сверьте остаток/)
+    assert.match(review,/Проверьте партии/)
+    assert.match(review,/В кладовую/)
+    assert.doesNotMatch(review,/В покупки|2 янв. 2027|>0 г</)
+  } finally { await vite.close() }
 })

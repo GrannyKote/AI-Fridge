@@ -1,0 +1,121 @@
+.predictions,
+.prediction-card,
+.prediction-prompt {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-sm);
+  overflow-wrap: anywhere;
+}
+
+.predictions {
+  gap: 20px;
+  font-size: var(--text-sm);
+}
+
+.predictions p,
+.predictions h3,
+.prediction-notice,
+.prediction-values,
+.prediction-values dd {
+  margin: 0;
+}
+
+.prediction-card h3 {
+  font-size: var(--text-base);
+}
+
+.prediction-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs) var(--space-sm);
+}
+
+.prediction-row .btn,
+.prediction-card > .btn {
+  min-height: var(--target);
+}
+
+.prediction-overview {
+  background: linear-gradient(135deg, var(--green-soft), transparent 85%), var(--surface);
+}
+
+.prediction-date {
+  font-size: var(--text-title);
+  line-height: 1.15;
+}
+
+.prediction-tag,
+.prediction-notice {
+  padding: var(--space-xs) var(--space-sm);
+  color: var(--accent-ink);
+  background: var(--green-soft);
+  border-radius: var(--radius-sm);
+  font-weight: 600;
+  font-size: var(--text-xs);
+}
+
+.prediction-notice {
+  padding: var(--space-md);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.prediction-tag--review {
+  background: var(--yellow-soft);
+  color: var(--yellow);
+}
+
+.prediction-caution {
+  color: var(--yellow);
+}
+
+.prediction-values {
+  display: grid;
+  gap: var(--space-sm);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.prediction-actions {
+  display: grid;
+  gap: var(--space-sm);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr));
+}
+
+.prediction-values dt,
+.prediction-overview small,
+.prediction-reasons p,
+.predictions .prediction-explanation {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.predictions .prediction-explanation,
+.prediction-reasons p {
+  margin-bottom: var(--space-sm);
+}
+
+.prediction-values dd {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.prediction-amount,
+.prediction-reasons summary {
+  color: var(--accent-ink);
+  font-weight: 700;
+}
+
+.prediction-reasons summary {
+  cursor: pointer;
+  padding-block: var(--space-md);
+  min-height: var(--target);
+}
+
+.prediction-prompt {
+  padding: var(--space-md);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
