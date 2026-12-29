@@ -70,6 +70,39 @@ class ProgressTest(unittest.TestCase):
         self.assertEqual(data["discarded"]["grams"], 50)
         self.assertEqual(data["eaten"]["grams"], 600)
 
+    def test_shared_schedule_two_clients_no_double_count(self):
+        _, second = self.account()
+        code = self.client.post(self.path + "/family/invitations", headers=self.auth
+                                ).raise_for_status().json()["code"]
+        self.client.post("/api/families/join", headers=second,
+                         json=dict(code=code, group_id=self.gid)).raise_for_status()
+        people = {p["role"]: p["user_id"] for p in self.api("/family")["members"]}
+        a, b = people["owner"], people["member"]
+        row = self.api("/meals/prepared", name="Каша", total_g=525, serving_g=200, daily=2,
+                       best_before=str(self.day + timedelta(days=1)),
+                       allocations=[dict(user_id=a, daily=1, slot="Завтрак"),
+                                    dict(user_id=b, daily=1, slot="Ужин")])
+        action = f"/meals/{row['id']}/portions"
+        first = self.api(action, version=row["version"], action="eat", amount=1,
+                         eat_for=a, saved_by_reminder=True)
+        self.assertEqual(first["remaining_g"], 325)
+        dinner = dict(version=row["version"], action="eat", amount=1, eat_for=b)
+        # На втором устройстве ещё открыт старый план. Повтор после обновления.
+        self.assertEqual(self.client.post(self.path + action, headers=second, json=dinner).status_code, 409)
+        current, = self.client.get(self.path + "/meals/leftovers", headers=second).raise_for_status().json()
+        self.assertEqual(current, first)
+        dinner["version"] = current["version"]
+        result = self.client.post(self.path + action, headers=second, json=dinner).raise_for_status().json()
+        self.assertEqual(result["eaten_by_today"], {str(a): 1, str(b): 1})
+        self.assertEqual(result["remaining_g"], 125)
+        report = self.api(self.endpoint)
+        self.assertEqual(report["week"]["planned"], 0)
+        self.assertEqual(report["eaten"]["grams"], 400)
+        self.assertEqual(report["near_expiry"]["grams"], 400)
+        self.assertEqual(report["saved_by_reminder"]["grams"], 200)
+        self.assertEqual(report["at_risk"]["grams"], 125)
+        self.assertEqual(report["eaten"]["grams"] + report["at_risk"]["grams"], 525)
+
     def test_dates_and_snapshot(self):
         from app.services.meal_progress import summarize
         today = date(2027, 1, 3)
