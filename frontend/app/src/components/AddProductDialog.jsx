@@ -208,6 +208,7 @@ export function AddProductDialog({
   const [pending, setPending] = useState(false)
   const [placeTouched, setPlaceTouched] = useState(isEdit)
   const [bestBeforeTouched, setBestBeforeTouched] = useState(isEdit)
+  const [unknownDate, setUnknownDate] = useState(isEdit && !editProduct.best_before)
   const [amountTouched, setAmountTouched] = useState(isEdit)
 
   useEffect(() => {
@@ -393,7 +394,7 @@ export function AddProductDialog({
         form.price.trim() === '' || (Number.isFinite(price) && price >= 0)
           ? ''
           : 'Цена должна быть числом не меньше нуля',
-      bestBefore: form.bestBefore ? '' : 'Укажите срок годности',
+      bestBefore: unknownDate || form.bestBefore ? '' : 'Укажите срок годности или отметьте, что он неизвестен',
       placeId: form.placeId ? '' : 'Выберите место хранения',
     }
   }
@@ -419,7 +420,7 @@ export function AddProductDialog({
         ...(!isEdit && { brand: form.brand?.trim() || null, package: packagePayload(form.pack) }),
         ...(isEdit && form.brand.trim() !== (editProduct.brand ?? '') && { brand: form.brand.trim() || null }),
         price: form.price.trim() === '' ? null : Number(form.price.replace(',', '.')),
-        best_before: form.bestBefore,
+        best_before: unknownDate ? null : form.bestBefore,
         // Без явного выбора места сервер берёт product.id_storage_place или эвристику.
         storage_place_id: placeTouched ? Number(form.placeId) : null,
         product_id: form.productId,
@@ -681,6 +682,13 @@ export function AddProductDialog({
             <label className="field__label" htmlFor="best-before">
               Срок годности
             </label>
+            <label><input type="checkbox" checked={unknownDate} onChange={e => {
+              setUnknownDate(e.target.checked)
+              setBestBeforeTouched(true)
+              update({bestBefore:''})
+              clearError('bestBefore')
+            }} /> Не знаю срок</label>
+            {unknownDate ? <p>Уточните дату перед приготовлением.</p> :
             <div className="field__control field__stepper">
               <button
                 className="stepper"
@@ -715,7 +723,7 @@ export function AddProductDialog({
               >
                 <PlusIcon />
               </button>
-            </div>
+            </div>}
             {errors.bestBefore && <p className="field__error">{errors.bestBefore}</p>}
           </div>
 

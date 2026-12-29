@@ -159,7 +159,8 @@ def base_stock(session: Session, group_id: int):
     for row in list_products(session, group_id):
         base = row["base_product_id"]
         scale = units.scale(row["unit"])
-        if row["needs_review"] or base is None or not scale or row["remaining"] <= 0 or row["best_before"] < today:
+        if (row["needs_review"] or base is None or not scale or row["remaining"] <= 0
+                or not row["best_before"] or row["best_before"] < today):
             continue
         unit, factor = scale
         key = (base, unit)
@@ -529,6 +530,8 @@ def _in_second_window(row) -> bool:
 
 def _reminder_stage(row) -> str | None:
     """Какое напоминание сейчас висит в колокольчике."""
+    if row["best_before"] is None:
+        return None
     if row.get("first_reminder_seen") is None and _in_first_window(row):
         return "first"
     if (

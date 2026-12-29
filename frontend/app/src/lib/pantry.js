@@ -26,6 +26,7 @@ export function soonThresholdOf(item) {
 
 export function statusOf(item) {
   const days = daysUntil(item.best_before)
+  if (!Number.isFinite(days)) return 'unknown'
 
   if (days < 0) {
     return 'expired'
@@ -137,6 +138,7 @@ function pluralDays(count) {
 
 export function badgeTextOf(item) {
   const days = daysUntil(item.best_before)
+  if (!Number.isFinite(days)) return 'Уточнить срок'
 
   if (days < 0) {
     return `Просрочен ${pluralDays(-days)}`
@@ -271,6 +273,7 @@ function hoursUntil(bestBefore) {
 
 export function deadlineText(item) {
   const days = daysUntil(item.best_before)
+  if (!Number.isFinite(days)) return 'Срок неизвестен'
 
   if (days < 0) {
     return `Просрочен ${-days} дн.`
@@ -285,6 +288,7 @@ export function deadlineText(item) {
 // Крупный счётчик справа: сколько дней осталось или сколько прошло с конца срока.
 export function deadlineCounter(item) {
   const days = daysUntil(item.best_before)
+  if (!Number.isFinite(days)) return { value: '?', label: 'уточнить', status: 'unknown' }
 
   if (days < 0) {
     return { value: -days, label: 'дн. назад', status: 'expired' }

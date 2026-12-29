@@ -591,7 +591,7 @@ def check_schema():
             assert "непустой журнал" in str(exc)
         else:
             raise AssertionError("Откат уничтожил бы журнал")
-        assert sql("SELECT version_num FROM alembic_version").scalar() == "0038"
+        assert sql("SELECT version_num FROM alembic_version").scalar() == "0039"
         url = f"/api/groups/{group}/meals"
         library = client.get(url+"/catalog", headers=headers).json()
         from app.routers.meals import Plan
@@ -801,6 +801,21 @@ def check_schema():
             reason="spoiled", quantity=50, expected=400)).status_code == 409
         assert check_shared()["remaining"] == 300 and check_shared()["needs_review"]
         print(schema, "shared stock conflict / review / stale waste OK", flush=True)
+        no_date = dict(name="Крупа без даты", category="Крупы и макароны", quantity=250, unit_id=gram,
+                       storage_place_id=1, best_before=None)
+        item = client.post(path+"/products",headers=headers,json=no_date)
+        assert item.status_code == 201 and item.json()["best_before"] is None, item.text
+        assert all(r["id"] != item.json()["id"] for r in client.get(path+"/reminders",headers=headers).json())
+        assert client.get(path+"/base-stock",headers=headers).status_code == 200
+        no_date_plan = client.post(url,headers=headers,json=dict(meal,planned_at="2031-04-08T12:00:00",
+            ingredients=[dict(name=no_date["name"],amount=50,unit="г")])).json()
+        use_lot = url+f"/{no_date_plan['id']}/consume?version=1"
+        assert client.post(use_lot,headers=headers,json={"amounts":[50]}).status_code == 409
+        response = client.patch(path+f"/products/{item.json()['id']}",headers=headers,
+            json=dict(no_date,best_before="2099-01-01"))
+        assert response.status_code == 200, response.text
+        assert client.post(use_lot,headers=headers,json={"amounts":[50]}).status_code == 200
+        print(schema,"unknown expiry / reminders / correction / consumption OK",flush=True)
         schedule = url + f"/recipes/{created.json()['id']}/schedule"
         batch = dict(dates=["2027-02-01","2027-02-03"], at="18:30", portions=4)
         def assign(payload):

@@ -260,7 +260,7 @@ class UserGroupProduct(Base):
     quantity: Mapped[Decimal] = mapped_column(Numeric, nullable=False)
     # Цена за всю позицию целиком, а не за единицу измерения.
     price: Mapped[Decimal | None] = mapped_column(Numeric)
-    best_before: Mapped[date] = mapped_column(Date, nullable=False)
+    best_before: Mapped[date | None] = mapped_column(Date, nullable=True)
     id_product_category: Mapped[int] = mapped_column(Integer, nullable=False)
     # В базе колонка создана как "Id_storage_place".
     id_storage_place: Mapped[int | None] = mapped_column("Id_storage_place", Integer)

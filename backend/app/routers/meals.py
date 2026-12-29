@@ -254,7 +254,7 @@ def consume(group_id: int, meal_id: int, version: int, body: Usage,
         base, factor = units.scale(item["unit"])
         left = required * factor
         candidates = [lot for lot in lots if not lot["needs_review"] and key(lot["product_name"]) == key(item["name"])
-                      and lot["best_before"] >= now.date() and units.scale(lot["unit"])
+                      and lot["best_before"] and lot["best_before"] >= now.date() and units.scale(lot["unit"])
                       and units.scale(lot["unit"])[0] == base and available[lot["id"]] > 0]
         if len({lot["id_product"] for lot in candidates}) > 1:
             raise HTTPException(409, "Уточните продукт в кладовой: " + item["name"])

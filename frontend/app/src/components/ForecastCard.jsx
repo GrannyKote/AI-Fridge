@@ -32,7 +32,7 @@ export function ForecastCard({ product }) {
           {[
             formatAmount(product),
             place,
-            `Годен до ${formatShortDate(product.best_before)}`,
+            status !== 'unknown' && `Годен до ${formatShortDate(product.best_before)}`,
           ]
             .filter(Boolean)
             .join(' · ')}
