@@ -1,8 +1,9 @@
 import { Fragment, lazy, Suspense } from 'react'
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { EntryPage } from './pages/EntryPage.jsx'
 import { AuthProvider } from './auth/AuthProvider.jsx'
 import { useAuth } from './auth/useAuth.js'
+import { guestDestination } from './auth/registration.js'
 import { ThemeProvider } from './theme/ThemeProvider.jsx'
 import LoginPage from './pages/LoginPage.jsx'
 import PantryPage from './pages/PantryPage.jsx'
@@ -47,9 +48,10 @@ function RequireAdmin({ children }) {
 }
 
 function RequireGuest({ children }) {
-  const { isAuthenticated, isAdmin, inviteCode } = useAuth()
-  const home = isAdmin ? '/admin/news' : inviteCode ? '/settings#family' : '/'
-  return isAuthenticated ? <Navigate to={home} replace /> : children
+  const { isAuthenticated, user, inviteCode } = useAuth()
+  const location = useLocation()
+  if (!isAuthenticated) return children
+  return <Navigate to={guestDestination(user, inviteCode, location)} replace />
 }
 
 export default function App() {

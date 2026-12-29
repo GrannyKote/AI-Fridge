@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { entries, entryVariant, trackEntry } from '../lib/entryExperiment.js'
 import { AuthLayout } from '../components/AuthLayout.jsx'
 import { FormAlert } from '../components/FormAlert.jsx'
@@ -16,7 +16,6 @@ import {
 export default function RegisterPage() {
   const { signUp, inviteCode } = useAuth()
   const variant = entryVariant(useLocation().search)
-  const navigate = useNavigate()
 
   const [login, setLogin] = useState('')
   const [password, setPassword] = useState('')
@@ -31,11 +30,13 @@ export default function RegisterPage() {
 
   async function handleSubmit(event) {
     event.preventDefault()
+    if (pending) return
     setFormError('')
 
     const nextErrors = {
       login: validateLogin(login),
-      password: validatePassword(password),
+      password: !password.trim() ? 'Введите пароль, а не только пробелы' :
+        password.length > 256 ? 'Максимум 256 символов' : validatePassword(password),
       passwordRepeat: validatePasswordRepeat(password, passwordRepeat),
     }
     setErrors(nextErrors)
@@ -46,10 +47,9 @@ export default function RegisterPage() {
 
     setPending(true)
     try {
-      const account = await signUp(login, password)
+      // RequireGuest handles the redirect once the account becomes active.
+      await signUp(login.trim(), password)
       trackEntry(variant,'registered')
-      const next = inviteCode ? '/settings#family' : variant === 'plan' ? '/shopping' : '/'
-      navigate(account.is_admin ? '/admin/news' : next, { replace: true })
     } catch (error) {
       setFormError(error.message)
     } finally {
@@ -60,7 +60,8 @@ export default function RegisterPage() {
   return (
     <AuthLayout
       title="Регистрация"
-      subtitle={entries[variant]?.subtitle || 'Создайте аккаунт, чтобы следить за продуктами'}
+      subtitle={inviteCode ? 'После регистрации вы сможете проверить приглашение в семью.' :
+        entries[variant]?.subtitle || 'После регистрации откроется пример без записи в вашу кладовую и список покупок. Его можно пропустить.'}
       backTo={variant ? '/start?variant='+variant : '/login'}
     >
       <form className="form" onSubmit={handleSubmit} noValidate>
@@ -72,7 +73,7 @@ export default function RegisterPage() {
             clearError('login')
           }}
           error={errors.login}
-          hint="Латиница, цифры и знаки . _ -"
+          hint="От 3 до 20 символов: латиница, цифры и знаки . _ -"
           placeholder="Например, ivan.petrov"
           autoComplete="username"
           autoCapitalize="none"
