@@ -36,6 +36,19 @@ def seed(c, password):
     stored = c.get(path+"/purchase/versions").json()[0]
     assert datetime.fromisoformat(stored.pop("approved_at")) == datetime.fromisoformat(approved.pop("approved_at"))
     assert stored == approved
+    units = {u["name"]:u["id"] for u in c.get("/api/units").json()}
+    for name, unit, until in [
+        ("Рис басмати","г","2099-05-01"), ("Гречка","г",None),
+        ("Помидоры","г","2099-05-01"), ("Моцарелла","г","2099-05-01"),
+        ("Базилик","г","2099-05-01"), ("Оливковое масло","мл","2099-05-01")
+    ]:
+        c.post(path+"/products", json=dict(name=name, category="Прочее", quantity=500,
+            unit_id=units[unit], storage_place_id=1, price=100, best_before=until)).raise_for_status()
+    library = c.get(path+"/meals/catalog").json()
+    assert len(library) == 500
+    # (250 + 150 + 10 + 15) × 100 / 500 / 2
+    assert next(d for d in library if d["id"] == 79)["cost"]["per_portion"] == 42.5
+    assert next(d for d in library if d["id"] == 34)["cost"]["per_portion"] is None
 
 
 if __name__ == "__main__":
