@@ -36,9 +36,10 @@ export function ProgressDetails({ progress }) {
         </Link>
       </section>
       <section>
-        <h3>Помощник: {name}</h3>
+        <h3>Уровень {level} · {name}</h3>
         <p>Готовок за всё время: {cooked}. {next
-          ? 'Для уровня «' + next.name + '» нужно ' + next.threshold + '.'
+          ? 'Следующий уровень «' + next.name + '» при ' + next.threshold + ' ' +
+            (next.threshold === 1 ? 'подтверждённой готовке.' : 'подтверждённых готовках.')
           : 'Открыт высший уровень!'}</p>
         {next && <progress aria-label={'Готовки до уровня «' + next.name + '»'} max={next.threshold} value={cooked} />}
         <ul aria-label="Достижения семьи">
