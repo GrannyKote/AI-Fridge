@@ -5,6 +5,13 @@ from app.services.recognition import preview, Unreadable
 
 
 class ReceiptServiceRows(TestCase):
+    def test_codes_only_removed_from_product_name(self):
+        self.assertEqual(preview("receipt", "[М+] Мол паст 900 мл 120,00")["items"][0]["name"], "Молоко паст")
+        for raw in ("[М+] Молоко 3,2% 900 мл 120,00", "Артикул 12345 Молоко 3,2% 900 мл 120,00",
+                    "4601234567893 Молоко 3,2% 900 мл 120,00"):
+            row, = preview("receipt", raw)["items"]
+            self.assertEqual(row, dict(name="Молоко 3,2%", raw=raw, quantity=900, unit="мл", price=120))
+
     def test_payment_noise_never_becomes_food(self):
         for text in ("Экономия 10,00", "Баланс баллов 120,00", "ОКРУГЛЕНИЕ 0,01",
                      "Банковская карта 50,00", "ВСЕГО 50,00", "Всего: 2 шт",

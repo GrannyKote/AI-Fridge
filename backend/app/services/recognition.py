@@ -8,6 +8,7 @@ from uuid import uuid4
 from .receipt_names import alias_key, parse_line
 from .receipt_formulas import discount_line, line_discount
 from .receipt_tables import rebuild_tables
+from .receipt_title import clean_title
 from .units import scale
 
 
@@ -321,7 +322,7 @@ def _item(raw, label, *, total_hint=None):
                 else:
                     unit = quantity = None
     if not label:
-        name = _receipt_name(name)
+        name = _receipt_name(clean_title(name))
     # Receipt headings and OCR noise without a price or measured quantity are not purchases.
     if not label and quantity is None and price is None:
         return None
