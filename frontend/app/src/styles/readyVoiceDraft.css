@@ -1,0 +1,19 @@
+.ready-voice { margin-block: 8px; min-width: 0; overflow-wrap: anywhere }
+.ready-voice summary { color: var(--accent-ink); padding-block: 12px; min-height: 44px }
+.ready-voice textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 6px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-size: 16px;
+  color: var(--text);
+  background: var(--surface);
+  resize: vertical;
+}
+.ready-voice-preview { background: var(--green-soft); padding: 12px; border-radius: var(--radius-sm); margin-top: 10px }
+.ready-voice-preview button:first-of-type { background: var(--green); color: var(--on-accent) }
+.ready-voice [role=alert] { color: var(--red) }
