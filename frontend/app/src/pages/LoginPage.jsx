@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { AuthLayout } from '../components/AuthLayout.jsx'
 import { focusInvalidField } from '../lib/focusInvalidField.js'
 import { FormAlert } from '../components/FormAlert.jsx'
@@ -10,7 +10,6 @@ import { hasErrors, validateRequired } from '../lib/validation.js'
 
 export default function LoginPage() {
   const { signIn, inviteCode } = useAuth()
-  const navigate = useNavigate()
   const fromStart = useLocation().state?.fromStart && !inviteCode
 
   const [login, setLogin] = useState('')
@@ -39,8 +38,8 @@ export default function LoginPage() {
 
     setPending(true)
     try {
-      const account = await signIn(login, password)
-      navigate(account.is_admin ? '/admin/news' : inviteCode ? '/settings#family' : '/', { replace: true })
+      // После входа RequireGuest выберет раздел по роли или приглашению.
+      await signIn(login, password)
     } catch (error) {
       setFormError(error.message)
     } finally {

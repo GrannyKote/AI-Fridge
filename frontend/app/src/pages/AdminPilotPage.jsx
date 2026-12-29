@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { request } from '../api/client.js'
+import { useAuth } from '../auth/useAuth.js'
 import { AdminShell } from '../components/AdminShell.jsx'
 import '../styles/pilot.css'
 
@@ -46,6 +47,7 @@ export function Cohort({ data }) {
 }
 
 export default function AdminPilotPage() {
+  const { user } = useAuth()
   const [cohorts, setCohorts] = useState(null)
   const [error, setError] = useState('')
   const [refresh, setRefresh] = useState(0)
@@ -66,6 +68,9 @@ export default function AdminPilotPage() {
   const loading = !cohorts && !error
   return <AdminShell title="Пилот">
     <div className="pilot-card">
+      {user.admin_role === 'analyst' && (
+        <p className="pilot-note">Группы менее 5 семей со стартом скрыты.</p>
+      )}
       <p>Каждая семья учитывается один раз на этапе. Этапы связаны по позиции из меню до покупки. Волны и версии показаны отдельно.</p>
       <p className="pilot-note">Это контроль сбора данных, а не итоговая оценка гипотез.</p>
       <label>Волна

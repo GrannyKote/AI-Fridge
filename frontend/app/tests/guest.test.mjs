@@ -16,7 +16,7 @@ test('После гостевого примера нет повтора, при
   assert.equal(hasSeenGuestExample(), true)
   assert.equal(guestDestination({}, '', registration), '/')
   assert.equal(guestDestination({}, 'code', registration), '/settings#family')
-  assert.equal(guestDestination({is_admin:true}, 'code', registration), '/admin/news')
+  assert.equal(guestDestination({id:1, is_admin:true, admin_role:'owner'}, 'code', registration), '/admin/news')
   assert.equal(guestDestination({}, '', {...registration, search:'?variant=plan'}), '/shopping')
 })
 

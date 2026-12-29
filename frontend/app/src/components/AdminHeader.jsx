@@ -1,4 +1,5 @@
 import { useAuth } from '../auth/useAuth.js'
+import { roleName } from '../auth/adminAccess.js'
 import { LogoutIcon } from './icons.jsx'
 
 export function AdminHeader() {
@@ -7,7 +8,10 @@ export function AdminHeader() {
   return (
     <header className="app-header">
       <div className="topbar">
-        <h1 className="topbar__name">{user.login}</h1>
+        <div className="admin-account">
+          <strong className="topbar__name">{user.login}</strong>
+          <span>{roleName(user.admin_role)} · № {user.id}</span>
+        </div>
 
         <div className="topbar__actions">
           <button

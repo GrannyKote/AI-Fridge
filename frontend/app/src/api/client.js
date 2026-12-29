@@ -192,9 +192,22 @@ export const adminNewsApi = {
 }
 
 export const adminUsersApi = {
-  list: () => request('/admin/users'),
+  list: (signal) => request('/admin/users', { signal }),
+  changeRole: (userId, adminRole, expectedRole, reason) =>
+    request(`/admin/users/${userId}/role`, {
+      method: 'PATCH',
+      body: { admin_role: adminRole, expected_role: expectedRole, reason },
+    }),
   setPassword: (userId, password) =>
     request(`/admin/users/${userId}/password`, { method: 'PATCH', body: { password } }),
+}
+
+export const adminAuditApi = {
+  list: (beforeId, signal) => {
+    const query = new URLSearchParams({ limit: '30' })
+    if (beforeId != null) query.set('before_id', beforeId)
+    return request(`/admin/audit?${query}`, { signal })
+  },
 }
 
 export const adminFeedbackApi = {

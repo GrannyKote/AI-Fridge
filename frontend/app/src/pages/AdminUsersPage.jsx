@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { adminUsersApi } from '../api/client.js'
+import { useAuth } from '../auth/useAuth.js'
+import { roleName, roleNames } from '../auth/adminAccess.js'
 import { AdminShell } from '../components/AdminShell.jsx'
 import { AdminUserPasswordDialog } from '../components/AdminUserPasswordDialog.jsx'
+import { AdminUserRoleDialog } from '../components/AdminUserRoleDialog.jsx'
 import '../styles/dialog.css'
 
 const registeredAtFormatter = new Intl.DateTimeFormat('ru-RU', {
@@ -20,28 +23,70 @@ function formatRegisteredAt(value) {
   return Number.isNaN(date.getTime()) ? value : registeredAtFormatter.format(date)
 }
 
+export function UserRow({ item, currentId, onRole, onPassword }) {
+  const self = item.id === currentId
+  const knownRole = item.admin_role === null || Object.hasOwn(roleNames, item.admin_role)
+
+  return (
+    <li className="admin-users__item">
+      <div className="admin-users__main">
+        <strong className="admin-users__login">{item.login}</strong>
+        <time className="admin-users__time" dateTime={item.datetime_registered ?? undefined}>
+          {formatRegisteredAt(item.datetime_registered)}
+        </time>
+      </div>
+      <span className="admin-users__role">
+        № {item.id} · {roleName(item.admin_role)}{self && ' · Это вы'}
+      </span>
+      {!self && (
+        <div className="admin-users__actions">
+          {knownRole && (
+            <button className="btn btn--ghost" type="button" aria-haspopup="dialog"
+              onClick={() => onRole(item)}>
+              {item.admin_role === null ? 'Назначить роль' : 'Изменить роль'}
+            </button>
+          )}
+          <button className="btn btn--ghost" type="button" aria-haspopup="dialog"
+            onClick={() => onPassword(item)}>
+            Сменить пароль
+          </button>
+        </div>
+      )}
+    </li>
+  )
+}
+
 export default function AdminUsersPage() {
+  const { user } = useAuth()
   const [items, setItems] = useState([])
+  const [refresh, setRefresh] = useState(0)
   const [state, setState] = useState('loading')
   const [error, setError] = useState('')
   const [passwordUser, setPasswordUser] = useState(null)
+  const [roleUser, setRoleUser] = useState(null)
   const [toast, setToast] = useState('')
 
-  const load = useCallback(async () => {
+  function reload() {
+    setRoleUser(null)
     setState('loading')
-    try {
-      setItems(await adminUsersApi.list())
-      setError('')
-      setState('ready')
-    } catch (loadError) {
-      setError(loadError.message)
-      setState('error')
-    }
-  }, [])
+    setRefresh(n => n + 1)
+  }
 
   useEffect(() => {
-    load()
-  }, [load])
+    const controller = new AbortController()
+    const { signal } = controller
+    adminUsersApi.list(signal).then(data => {
+      if (signal.aborted) return
+      setItems(data)
+      setError('')
+      setState('ready')
+    }).catch(loadError => {
+      if (signal.aborted) return
+      setError(loadError.message)
+      setState('error')
+    })
+    return () => controller.abort()
+  }, [refresh])
 
   useEffect(() => {
     if (!toast) {
@@ -58,7 +103,7 @@ export default function AdminUsersPage() {
       {state === 'error' && (
         <div className="pantry__message">
           <p>{error}</p>
-          <button className="btn btn--ghost" type="button" onClick={load}>
+          <button className="btn btn--ghost" type="button" onClick={reload}>
             Повторить
           </button>
         </div>
@@ -71,26 +116,23 @@ export default function AdminUsersPage() {
       {state === 'ready' && items.length > 0 && (
         <ul className="news__list admin-users__list">
           {items.map((item) => (
-            <li className="admin-users__item" key={item.id}>
-              <div className="admin-users__main">
-                <span className="admin-users__login">{item.login}</span>
-                <time
-                  className="admin-users__time"
-                  dateTime={item.datetime_registered ?? undefined}
-                >
-                  {formatRegisteredAt(item.datetime_registered)}
-                </time>
-              </div>
-              <button
-                className="btn btn--ghost admin-users__password-btn"
-                type="button"
-                onClick={() => setPasswordUser(item)}
-              >
-                Сменить пароль
-              </button>
-            </li>
+            <UserRow key={item.id} item={item} currentId={user.id}
+              onRole={setRoleUser} onPassword={setPasswordUser} />
           ))}
         </ul>
+      )}
+
+      {roleUser != null && (
+        <AdminUserRoleDialog
+          user={roleUser}
+          onClose={() => setRoleUser(null)}
+          onRefresh={reload}
+          onSaved={updated => {
+            setItems(list => list.map(item => item.id === updated.id ? updated : item))
+            setRoleUser(null)
+            setToast(updated.admin_role === null ? 'Роль отозвана' : 'Роль сохранена')
+          }}
+        />
       )}
 
       {passwordUser != null && (
