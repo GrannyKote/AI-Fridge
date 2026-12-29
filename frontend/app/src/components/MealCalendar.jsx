@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { mealsApi, shoppingApi } from '../api/client.js'
 import { RecipeSchedule } from './RecipeSchedule.jsx'
 import { DishCatalog } from './DishCatalog.jsx'
@@ -7,6 +7,8 @@ import { draftKey, readDraft, writeDraft } from '../lib/formDraft.js'
 import { DraftChoice } from './DraftChoice.jsx'
 import { MealWeek } from './MealWeek.jsx'
 import { CookingHistory } from './CookingHistory.jsx'
+import { MealExtras } from './MealExtras.jsx'
+import { mealPayload, recipeCopy } from '../lib/mealEditor.js'
 import { selectedMeals } from '../lib/calendarDays.js'
 import { recipeText } from '../lib/recipeText.js'
 import { Replenishment } from './Replenishment.jsx'
@@ -142,6 +144,32 @@ function RecipeImport({onApply, locked, text, setText}) {
   </details>
 }
 
+function RecipeDetails({row}) {
+  if (!row.photo && !row.instructions) return null
+  return <details>
+    <summary>{[row.photo && 'Фото',row.instructions && 'Как приготовить'].filter(Boolean).join(' · ')}</summary>
+    {row.photo && <img loading="lazy" src={row.photo} alt={row.name} style={{maxWidth:'100%',height:'auto'}} />}
+    {row.instructions && <p style={{whiteSpace:'pre-wrap'}}>{row.instructions}</p>}
+  </details>
+}
+
+function FamilyRecipes({recipes, onChoose}) {
+  const [query,setQuery] = useState('')
+  const matches = recipes.filter(r => r.name.toLowerCase().includes(query.trim().toLowerCase()))
+  return <details>
+    <summary>Мои рецепты · {recipes.length}</summary>
+    <label>Название рецепта<input type="search" value={query} onChange={e => setQuery(e.target.value)} /></label>
+    <small>Изменения в копии не затронут исходный рецепт.</small>
+    {!matches.length && <p>Рецептов с таким названием нет.</p>}
+    {matches.map(row => <article key={row.meal_id}>
+      <strong>{row.name}</strong>
+      <small>Порций: {row.portions} · №{row.meal_id}</small>
+      <RecipeDetails row={row} />
+      <button type="button" onClick={() => onChoose(row)}>В план с правками</button>
+    </article>)}
+  </details>
+}
+
 export function MealCalendar(props) {
   const { user } = useAuth()
   const scope = draftKey(user, props.groupId, 'meal')
@@ -152,12 +180,18 @@ function CalendarEditor({ groupId, onAdd, storageKey, defaultOpen = false, initi
   const [start, setStart] = useState(() => day(0))
   const [end, setEnd] = useState(() => day(6))
   const [selected, selectDay] = useState('')
-  const [draft, edit] = useState(null)
+  const [draft, showDraft] = useState(null)
+  const currentDraft = useRef(null)
+  function edit(value) {
+    currentDraft.current = value
+    showDraft(value)
+  }
   const [savedDraft, setSavedDraft] = useState(() => readDraft(storageKey))
   const [storageError, setStorageError] = useState(false)
   const [catalogOpen, setCatalogOpen] = useState(initialCatalogOpen)
   function setDraft(value) {
-    const next = typeof value === 'function' ? value(draft) : value
+    if (typeof value === 'function' && !currentDraft.current) return
+    const next = typeof value === 'function' ? value(currentDraft.current) : value
     setStorageError(!writeDraft(storageKey, next))
     setSavedDraft(next)
     edit(next)
@@ -199,14 +233,7 @@ function CalendarEditor({ groupId, onAdd, storageKey, defaultOpen = false, initi
     try {
       if (cancel) await mealsApi.cancel(groupId, row)
       else {
-        await mealsApi.save(groupId, row, {
-          name: row.name.trim(), portions: Number(row.portions), planned_at: row.planned_at,
-          base_portions: Number(row.base_portions || row.portions),
-          ingredients: (row.ingredients || []).map(i => ({
-            ...i, amount: i.amount === '' || i.amount == null ? null : Number(i.amount),
-          })),
-          save_recipe: !!row.save_recipe,
-        })
+        await mealsApi.save(groupId, row, mealPayload(row))
         const target = row.planned_at.slice(0, 10)
         if (!start || !end || target < start || target > end) range(target,target)
         if (selected) selectDay(target)
@@ -244,7 +271,8 @@ function CalendarEditor({ groupId, onAdd, storageKey, defaultOpen = false, initi
       {!draft.id && recipes.length > 0 && <label>Из моих рецептов
         <select value="" onChange={e => {
           const r = recipes.find(x => x.meal_id === Number(e.target.value))
-          if (r) setDraft({...r, planned_at:draft.planned_at})
+          if (r && (!savedDraft || window.confirm('Заменить текущий черновик копией рецепта?')))
+            setDraft(recipeCopy(r,draft.planned_at))
         }}>
           <option value="">Выберите рецепт</option>
           {recipes.map(r => <option key={r.meal_id} value={r.meal_id}>{r.name} · №{r.meal_id}</option>)}
@@ -276,6 +304,7 @@ function CalendarEditor({ groupId, onAdd, storageKey, defaultOpen = false, initi
       <div><button type="button" onClick={() => setDraft({...draft,
         base_portions:draft.base_portions || draft.portions,
         ingredients:[...(draft.ingredients || []), {name:'', amount:'', unit:'г'}]})}>Добавить ингредиент</button></div>
+      <MealExtras groupId={groupId} draft={draft} setDraft={setDraft} />
       {!!draft.ingredients?.length && !recipes.some(r => r.meal_id === draft.id) &&
         <label><input type="checkbox" checked={!!draft.save_recipe}
           onChange={e => setDraft({...draft, save_recipe:e.target.checked})} />Сохранить как новый рецепт</label>}
@@ -294,6 +323,8 @@ function CalendarEditor({ groupId, onAdd, storageKey, defaultOpen = false, initi
         onClick={() => setCatalogOpen(true)}>Выбрать из каталога</button>}
       <button disabled={busy || !start || !end || start > end}
         onClick={() => {setCatalogOpen(false); edit({name:'', planned_at:(selected || start)+'T18:00', portions:2})}}>Добавить вручную</button>
+      {!!recipes.length && start && end && start <= end && <FamilyRecipes recipes={recipes}
+        onChoose={row => { setCatalogOpen(false); setDraft(recipeCopy(row,(selected || start)+'T18:00')) }} />}
       </>}
       {!!recipes.length && start && end && start <= end && <RecipeSchedule groupId={groupId}
         key={start + end} recipes={recipes} start={start} end={end} onSaved={notifyPurchaseChanged} />}
@@ -301,6 +332,7 @@ function CalendarEditor({ groupId, onAdd, storageKey, defaultOpen = false, initi
       {visible?.map(row => <article key={row.id}>
         <strong>{row.name}{row.cancelled && ' · Отменено'}</strong>
         <p>{describe(row)}</p>
+        <RecipeDetails row={row} />
         {row.ingredients?.map((i,n) => <small key={n}>{i.name}: {row.amounts[n] == null
           ? 'уточните количество' : row.amounts[n].toLocaleString('ru-RU', {maximumFractionDigits:6}) + ' ' + i.unit}</small>)}
         {row.version > 1 && <small>Исходно: {row.original.name}, {describe(row.original)}</small>}
