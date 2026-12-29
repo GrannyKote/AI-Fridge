@@ -1,0 +1,87 @@
+.ap-editor,
+.ap-editor fieldset,
+.ap-box,
+.ap-box label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+
+.ap-editor fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ap-box {
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.ap-box h2 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.ap-box p,
+.ap-box label,
+.ap-box details {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.ap-box summary {
+  cursor: pointer;
+  color: var(--accent-ink);
+  padding: 10px 0;
+}
+
+.ap-box label { gap: 4px; }
+.ap-editor .ap-warning { color: var(--red); }
+
+.ap-box form,
+.ap-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ap-box input,
+.ap-box select {
+  min-height: var(--target);
+  border-radius: 10px;
+  padding: 8px 10px;
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 1rem;
+}
+
+.ap-box input { flex: 1 1 190px; }
+.ap-actions .btn { flex: 1 1 auto; font-size: var(--text-sm); padding: 8px; }
+
+.ap-comparison {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 12px;
+}
+
+.ap-recognition {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+  background: var(--green-soft);
+  border-radius: 10px;
+  padding: 12px;
+  font-size: var(--text-sm);
+}
