@@ -1,20 +1,21 @@
-import { Fragment } from 'react'
+import { Fragment, lazy, Suspense } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { EntryPage } from './pages/EntryPage.jsx'
 import { AuthProvider } from './auth/AuthProvider.jsx'
 import { useAuth } from './auth/useAuth.js'
 import { ThemeProvider } from './theme/ThemeProvider.jsx'
-import AdminFeedbackPage from './pages/AdminFeedbackPage.jsx'
-import AdminNewsPage from './pages/AdminNewsPage.jsx'
-import AdminUsersPage from './pages/AdminUsersPage.jsx'
-import ForecastPage from './pages/ForecastPage.jsx'
 import LoginPage from './pages/LoginPage.jsx'
-import MealMenuPage from './pages/MealMenuPage.jsx'
 import PantryPage from './pages/PantryPage.jsx'
 import RegisterPage from './pages/RegisterPage.jsx'
-import SettingsPage from './pages/SettingsPage.jsx'
-import ShoppingPage from './pages/ShoppingPage.jsx'
 import TodayPage from './pages/TodayPage.jsx'
+
+const AdminFeedbackPage = lazy(() => import('./pages/AdminFeedbackPage.jsx'))
+const AdminNewsPage = lazy(() => import('./pages/AdminNewsPage.jsx'))
+const AdminUsersPage = lazy(() => import('./pages/AdminUsersPage.jsx'))
+const ForecastPage = lazy(() => import('./pages/ForecastPage.jsx'))
+const MealMenuPage = lazy(() => import('./pages/MealMenuPage.jsx'))
+const SettingsPage = lazy(() => import('./pages/SettingsPage.jsx'))
+const ShoppingPage = lazy(() => import('./pages/ShoppingPage.jsx'))
 
 function RequireUser({ children }) {
   const { user, isAuthenticated, isAdmin } = useAuth()
@@ -55,6 +56,7 @@ export default function App() {
     <ThemeProvider>
       <AuthProvider>
         <BrowserRouter>
+          <Suspense fallback={<p className="content" role="status">Открываем раздел…</p>}>
           <Routes>
             <Route path="/start" element={<RequireGuest><EntryPage /></RequireGuest>} />
             <Route path="/" element={<RequireUser><TodayPage /></RequireUser>} />
@@ -134,6 +136,7 @@ export default function App() {
             />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+          </Suspense>
         </BrowserRouter>
       </AuthProvider>
     </ThemeProvider>
