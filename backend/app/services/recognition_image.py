@@ -6,6 +6,7 @@ from threading import BoundedSemaphore
 
 from PIL import Image, ImageOps
 
+from . import appearance
 from .recognition import Unreadable
 
 
@@ -21,13 +22,13 @@ class Unsupported(Exception):
     pass
 
 
-def _decode(data):
+def _decode(data, *, rgb=False):
     try:
         with Image.open(BytesIO(data), formats=["JPEG", "PNG", "WEBP"]) as source:
             if source.width * source.height > 16_000_000 or getattr(source, "is_animated", False):
                 raise Unsupported("Нужен один кадр до 16 мегапикселей.")
             source.thumbnail((2600, 2600))
-            image = ImageOps.exif_transpose(source).convert("L")
+            image = ImageOps.exif_transpose(source).convert("RGB" if rgb else "L")
             image.info.clear()
             return image
     except (Image.DecompressionBombError, OSError, SyntaxError, ValueError) as exc:
@@ -73,6 +74,18 @@ def read_image(mode, data):
     if not _SLOTS.acquire(blocking=False):
         raise Unavailable("Распознавание занято. Повторите через несколько секунд.")
     try:
+        if mode == "appearance":
+            model = appearance.session()
+            if model is None:
+                raise Unavailable("Локальная модель не установлена. Используйте фото этикетки или ручной ввод.")
+            image = _decode(data, rgb=True)
+            try:
+                candidate = appearance.classify(image, model)
+            except Exception as exc:  # Native ONNX errors are not necessarily RuntimeError.
+                raise Unavailable("Локальная модель недоступна. Используйте ручной ввод.") from exc
+            if not candidate:
+                raise Unreadable("Нет уверенного совпадения. Снимите один фрукт или овощ крупнее.")
+            return candidate
         image = _decode(data)
         return _codes(image, mode) if mode in ("qr", "barcode") else _ocr(image)
     finally:

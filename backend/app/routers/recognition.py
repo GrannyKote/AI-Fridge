@@ -7,12 +7,18 @@ from fastapi.responses import JSONResponse
 from starlette.datastructures import UploadFile
 
 from ..dependencies import require_group_member
+from ..services import appearance
 from ..services.recognition import Unreadable, preview
 from ..services.recognition_image import MAX_BYTES, Unavailable, Unsupported, read_image
 
 
 router = APIRouter(prefix="/api/groups/{group_id}/recognition", tags=["recognition"],
                    dependencies=[Depends(require_group_member)])
+
+
+@router.get("/status")
+def status():
+    return JSONResponse({"appearance": appearance.session() is not None}, headers={"Cache-Control": "no-store"})
 
 
 @router.post("/{mode}", openapi_extra={"requestBody": {
@@ -25,7 +31,8 @@ router = APIRouter(prefix="/api/groups/{group_id}/recognition", tags=["recogniti
         "oneOf": [{"required": ["file"]}, {"required": ["text"]}],
     }}},
 }})
-async def recognize(mode: Literal["qr", "barcode", "receipt", "expiry", "product"], request: Request):
+async def recognize(mode: Literal["qr", "barcode", "receipt", "expiry", "product", "appearance"],
+                    request: Request):
     """Send a multipart form with one file (JPEG/PNG/WebP) OR one text field."""
     length = request.headers.get("content-length", "")
     if not length.isdecimal() or len(length) > 12:
@@ -37,6 +44,8 @@ async def recognize(mode: Literal["qr", "barcode", "receipt", "expiry", "product
         if (len(form.multi_items()) != 1 or
                 not (isinstance(file, UploadFile) or isinstance(text, str))):
             raise HTTPException(422, "Передайте только файл или только текст.")
+        if mode == "appearance" and not file:
+            raise HTTPException(422, "Для распознавания по виду нужно фото одного продукта.")
         if file:
             data = await file.read(MAX_BYTES + 1)
             if len(data) > MAX_BYTES:

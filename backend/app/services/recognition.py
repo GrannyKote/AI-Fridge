@@ -168,6 +168,10 @@ def preview(mode, text, *, photo=None):
     elif mode == "product":
         result.update(source="label", items=_items(text, True),
                       warning="Прочитан только текст этикетки. Внешний вид продукта не распознаётся.")
+    elif mode == "appearance" and photo:
+        result.update(items=[dict(name=text, raw=text, quantity=None, unit=None, price=None)],
+                      warning="Предположение по виду одного продукта. Модель знает лишь часть фруктов "
+                              "и овощей. Проверьте название и укажите количество вручную.")
     elif mode == "receipt":
         if photo:
             result["operation_id"] = "receipt_" + sha256(photo).hexdigest()[:32]
