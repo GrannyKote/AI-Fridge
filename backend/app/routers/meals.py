@@ -18,6 +18,7 @@ from decimal import Decimal
 from ..models import DishTemplate, DishIngredient, Meal, StockReview, UserGroup, UserGroupProduct, UserGroupProductConsumption
 from ..services import dish_cost, ledger, pantry, units
 from ..services.nutrition import nutrition
+from ..services import weekly, shopping
 
 router = APIRouter(prefix="/api/groups/{group_id}/meals", tags=["meals"],
                    dependencies=[Depends(require_group_member)])
@@ -124,6 +125,19 @@ def view(row):
                for i in data.get("ingredients", [])]
     return dict(id=row.id, version=row.version, cancelled=row.cancelled, cooked=bool(row.consumption),
                 original=row.original, amounts=amounts, **data)
+
+
+@router.post("/week")
+def week(group_id: int, body: weekly.Week, session: Session = Depends(get_session),
+         user_id: int = Depends(current_user_id)):
+    try:
+        return weekly.process(session, group_id, user_id, body)
+    except shopping.OperationConflict as error:
+        session.rollback()
+        raise HTTPException(409, str(error)) from error
+    except ValueError as error:
+        session.rollback()
+        raise HTTPException(422, str(error)) from error
 
 
 @router.get("/catalog")

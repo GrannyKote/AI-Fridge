@@ -134,7 +134,7 @@ def get_purchase(session: Session, group_id: int, item_id: int):
 
 
 def create_purchase(
-    session: Session, group_id: int, payload: PurchaseCreate, user_id: int
+    session: Session, group_id: int, payload: PurchaseCreate, user_id: int, *, commit=True
 ):
     unit = session.get(UnitOfMeasurement, payload.unit_id)
     if unit is None:
@@ -196,6 +196,9 @@ def create_purchase(
     ).limit(1)) is None:
         _event(session, purchase, "first_line_added", f"list_{purchase.id}")
     session.add(item)
+    if not commit:
+        session.flush()
+        return item
     session.commit()
 
     return get_purchase(session, group_id, item.id)
