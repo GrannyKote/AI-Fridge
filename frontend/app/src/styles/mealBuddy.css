@@ -9,15 +9,15 @@ svg.meal-buddy {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .meal-buddy__pot {
+  .meal-buddy:not(.meal-buddy--quiet) .meal-buddy__pot {
     transform-origin: 46px 84px;
     animation: buddy-hop 780ms ease-in-out 2;
   }
-  .meal-buddy__spoon {
+  .meal-buddy:not(.meal-buddy--quiet) .meal-buddy__spoon {
     transform-origin: 81px 55px;
     animation: buddy-wave 520ms ease-in-out 3;
   }
-  .meal-buddy__eyes {
+  .meal-buddy:not(.meal-buddy--quiet) .meal-buddy__eyes {
     transform-origin: 46px 55px;
     animation: buddy-blink 2s ease-in-out 2;
   }

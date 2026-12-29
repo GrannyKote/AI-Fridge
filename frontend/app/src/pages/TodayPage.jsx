@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { mealsApi, pantryApi, shoppingApi } from '../api/client.js'
 import { MealBuddy } from '../components/MealBuddy.jsx'
+import { FamilyProgress } from '../components/FamilyProgress.jsx'
 import { portionsText } from '../lib/servings.js'
 import { useReadyMeals } from '../lib/useReadyMeals.js'
 import '../styles/servings.css'
@@ -125,6 +126,7 @@ export default function TodayPage() {
                   </div>
                 </>}
               </TodaySection>
+              <FamilyProgress groupId={groupId} today={mealDate} />
               <TodaySection section="stock" title="Кладовая" path="/pantry"
                 groupId={groupId} date={date} icon={<FridgeIcon />}>
                 {({ total, alerts }) => <>
