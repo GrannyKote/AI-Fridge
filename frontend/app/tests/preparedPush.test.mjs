@@ -183,3 +183,65 @@ test('Обработчик игнорирует чужие данные, исп�
   assert.equal(d.shown.length, 1)
   assert.equal(d.opened.length, 1)
 })
+
+test('Закрытый запрос разрешения не создаёт подписку; проверка статуса не повторяет запрос', async t => {
+  const d = device(t)
+  d.answer = 'default'
+  await assert.rejects(enablePush(user, await pushStatus(user)), /Разрешение не дано/)
+  assert.ok((await pushStatus(user)).key)
+  assert.equal(d.prompts, 1)
+  assert.equal(d.subscribed, false)
+  assert.equal(d.calls.some(call => call.method === 'POST'), false)
+})
+
+test('Старый обработчик не даёт включить уведомления до обновления приложения', async t => {
+  const d = device(t)
+  d.worker.registration.active.postMessage = (_, [port]) => {
+    port.postMessage('prepared-push:v0')
+    port.close()
+  }
+  const status = await pushStatus(user)
+  assert.match(status.message, /Обновите приложение/)
+  await assert.rejects(enablePush(user, status))
+  assert.equal(d.prompts, 0)
+  assert.equal(d.calls.length, 0)
+})
+
+test('Смена семьи после подписки: старый push и клик игнорируются даже после новой привязки', async t => {
+  const d = device(t)
+  runInNewContext(await readFile(new URL('../public/prepared-push.js', import.meta.url), 'utf8'), {self:d.worker})
+  const push = id => d.fire('push', {data:{json:() => ({tag:'prepared-expiry', binding_id:id})}})
+  await enablePush(user, await pushStatus(user))
+  await push(binding)
+  const old = d.shown[0]
+  d.current = other
+  await leavePushProfile(user, other)
+  assert.equal(d.closed, true)
+  assert.equal(d.marker, null)
+  assert.equal(d.subscribed, false)
+  assert.equal(d.calls.at(-1).path, '/api/groups/3/push/unsubscribe')
+  assert.ok((await pushStatus(other)).key)
+  assert.equal(d.subscribed, false)
+  d.binding = 'b'.repeat(32)
+  await enablePush(other, await pushStatus(other))
+  await push(binding)
+  await d.fire('notificationclick', {notification:{...old, close() {}}})
+  assert.equal(d.shown.length, 1)
+  assert.deepEqual(d.opened, [])
+  await push(d.binding)
+  assert.equal(d.shown.length, 2)
+  assert.equal(d.shown[1].data.binding, d.binding)
+})
+
+test('После отключения без ответа API старое сообщение не показывается и не открывает календарь', async t => {
+  const d = device(t)
+  runInNewContext(await readFile(new URL('../public/prepared-push.js', import.meta.url), 'utf8'), {self:d.worker})
+  await enablePush(user, await pushStatus(user))
+  const message = {tag:'prepared-expiry', binding_id:binding}
+  d.offline = true
+  await assert.rejects(disablePush(user), /не подтвердил/)
+  await d.fire('push', {data:{json:() => message}})
+  await d.fire('notificationclick', {notification:{tag:message.tag, data:{binding}, close() {}}})
+  assert.deepEqual(d.shown, [])
+  assert.deepEqual(d.opened, [])
+})
