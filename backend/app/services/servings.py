@@ -40,8 +40,10 @@ class ServingPlan(BaseModel):
             return fallback
         return (self.total_g + self.serving_g - 1) // self.serving_g
 
-    def stock(self, count, until, now):
-        if count and (not until or until < now.date()):
+    def stock(self, count, until, now, *, existing=False):
+        if count and not until:
+            raise HTTPException(422, "Укажите срок годности")
+        if count and not existing and until < now.date():
             raise HTTPException(422, "Укажите срок годности не раньше сегодняшней даты")
         if self.count(count) != count:
             raise HTTPException(422, "Проверьте вес и число порций")
@@ -82,7 +84,7 @@ def adjust(stock, body, now, user_id):
     if body.action == "count":
         if body.amount and stock.get("remaining_g") and not body.total_g:
             raise HTTPException(422, "Укажите оставшийся вес и размер порции")
-        updated = body.stock(body.amount, body.best_before, now)
+        updated = body.stock(body.amount, body.best_before, now, existing=True)
         # Старый клиент меняет остаток, но не должен снимать личные назначения.
         if "allocations" not in body.model_fields_set and stock.get("allocations"):
             if "daily" in body.model_fields_set and body.daily != stock["daily"]:
@@ -99,9 +101,10 @@ def adjust(stock, body, now, user_id):
         if body.action == "eat":
             if stock.get("allocations") and body.eat_for not in {p["user_id"] for p in stock["allocations"]}:
                 raise HTTPException(422, "Выберите участника личного плана")
-            if (event["best_before"] or "") < now.date().isoformat():
-                raise HTTPException(409, "Срок неизвестен или уже прошёл")
-            if body.saved_by_reminder and (date.fromisoformat(event["best_before"]) - now.date()).days > 1:
+            # Срок влияет на рекомендации, но не запрещает записать факт приёма пищи.
+            if not event["best_before"]:
+                raise HTTPException(409, "Срок неизвестен. Уточните дату в карточке блюда")
+            if body.saved_by_reminder and (date.fromisoformat(event["best_before"]) - now.date()).days not in (0, 1):
                 raise HTTPException(422, "Срок годности должен истекать сегодня или завтра")
             event.update(eat_for=body.eat_for, saved_by_reminder=body.saved_by_reminder)
         updated = dict(stock, remaining=left - body.amount)

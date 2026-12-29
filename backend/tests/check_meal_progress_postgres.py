@@ -52,6 +52,26 @@ class ProgressTest(unittest.TestCase):
         self.assertEqual(after["lifetime"], dict(cooked=0, eaten=0))
         self.assertEqual(after["eaten"]["portions"], 0)
 
+    def test_expired_meal_is_loggable_but_not_a_reminder_save(self):
+        yesterday = str(self.day - timedelta(days=1))
+        row = self.api("/meals/prepared", name="Каша", total_g=325, serving_g=200,
+                       best_before=yesterday)
+        path = f"/meals/{row['id']}/portions"
+        body = dict(version=row["version"], action="eat", amount=1)
+        failed = self.client.post(self.path + path, headers=self.auth, json=dict(body, saved_by_reminder=True))
+        self.assertEqual(failed.status_code, 422)
+        result = self.api(path, **body)
+        self.assertEqual((result["best_before"], result["remaining_g"], result["eaten_today"]),
+                         (yesterday, 125, 1))
+        self.assertEqual(self.client.post(self.path + path, headers=self.auth, json=body).status_code, 409)
+        self.api(path, action="discard", amount=1, version=result["version"])
+        final, = self.api("/meals/leftovers?include_today=true")
+        self.assertEqual((final["remaining"], final["eaten_today"], final["discarded_today"]), (0, 1, 1))
+        report = self.api(self.endpoint)
+        self.assertEqual((report["eaten"]["grams"], report["discarded"]["grams"]), (200, 125))
+        for key in ("at_risk", "near_expiry", "saved_by_reminder"):
+            self.assertEqual(report[key]["portions"], 0)
+
     def test_prepared_and_partial(self):
         row = self.api("/meals/prepared", name="Суп", total_g=650, serving_g=300,
                        best_before=str(self.day + timedelta(days=1)))

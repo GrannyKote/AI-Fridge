@@ -58,8 +58,6 @@ class Leftovers(unittest.TestCase):
         self.db.commit()
         row, = leftovers(1, self.db, include_today=True)
         self.assertEqual((row["discarded_today"], row["eaten_today"]), (0, 0))
-        with self.assertRaises(HTTPException):
-            self.change(4, "eat", 1)
         self.change(4, "discard", 1)
         row, = leftovers(1, self.db, include_today=True)
         self.assertEqual((row["discarded_today"], row["eaten_today"]), (1, 0))
@@ -68,14 +66,16 @@ class Leftovers(unittest.TestCase):
         self.assertEqual(leftovers(2,self.db),[])
         with self.assertRaises(HTTPException):
             self.change(2,"count",1,group=2)
-        for until in [None,"2002-01-01"]:
-            with self.assertRaises(HTTPException):
-                self.change(2,"count",2,until)
-            self.meal.consumption = dict(self.meal.consumption,
-                                         portions=dict(remaining=2, best_before=until))
-            self.db.commit()
-            with self.assertRaises(HTTPException):
-                self.change(2,"eat",1)
+        with self.assertRaises(HTTPException):
+            self.change(2,"count",2,None)
+        self.meal.consumption = dict(self.meal.consumption, portions=dict(remaining=2, best_before=None))
+        self.db.commit()
+        with self.assertRaises(HTTPException):
+            self.change(2,"eat",1)
+        self.change(2,"count",2,"2002-01-01")
+        row = self.change(3,"eat",1)
+        self.assertEqual((row["remaining"], row["eaten_today"], row["discarded_today"]), (1, 1, 0))
+        self.assertEqual(self.meal.consumption["portions"]["changes"][-1]["best_before"], "2002-01-01")
         self.meal.consumption = None
         self.db.commit()
         self.assertEqual(leftovers(1,self.db),[])
@@ -108,9 +108,11 @@ class Leftovers(unittest.TestCase):
                     dict(total_g=600, serving_g=True), dict(slot="abc")]:
             with self.assertRaises(ValueError):
                 Usage(amounts=[20], best_before="2099-01-01", **bad)
+        with self.assertRaises(ValueError):
+            Prepared(name="Каша", total_g=600, serving_g=200)
         with self.assertRaises(HTTPException):
-            prepared(3, Prepared(name="Каша", total_g=600, serving_g=200,
-                                 best_before="2020-11-17"), self.db)
+            Usage(amounts=[10], best_before="2020-11-17").stock(
+                1, datetime(2020, 11, 17).date(), datetime(2020, 11, 18))
         self.assertEqual(leftovers(3, self.db), [])
 
     def test_personal_schedule_shared_weight_and_history(self):

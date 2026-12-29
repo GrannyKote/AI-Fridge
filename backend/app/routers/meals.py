@@ -280,7 +280,7 @@ def prepared(group_id: int, body: Prepared, session: Session = Depends(get_sessi
     check_serving_members(session, group_id, {p.user_id for p in body.allocations})
     now = datetime.now(ZoneInfo("Europe/Moscow"))
     count = body.count(0)
-    stock = body.stock(count, body.best_before, now)
+    stock = body.stock(count, body.best_before, now, existing=True)
     planned = now.replace(tzinfo=None)
     data = Plan(name=body.name, portions=count, planned_at=planned).snapshot()
     row = Meal(group_id=group_id, planned_at=planned, original=data, current=data, version=1,
