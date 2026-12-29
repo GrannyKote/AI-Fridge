@@ -239,6 +239,7 @@ export const feedbackApi = {
 }
 
 export const shoppingApi = {
+  planNeeds: (g,start,end) => request('/groups/' + g + '/purchase/plan-needs?' + new URLSearchParams({start,end})),
   versions: g => request('/groups/'+g+'/purchase/versions'),
   approve: (g,id,ids) => request('/groups/'+g+'/purchase/'+id+'/approve',
     {method:'POST',body:{pending_ids:ids}}),

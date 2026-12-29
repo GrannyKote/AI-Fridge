@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { mealsApi } from '../api/client.js'
+import { mealsApi, shoppingApi } from '../api/client.js'
 import { RecipeSchedule } from './RecipeSchedule.jsx'
 import { DishCatalog } from './DishCatalog.jsx'
 import { useAuth } from '../auth/useAuth.js'
@@ -10,11 +10,12 @@ import { CookingHistory } from './CookingHistory.jsx'
 import { selectedMeals } from '../lib/calendarDays.js'
 import { recipeText } from '../lib/recipeText.js'
 import { Replenishment } from './Replenishment.jsx'
-import { mealNeeds, shortage, purchaseDraft } from '../lib/mealNeeds.js'
+import { mealNeeds, purchaseDraft } from '../lib/mealNeeds.js'
+import { planSupply } from '../lib/planSupply.js'
 import { notifyPurchaseChanged, usePurchaseChanged } from '../lib/purchaseEvents.js'
 import '../styles/meals.css'
 
-function StockCheck({ groupId, group, history, onSaved, onAdd }) {
+function StockCheck({ groupId, group, history, projection, onSaved, onAdd }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   async function save(event) {
@@ -43,15 +44,16 @@ function StockCheck({ groupId, group, history, onSaved, onAdd }) {
     return (r.changed ? 'Данные изменились, было: ' : 'Подтверждено: ') +
       r.amount + ' ' + r.unit + (r.best_before ? ' до ' + r.best_before : '')
   }
-  const result = shortage(group, history[0], day(0))
+  const result = planSupply(group, history[0], day(0), projection)
   return <>
-    <p>{result.reason || ('Учтено: ' + result.used.toLocaleString('ru-RU') + ' ' + group.unit +
+    <p>{result.reason || ((result.automatic ? 'По данным кладовой: ' : 'Учтено: ') +
+      result.used.toLocaleString('ru-RU',{maximumFractionDigits:6}) + ' ' + group.unit +
       ' · Докупить: ' + result.missing.toLocaleString('ru-RU', {maximumFractionDigits:6}) + ' ' + group.unit)}</p>
     {result.missing > 0 && <button onClick={() => onAdd(purchaseDraft(group, result.missing))}>
       В список покупок
     </button>}
     <details>
-    <summary>{label(history[0])} · Сверить</summary>
+    <summary>{result.automatic ? 'Сверить вручную' : label(history[0]) + ' · Сверить'}</summary>
     <form onSubmit={save}>
       <small>Для расчёта, без изменения кладовой. Если продукта нет, укажите 0.</small>
       <label>В наличии, {group.unit}<input type="number" name="amount" min="0" step="any" /></label>
@@ -66,7 +68,7 @@ function StockCheck({ groupId, group, history, onSaved, onAdd }) {
   </>
 }
 
-function Needs({ rows, groupId, reviews, onSaved, onAdd }) {
+function Needs({ rows, groupId, reviews, projection, onSaved, onAdd }) {
   const { needs, incomplete } = mealNeeds(rows)
   const show = (n, u) => n == null ? 'уточните количество' :
     n.toLocaleString('ru-RU', {maximumFractionDigits:6}) + ' ' + u
@@ -78,7 +80,7 @@ function Needs({ rows, groupId, reviews, onSaved, onAdd }) {
       <p>{g.name}: {show(g.total,g.unit)}</p>
       {g.incompatible && <small>Разные единицы: уточните пересчёт</small>}
       {g.parts.map((p,n) => <small key={n}>{p.meal} · {p.date.split('-').reverse().join('.')} · {show(p.amount,g.unit)}</small>)}
-      <StockCheck groupId={groupId} group={g} onSaved={onSaved} onAdd={onAdd}
+      <StockCheck groupId={groupId} group={g} projection={projection} onSaved={onSaved} onAdd={onAdd}
         history={reviews.filter(r => r.unit === g.unit && r.name.trim().replace(/\s+/g,' ').toLowerCase() === g.key)} />
     </div>)}
   </article>
@@ -163,6 +165,7 @@ function CalendarEditor({ groupId, onAdd, storageKey, defaultOpen = false, initi
   const [rows, setRows] = useState(null)
   const [recipes, setRecipes] = useState([])
   const [reviews, setReviews] = useState([])
+  const [projection, setProjection] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [revision, refresh] = useState(0)
@@ -179,6 +182,10 @@ function CalendarEditor({ groupId, onAdd, storageKey, defaultOpen = false, initi
   useEffect(() => {
     if (!open || !start || !end || start > end) return
     let active = true
+    setProjection(null)
+    shoppingApi.planNeeds(groupId,start,end).then(data => {
+      if (active) setProjection(data)
+    }).catch(() => { /* При недоступности подсказки остаётся ручная сверка. */ })
     Promise.all([mealsApi.list(groupId, start, end), mealsApi.recipes(groupId),
       mealsApi.reviews(groupId)]).then(([data, saved, checks]) => {
       if (active) { setRows(data); setRecipes(saved); setReviews(checks) }
@@ -306,7 +313,7 @@ function CalendarEditor({ groupId, onAdd, storageKey, defaultOpen = false, initi
           }}>Отменить блюдо</button>
         </div>}
       </article>)}
-      {rows && <Needs rows={rows} groupId={groupId} reviews={reviews} onAdd={onAdd}
+      {rows && <Needs rows={rows} groupId={groupId} reviews={reviews} projection={projection} onAdd={onAdd}
         onSaved={notifyPurchaseChanged} />}
       {rows && <Replenishment groupId={groupId} reviews={reviews} today={day(0)} onAdd={onAdd}
         onSaved={notifyPurchaseChanged} />}
