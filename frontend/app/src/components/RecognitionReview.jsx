@@ -3,7 +3,7 @@ import { request } from '../api/client.js'
 import { useAuth } from '../auth/useAuth.js'
 import {
   captureItems, forgetCorrection, importProblem, measures, memoryKey, mergeImport, pantryImport,
-  proposeLine, readCorrections, rememberCorrections, suggestPlace,
+  proposeLine, readCorrections, rememberCorrections, searchBaseNames, suggestPlace,
 } from '../lib/importReview.js'
 import { receiptCheck } from '../lib/receiptCheck.js'
 import { RecognitionInput } from './RecognitionInput.jsx'
@@ -29,7 +29,30 @@ function categoryPatch(category, categorySource = 'manual') {
   return {category, categorySource, categoryHint:'', categorySuggested:false, categoryAmbiguous:false}
 }
 
-function ImportLine({line, number, issue, rows, pantry, places, categories, products, patch, forget}) {
+function NameSearch({names,choose}) {
+  const [query,setQuery] = useState('')
+  const matches = searchBaseNames(names,query)
+  const panel = useRef(null)
+  return <details ref={panel}>
+    <summary>Найти в словаре</summary>
+    <label className="field">
+      <span>Первые буквы слова</span>
+      <input className="field__input" value={query} maxLength={50} autoComplete="off" placeholder="Например, фил"
+        onChange={e=>setQuery(e.target.value)} />
+    </label>
+    {query.trim().length >= 2 && !matches.length && <small role="status">Нет совпадений. Введите название вручную.</small>}
+    <div className="scan__modes">
+      {matches.map(name=><button key={name} type="button" className="btn btn--ghost" onClick={()=>{
+        choose(name)
+        setQuery('')
+        panel.current.open=false
+        panel.current.querySelector('summary').focus()
+      }}>{name}</button>)}
+    </div>
+  </details>
+}
+
+function ImportLine({line, number, issue, rows, pantry, places, categories, products, patch, forget, names}) {
   function match(target) {
     const row = rows.find(r => String(r.id) === target)
     patch(row ? {target, name:row.name, suggestedName:'', ...categoryPatch(row.category,'plan'), placeId:row.placeId, hint:'Из списка', distinct:false}
@@ -67,6 +90,8 @@ function ImportLine({line, number, issue, rows, pantry, places, categories, prod
         </label>
         {line.suggestedName && <button type="button" className="btn btn--ghost"
           onClick={() => correct({name:line.suggestedName})}>Использовать «{line.suggestedName}»</button>}
+        {line.receiptLine && names.length > 0 && <NameSearch names={names}
+          choose={name=>correct({name,...(line.categorySource !== 'manual' && categoryPatch('',''))})} />}
         <Options label="Категория" useName options={categories} value={line.category} change={category => correct(categoryPatch(category))} />
       </>}
       <div className="scan__pair">
@@ -146,6 +171,7 @@ export function RecognitionReview({
   })
   const [receipt,setReceipt] = useState(null)
   const [papers,setPapers] = useState([])
+  const [names,setNames] = useState([])
   const [receiptId,setReceiptId] = useState(null)
   const [operation] = useState(newKey)
   const [warning,setWarning] = useState('')
@@ -180,6 +206,7 @@ export function RecognitionReview({
     } else {
       append(captureItems(result))
       if (result.mode === 'receipt') {
+        if (Array.isArray(result.base_names)) setNames(result.base_names)
         const paper = {total:result.receipt_total, prices:result.items.map(item => item.price)}
         setPapers(current => [...current,paper])
         if (!receiptId) setReceiptId(result.operation_id)
@@ -271,7 +298,7 @@ export function RecognitionReview({
       </div>
       <BulkChanges places={places} categories={categories} pantry={pantry}
         apply={values => setLines(lines.map(line => line.checked ? {...line,...values(line)} : line))} />
-      {lines.map((line,index) => <ImportLine key={index} line={line} number={index+1} issue={issues[index]}
+      {lines.map((line,index) => <ImportLine key={index} line={line} number={index+1} issue={issues[index]} names={names}
         rows={rows} pantry={pantry} categories={categories} products={products} places={places}
         patch={values => patch(index,values)} forget={() => {
           if (forgetCorrection(key,line.memoryId)) patch(index,{remembered:false,remember:false})

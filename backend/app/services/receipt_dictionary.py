@@ -65,6 +65,12 @@ def _load():
         return {}
 
 
+@lru_cache(maxsize=1)
+def base_names() -> tuple[str, ...]:
+    """Offer only reviewed names, not the alias keys or any receipt data."""
+    return tuple(sorted({name.capitalize() for name in _load().values()}))
+
+
 def suggest_name(name: str) -> str | None:
     """Suggest a single base name for an already parsed receipt item. Fail closed."""
     if not isinstance(name, str) or not 1 <= len(name) <= 512 or "\n" in name or "\r" in name:

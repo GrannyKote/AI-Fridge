@@ -1,6 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {captureItems, proposeLine, pantryImport} from '../src/lib/importReview.js'
+import {captureItems, proposeLine, pantryImport, searchBaseNames} from '../src/lib/importReview.js'
+
+test('Ручной поиск по началу слова не угадывает по одной букве и не выдаёт больше пяти вариантов',()=>{
+  const names=['Куриное филе','Молоко','Свёкла','Тофу']
+  assert.deepEqual(searchBaseNames(names,'ф'),[])
+  assert.deepEqual(searchBaseNames(names,'  ФИЛ '),['Куриное филе'])
+  assert.deepEqual(searchBaseNames(names,'све'),['Свёкла'])
+  assert.deepEqual(searchBaseNames(names,'куриное фи'),['Куриное филе'])
+  assert.deepEqual(searchBaseNames(names,'иле'),[])
+  assert.equal(searchBaseNames(Array(8).fill('Молоко'),'мо').length,5)
+})
 
 const ctx={rows:[],products:[],places:[],corrections:[],pantry:true,categories:[]}
 const [item]=captureItems({mode:'receipt',items:[{name:'Филе куриное',raw:'Филе куриное 1 кг 300,00',

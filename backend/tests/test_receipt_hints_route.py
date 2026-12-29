@@ -18,7 +18,13 @@ class Hints(unittest.TestCase):
                 item = result.json()["items"][0]
                 self.assertIn("Филе куриное", item["raw"])
                 if mode == "receipt":
+                    names = result.json()["base_names"]
+                    self.assertEqual(len(names), 263)
+                    self.assertEqual(names, sorted(set(names)))
+                    self.assertIn("Куриное филе", names)
+                    self.assertNotIn("Филе куриное", names)
                     self.assertEqual(item["name"], "Филе куриное")
                     self.assertEqual(item["suggested_name"], "Куриное филе")
                 else:
+                    self.assertNotIn("base_names", result.json())
                     self.assertNotIn("suggested_name", item)

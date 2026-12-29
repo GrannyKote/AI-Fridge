@@ -132,6 +132,14 @@ function planMatches(rows, name, item, exactOnly) {
     ? matches : []
 }
 
+export function searchBaseNames(names, query) {
+  const fold = value => normalize(value).replaceAll('ё','е')
+  const key = fold(query)
+  if (key.length < 2) return []
+  return names.filter(name => fold(name).split(' ').some(word => word.startsWith(key)) ||
+    fold(name).startsWith(key)).slice(0,5)
+}
+
 export function proposeLine(item, {rows, products, places, corrections, pantry, categories}) {
   const memoryId = item.barcode ? 'barcode:' + item.barcode : item.name?.trim() ? 'name:' + normalize(item.name) : ''
   const known = corrections.find(entry => entry.key === memoryId)
@@ -146,6 +154,7 @@ export function proposeLine(item, {rows, products, places, corrections, pantry, 
     : row?.placeId ? {placeId:row.placeId, hint:'Из списка'} : suggestPlace(name,suggestion.category,places,products)
   return {
     name:row?.name || name, ...suggestion, ...place, raw:item.raw || '', memoryId,
+    receiptLine:item.captureMode === 'receipt' && !item.manual && !item.barcode,
     suggestedName:item.captureMode === 'receipt' && !item.manual && !item.barcode &&
       !known && !matches.length && typeof item.suggested_name === 'string'
       ? item.suggested_name : '',
