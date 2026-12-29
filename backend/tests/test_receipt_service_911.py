@@ -5,6 +5,17 @@ from app.services.recognition import preview, Unreadable
 
 
 class ReceiptServiceRows(TestCase):
+    def test_ocr_receipt_footer_with_decorations(self):
+        for footer in ("*** Сумма НДС 10% = 8,80", "1 - СУММА БЕЗ НДС 80,00",
+                       ">> Оплата картой 65,00", "СБП: сумма оплаты 160,00",
+                       "ТЕРМ.: безналичными = 80,00", "№3 НДС20% 20,00",
+                       "Секция 1: итого к оплате 105,00", "A ИTOГO 125,00"):
+            with self.subTest(footer=footer), self.assertRaises(Unreadable):
+                preview("receipt", footer)
+        for item in ("Шоколад Карта 100 г 99,00", "Конфеты Итого 50,00",
+                     "Кофе без НДС 10% 250 г 120,00", "Сок наличный 90,00"):
+            self.assertEqual(preview("receipt", item)["items"][0]["raw"], item)
+
     def test_codes_only_removed_from_product_name(self):
         self.assertEqual(preview("receipt", "[М+] Мол паст 900 мл 120,00")["items"][0]["name"], "Молоко паст")
         for raw in ("[М+] Молоко 3,2% 900 мл 120,00", "Артикул 12345 Молоко 3,2% 900 мл 120,00",
