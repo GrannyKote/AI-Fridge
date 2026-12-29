@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { request } from '../api/client.js'
 import { useAuth } from '../auth/useAuth.js'
 import {
@@ -7,6 +7,7 @@ import {
 } from '../lib/importReview.js'
 import { receiptCheck } from '../lib/receiptCheck.js'
 import { receiptIssues } from '../lib/receiptQuality.js'
+import { editedReceiptFields, reviewClock } from '../lib/reviewTime.js'
 import { ReceiptQualityHint, ReceiptQualitySummary } from './ReceiptQuality.jsx'
 import { RecognitionInput } from './RecognitionInput.jsx'
 import { FormAlert } from './FormAlert.jsx'
@@ -189,6 +190,19 @@ export function RecognitionReview({
   const [confirm,setConfirm] = useState(false)
   const [busy,setBusy] = useState(false)
   const heading = useRef(null)
+  const clock = useRef(null)
+  const [seconds,setSeconds] = useState(null)
+  const timing = seconds !== null
+  useEffect(() => {
+    if (!timing || confirm) return
+    const visibility = () => clock.current?.mark(!document.hidden)
+    visibility()
+    document.addEventListener('visibilitychange',visibility)
+    return () => document.removeEventListener('visibilitychange',visibility)
+  },[timing,confirm])
+  function activity() {
+    if (!confirm && !document.hidden) clock.current?.mark()
+  }
   const selected = lines.filter(line => line.checked)
   const issues = lines.map(line => line.checked ? importProblem(line,lines,rows,pantry) : '')
   const hints = receiptIssues(lines)
@@ -199,7 +213,12 @@ export function RecognitionReview({
   function append(items) {
     if (lines.length + items.length > 500) throw new Error('Допустимо до 500 строк. Разделите ввод на части.')
     const context = {rows,products,places,categories,corrections:readCorrections(key),pantry}
-    const added = items.map(item => proposeLine(item,context))
+    const added = items.map(item => {
+      const line = proposeLine(item,context)
+      if (!line.receiptLine) return line
+      const {name,quantity,unit,price} = line
+      return {...line,initialFields:{name,quantity,unit,price}}
+    })
     setLines(current => [...current,...added])
   }
 
@@ -242,6 +261,7 @@ export function RecognitionReview({
     if (busy || !selected.length || hasErrors || tooMany) return
     setError('')
     if (pantry && !confirm) {
+      if (clock.current) setSeconds(clock.current.mark(false))
       setConfirm(true)
       heading.current?.focus()
       return
@@ -267,7 +287,7 @@ export function RecognitionReview({
       onBusy?.(false)
     }
   }
-  return <div className="scan">
+  return <div className="scan" onPointerDown={activity} onKeyDown={activity} onChange={activity} onScrollCapture={activity}>
     {!confirm && !initialItems && !(receiptOnly && receiptId) && <RecognitionInput key={initialMode} groupId={groupId} initialMode={initialMode} onResult={capture}
       receiptOnly={receiptOnly}
       attachedReceipt={!!attachedReceipt} hasReceipt={!!(receiptId || attachedReceipt)} />}
@@ -277,6 +297,7 @@ export function RecognitionReview({
       {warning && <p>{warning}</p>}
       {receiptOnly && receiptId && !confirm && <strong>Строк в черновике: {lines.length}. Выберите товары для кладовой.</strong>}
       {confirm && <strong>Проверьте партии перед зачислением</strong>}
+      {confirm && timing && <p>Сверка: {seconds} с. Изменено полей чека: {editedReceiptFields(lines)}.</p>}
     </div>
     {!confirm && expiry && <div className="scan__line">
       <label className="field">Прочитан срок<input type="date" className="field__input" value={expiry}
@@ -297,6 +318,13 @@ export function RecognitionReview({
     {!!lines.length && !confirm && <>
       <p>Отметьте нужные товары. Сверьте строки с оригиналом: возможны пропуски и повторы.</p>
       <ReceiptQualitySummary issues={hints} />
+      {pantry && papers.length > 0 && <label className="scan__check">
+        <input type="checkbox" checked={timing} onChange={event => {
+          clock.current = event.target.checked ? reviewClock() : null
+          setSeconds(event.target.checked ? 0 : null)
+        }} />
+        Замерить время сверки с этого момента. Результат только на этом экране.
+      </label>}
       <div className="scan__modes">
         <button type="button" className="btn btn--ghost" onClick={() => setLines(lines.map(l => ({...l, checked:true})))}>
           Отметить все
