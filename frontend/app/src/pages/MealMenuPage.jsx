@@ -5,6 +5,7 @@ import { useAuth } from '../auth/useAuth.js'
 import { AddPurchaseDialog } from '../components/AddPurchaseDialog.jsx'
 import { AppHeader } from '../components/AppHeader.jsx'
 import { MealCalendar } from '../components/MealCalendar.jsx'
+import { Leftovers } from '../components/Leftovers.jsx'
 import { PantryDock } from '../components/PantryDock.jsx'
 import { CartIcon } from '../components/icons.jsx'
 import { displayProductName } from '../lib/pantry.js'
@@ -17,6 +18,7 @@ export default function MealMenuPage() {
   const groupId = user.groups?.[0]?.id
   const [search] = useSearchParams()
   const catalog = search.get('catalog') === '1'
+  const ready = search.get('ready') === '1'
   const planner = search.get('stock') === '1' ? 'stock' : search.get('week') === '1' ? 'week' : ''
   const [toast, setToast] = useToast()
   const [draft, setDraft] = useState(null)
@@ -41,7 +43,12 @@ export default function MealMenuPage() {
       <div className="pantry__app">
         <AppHeader onToast={setToast} />
         <main className="content">
+          {groupId && <nav className="ready-tabs" aria-label="Разделы меню">
+            <Link to="/menu" aria-current={!ready ? 'page' : undefined}>План готовки</Link>
+            <Link to="/menu?ready=1" aria-current={ready ? 'page' : undefined}>Что съесть</Link>
+          </nav>}
           {!groupId ? <p role="alert">Для планирования нужна семейная группа.</p> :
+            ready ? <Leftovers groupId={groupId} initialAdd={search.get('add') === '1'} /> :
             <MealCalendar key={`${groupId}:${catalog}:${planner}`} groupId={groupId} onAdd={openPurchase}
               defaultOpen initialCatalogOpen={catalog} allowPlanner initialPlanner={catalog ? '' : planner} />}
           <Link className="btn btn--ghost" to="/shopping"><CartIcon />Перейти к покупкам</Link>

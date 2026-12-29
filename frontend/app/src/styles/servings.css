@@ -1,0 +1,64 @@
+.ready-tabs, .ready-days {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 4px;
+}
+.ready-tabs {
+  background: var(--surface-2);
+  padding: 4px;
+  border-radius: var(--radius);
+}
+.ready-tabs a {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  color: var(--muted);
+  text-decoration: none;
+  font-weight: 600;
+  border-radius: var(--radius-sm);
+}
+.ready-tabs [aria-current] {
+  background: var(--surface);
+  color: var(--accent-ink);
+  box-shadow: 0 1px 4px #082a1614;
+}
+.ready h2, .ready h3 { margin: 0; font-size: 18px }
+.ready h3 { margin-block: 16px 6px; font-size: 16px }
+.ready-line, .ready-controls, .ready-buddy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ready-line { justify-content: space-between; flex-wrap: wrap }
+.ready-line b { color: var(--accent-ink); font-variant-numeric: tabular-nums }
+.ready-line strong, .ready-line div { min-width: 0 }
+.ready-controls { align-items: end; flex-wrap: wrap; margin-bottom: 12px }
+.ready-controls label { margin: 0; width: 70px }
+.ready button { min-height: 44px; margin: 4px 0 0; padding-inline: 12px; font-weight: 600 }
+.ready button + button { margin-left: 4px }
+.ready button.ready-action { color: var(--on-accent); background: var(--green) }
+.ready-buddy { margin-block: 12px; background: var(--green-soft); padding: 12px; border-radius: var(--radius-sm) }
+.ready-buddy svg.meal-buddy { width: 60px }
+.ready-buddy p, .ready-form small, .ready-item small, .ready p { font-size: 14px }
+.ready .ready-warning { color: var(--yellow); background: var(--yellow-soft); padding: 10px; border-radius: 10px }
+.ready .expired { color: var(--red); background: var(--red-soft) }
+.ready-form, .ready-week {
+  padding-block: 14px;
+  border-bottom: 1px solid var(--border);
+}
+.ready-week .ready-line button { background: transparent; min-width: 40px; padding-inline: 6px; margin: 0 }
+.ready-week .ready-line button:first-child, .ready-week .ready-line button:last-child { font-size: 22px }
+.ready-days { grid-template-columns: repeat(7,minmax(0,1fr)) }
+.ready .ready-days button { margin: 0; padding: 8px 0; background: var(--surface-2); font-size: 13px }
+.ready-days b { display: block; font-size: 17px; margin: 3px 0 }
+.ready .ready-days [aria-pressed=true] { color: var(--surface); background: var(--accent-ink) }
+.ready-days i { display:block; width:6px; height:6px; margin:auto; border-radius:50% }
+.ready-days .has-food { background: currentColor }
+.ready-entry { border-top: 1px solid var(--border); padding-block: 6px }
+.ready-schedule { display:flex; flex-wrap:wrap; gap:6px; margin-block:12px }
+.ready-schedule span { color: var(--accent-ink); background: var(--green-soft); font-size: 14px; border-radius: 8px; padding: 5px 8px }
+.ready .meals-range { grid-template-columns: repeat(auto-fit,minmax(min(120px,100%),1fr)) }
+.today-grid .today-ready { grid-column: 1 / -1 }
+.today-ready .ready-buddy { margin: 0; background: transparent; padding: 0 }
+.today-ready li span.ready-risk { flex-basis: 100%; color: var(--yellow) }
+.today-ready li span.ready-risk.expired { color: var(--red) }

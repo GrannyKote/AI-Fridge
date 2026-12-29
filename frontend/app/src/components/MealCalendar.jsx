@@ -7,7 +7,8 @@ import { draftKey, readDraft, writeDraft } from '../lib/formDraft.js'
 import { DraftChoice } from './DraftChoice.jsx'
 import { MealWeek } from './MealWeek.jsx'
 import { CookingHistory } from './CookingHistory.jsx'
-import { Leftovers } from './Leftovers.jsx'
+import { ServingFields } from './ServingFields.jsx'
+import { servingInput } from '../lib/servings.js'
 import { WeeklyPlanner } from './WeeklyPlanner.jsx'
 import { Link } from 'react-router-dom'
 import { MealExtras } from './MealExtras.jsx'
@@ -96,10 +97,11 @@ function Cook({row, groupId}) {
   const [error, setError] = useState('')
   async function confirm(event) {
     event.preventDefault()
-    const amounts = new FormData(event.currentTarget).getAll('amount')
+    const values = new FormData(event.currentTarget)
+    const amounts = values.getAll('amount')
     setBusy(true)
     try {
-      await mealsApi.cook(groupId, row, amounts)
+      await mealsApi.cook(groupId, row, amounts, servingInput(values))
       notifyPurchaseChanged()
     } catch (e) { setError(e.message) }
     finally { setBusy(false) }
@@ -112,6 +114,7 @@ function Cook({row, groupId}) {
         <input type="number" name="amount" required min="0" step="any" defaultValue={row.amounts[n] ?? ''} />
       </label>)}
       {error && <p role="alert">{error}</p>}
+      <ServingFields planned={row.portions} />
       <button disabled={busy}>Подтвердить расход</button>
     </form>
   </details>
@@ -304,7 +307,6 @@ function CalendarEditor({ groupId, onAdd, storageKey, defaultOpen = false, initi
       selected={selected} rows={rows} onSelect={selectDay} onRange={range} />}
     {open && !draft && start && end && start <= end && <CookingHistory groupId={groupId}
       start={selected || start} end={selected || end} revision={revision} />}
-    {open && allowPlanner && <Leftovers groupId={groupId} />}
     </>}
     {error && <p role="alert">{error} <button disabled={photoBusy || busy} onClick={() => {
       edit(null); setError(''); refresh(v => v + 1)
@@ -388,7 +390,8 @@ function CalendarEditor({ groupId, onAdd, storageKey, defaultOpen = false, initi
         {row.ingredients?.map((i,n) => <small key={n}>{i.name}: {row.amounts[n] == null
           ? 'уточните количество' : row.amounts[n].toLocaleString('ru-RU', {maximumFractionDigits:6}) + ' ' + i.unit}</small>)}
         {row.version > 1 && <small>Исходно: {row.original.name}, {describe(row.original)}</small>}
-        {row.cooked && <p>Приготовлено · Расход учтён</p>}
+        {row.cooked && <p>{row.prepared_only ? 'Добавлено без списания продуктов' : 'Приготовлено · Расход учтён'}
+          {' · '}<Link to="/menu?ready=1">Готовые блюда и порции</Link></p>}
         {!row.cancelled && !row.cooked && <div>
           {!!row.ingredients?.length && <Cook key={row.version} row={row} groupId={groupId} />}
           <button disabled={busy || !!savedDraft} onClick={() => edit(row)}>Изменить</button>

@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { mealsApi, pantryApi, shoppingApi } from '../api/client.js'
+import { mealsApi, pantryApi, request, shoppingApi } from '../api/client.js'
+import { MealBuddy } from '../components/MealBuddy.jsx'
+import { agenda, familyDay, portionsText } from '../lib/servings.js'
+import '../styles/servings.css'
 import { useAuth } from '../auth/useAuth.js'
 import { AppHeader } from '../components/AppHeader.jsx'
 import { PantryDock } from '../components/PantryDock.jsx'
@@ -13,6 +16,9 @@ import '../styles/pantry.css'
 import '../styles/today.css'
 
 const loaders = {
+  async ready(groupId, date) {
+    return agenda(await request('/groups/' + groupId + '/meals/leftovers'), date)
+  },
   async menu(groupId, date) {
     return dailyMeals(await mealsApi.list(groupId, date, date), date)
   },
@@ -45,7 +51,7 @@ function TodaySection({ section, groupId, date, icon, title, path, children }) {
   }, [section, groupId, date, revision])
 
   return (
-    <section className={`today-block today-block--${section}`} aria-label={title}>
+    <section className={`today-block today-block--${section} ${section === 'ready' ? 'today-ready' : ''}`} aria-label={title}>
       <h2><Link to={path}>{icon}{title}<ArrowRightIcon /></Link></h2>
       {failed ? <div role="alert">
         <p>Не удалось загрузить данные.</p>
@@ -65,9 +71,10 @@ export default function TodayPage() {
   const groupId = user.groups?.[0]?.id
   const [toast, setToast] = useToast()
   const [date, setDate] = useState(() => dateAfterDays())
+  const [mealDate, setMealDate] = useState(familyDay)
 
   useEffect(() => {
-    const tick = () => setDate(dateAfterDays())
+    const tick = () => { setDate(dateAfterDays()); setMealDate(familyDay()) }
     const timer = window.setInterval(tick, 60_000)
     window.addEventListener('focus', tick)
     return () => { window.clearInterval(timer); window.removeEventListener('focus', tick) }
@@ -84,6 +91,26 @@ export default function TodayPage() {
           </time>
           {!groupId ? <p role="alert">Для работы с продуктами нужна семейная группа.</p> :
             <div className="today-grid" key={groupId}>
+              <TodaySection section="ready" title="Что съесть сегодня" path="/menu?ready=1"
+                groupId={groupId} date={mealDate} icon={<UtensilsIcon />}>
+                {items => <>
+                  {!items.length ? <div className="ready-buddy">
+                    <MealBuddy />
+                    <div><strong>Начнём с одного блюда?</strong>
+                      <p>Запишите вес и срок, а я разложу порции по дням. <Link to="/settings#example">Пройти пример</Link></p>
+                    </div>
+                  </div> : <ul>{items.map(({row,days,priority,warning})=>{
+                    const next = days[0]
+                    return <li key={row.id}>
+                      <strong>{row.name}</strong>
+                      {next && <span>{next.day === mealDate ? row.slot : 'Далее ' + formatShortDate(next.day)} · {portionsText(next.count,next.grams)}</span>}
+                      {warning && <span className={'ready-risk' + (priority === 0 ? ' expired' : '')}>{warning}</span>}
+                    </li>
+                  })}</ul>}
+                  <Link className="btn btn--ghost" to={items.length ? '/menu?ready=1' : '/menu?ready=1&add=1'}>
+                    {items.length ? 'Календарь и отметки' : 'Добавить готовое блюдо'}</Link>
+                </>}
+              </TodaySection>
               <TodaySection section="menu" title="Меню на сегодня" path="/menu"
                 groupId={groupId} date={date} icon={<UtensilsIcon />}>
                 {rows => <>
