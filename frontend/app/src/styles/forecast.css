@@ -29,7 +29,18 @@
 
 .segmented__item.is-active {
   background: var(--green);
-  color: #06210f;
+  color: var(--on-accent);
+}
+
+@media (min-width: 760px) {
+  .pantry--analytics .segmented {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 360px) {
+  .pantry--analytics .segmented__item svg { display: none; }
+  .pantry--analytics .segmented__item { font-size: var(--text-sm); padding-inline: 2px; }
 }
 
 /* ---------- Потребление ---------- */

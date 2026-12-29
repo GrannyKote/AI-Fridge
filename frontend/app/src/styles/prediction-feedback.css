@@ -1,0 +1,26 @@
+.product-rating, .rating-alert {
+  font-size: var(--text-sm);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.product-rating summary, .rating-alert button {
+  cursor: pointer;
+  color: var(--accent-ink);
+  padding: var(--space-md) 0;
+  min-height: var(--target);
+}
+.product-rating p { margin: 0 0 var(--space-sm); }
+.product-rating [role="group"] { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+.product-rating [role="group"] button {
+  background: var(--surface-2);
+  color: var(--text);
+  min-height: var(--target);
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-sm);
+}
+.product-rating [role="group"] button[aria-pressed="true"] {
+  color: var(--accent-ink);
+  background: var(--green-soft);
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.product-rating [role="alert"] { color: var(--red); }

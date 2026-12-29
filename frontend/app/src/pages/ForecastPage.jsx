@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { pantryApi } from '../api/client.js'
 import { useAuth } from '../auth/useAuth.js'
 import { AppHeader } from '../components/AppHeader.jsx'
 import { ConsumptionView } from '../components/ConsumptionView.jsx'
+import { InsightsView } from '../components/InsightsView.jsx'
+import { FeedbackProvider } from '../components/PredictionFeedback.jsx'
+import { PredictionsView } from '../components/PredictionsView.jsx'
 import { ForecastCard } from '../components/ForecastCard.jsx'
 import { PantryDock } from '../components/PantryDock.jsx'
 import { PageState } from '../components/PageState.jsx'
-import { BarsIcon, ClockIcon, WarningIcon } from '../components/icons.jsx'
+import { BagIcon, BarsIcon, ClockIcon, SparkIcon, WarningIcon } from '../components/icons.jsx'
 import { mergeMatchingProducts, statusOf } from '../lib/pantry.js'
 import { usePurchaseChanged } from '../lib/purchaseEvents.js'
 import { useToast } from '../lib/useToast.js'
@@ -17,6 +20,8 @@ import '../styles/forecast.css'
 const TABS = [
   { key: 'dates', title: 'Сроки', icon: <WarningIcon /> },
   { key: 'usage', title: 'Потребление', icon: <BarsIcon /> },
+  { key: 'predictions', title: 'Прогноз', icon: <SparkIcon /> },
+  { key: 'insights', title: 'Расходы', icon: <BagIcon /> },
 ]
 
 export default function ForecastPage() {
@@ -26,7 +31,8 @@ export default function ForecastPage() {
   const [products, setProducts] = useState([])
   const [state, setState] = useState('loading')
   const [error, setError] = useState('')
-  const [tab, setTab] = useState('dates')
+  const [params, setParams] = useSearchParams()
+  const tab = TABS.find(item => item.key === params.get('tab'))?.key ?? 'dates'
   const [toast, setToast] = useToast()
 
   const load = useCallback(
@@ -53,10 +59,12 @@ export default function ForecastPage() {
   )
 
   useEffect(() => {
-    load()
-  }, [load])
+    if (tab === 'dates') load()
+  }, [load, tab])
 
-  usePurchaseChanged(useCallback(() => load(true), [load]))
+  usePurchaseChanged(useCallback(() => {
+    if (tab === 'dates') load(true)
+  }, [load, tab]))
 
   const sections = useMemo(() => {
     const groups = {
@@ -91,7 +99,7 @@ export default function ForecastPage() {
                 className={`segmented__item${tab === item.key ? ' is-active' : ''}`}
                 type="button"
                 aria-pressed={tab === item.key}
-                onClick={() => setTab(item.key)}
+                onClick={() => setParams(item.key === 'dates' ? {} : { tab: item.key }, {replace:true})}
               >
                 {item.icon}
                 {item.title}
@@ -135,12 +143,14 @@ export default function ForecastPage() {
             </>
           )}
 
-          {tab === 'usage' &&
-            (groupId ? (
-              <ConsumptionView groupId={groupId} />
-            ) : (
-              <p className="pantry__message">{error}</p>
-            ))}
+          {!groupId && tab !== 'dates' && <p className="pantry__message">Выберите семью для просмотра аналитики.</p>}
+          {groupId && tab === 'usage' && <ConsumptionView groupId={groupId} />}
+          {groupId && tab === 'predictions' && (
+            <FeedbackProvider groupId={groupId}>
+              <PredictionsView groupId={groupId} />
+            </FeedbackProvider>
+          )}
+          {groupId && tab === 'insights' && <InsightsView groupId={groupId} />}
         </main>
       </div>
 
