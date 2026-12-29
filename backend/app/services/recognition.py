@@ -7,6 +7,7 @@ from uuid import uuid4
 
 from .receipt_names import alias_key, parse_line
 from .receipt_formulas import discount_line, line_discount
+from .receipt_tables import rebuild_tables
 from .units import scale
 
 
@@ -345,7 +346,7 @@ def preview(mode, text, *, photo=None):
     elif mode == "receipt":
         if photo:
             result["operation_id"] = "receipt_" + sha256(photo).hexdigest()[:32]
-        result.update(items=_items(text, False), receipt_total=_receipt_total(lines),
+        result.update(items=_items(rebuild_tables(text), False), receipt_total=_receipt_total(lines),
                       warning="Проверьте все строки, количество и стоимость. Возможны пропуски и ошибки.")
     else:
         raise Unreadable("Неизвестный режим распознавания.")
