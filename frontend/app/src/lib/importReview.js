@@ -1,6 +1,7 @@
 import { draftKey, writeDraft } from './formDraft.js'
 import { packageTotal } from './packages.js'
 import { toIsoDate } from './pantry.js'
+import { receiptCategory } from './receiptCategories.js'
 
 export const measures = ['шт','г','кг','мл','л']
 const normalize = name => name.trim().replace(/\s+/g,' ').toLowerCase()
@@ -121,7 +122,7 @@ function planMatches(rows, name, item, exactOnly) {
     ? matches : []
 }
 
-export function proposeLine(item, {rows, products, places, corrections, pantry}) {
+export function proposeLine(item, {rows, products, places, corrections, pantry, categories}) {
   const memoryId = item.barcode ? 'barcode:' + item.barcode : item.name?.trim() ? 'name:' + normalize(item.name) : ''
   const known = corrections.find(entry => entry.key === memoryId)
   const name = known?.name || item.name?.trim() || ''
@@ -129,13 +130,12 @@ export function proposeLine(item, {rows, products, places, corrections, pantry})
   const matches = planMatches(rows, name, item, pantry || known || item.manual || item.barcode || otherMode)
   const row = matches.length === 1 ? matches[0] : null
   const same = products.filter(p => normalize(p.name) === normalize(row?.name || name))
-  const categories = new Set(same.map(p => p.category).filter(Boolean))
-  const category = row?.category || known?.category || (categories.size === 1 ? [...categories][0] : '')
+  const suggestion = receiptCategory(item, {categories, known, row, same, ambiguous:matches.length > 1, pantry})
   const place = known?.placeId && places.some(p => String(p.id) === known.placeId)
     ? {placeId:known.placeId, hint:'Запомнено на устройстве'}
-    : row?.placeId ? {placeId:row.placeId, hint:'Из списка'} : suggestPlace(name,category,places,products)
+    : row?.placeId ? {placeId:row.placeId, hint:'Из списка'} : suggestPlace(name,suggestion.category,places,products)
   return {
-    name:row?.name || name, category, ...place, raw:item.raw || '', memoryId,
+    name:row?.name || name, ...suggestion, ...place, raw:item.raw || '', memoryId,
     remembered:Boolean(known), remember:false, checked:item.manual || (!pantry && Boolean(row)),
     quantity:item.quantity == null ? '' : String(item.quantity),
     unit:measures.includes(item.unit) ? item.unit : '', price:item.price == null ? '' : String(item.price),
