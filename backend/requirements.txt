@@ -8,3 +8,6 @@ pyjwt==2.15.1
 python-multipart==0.0.20
 Pillow==13.0.0
 zxing-cpp==3.2.3
+pywebpush==2.5.0
+cryptography==51.0.1
+requests==2.34.2

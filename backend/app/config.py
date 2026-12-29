@@ -25,6 +25,12 @@ class Settings(BaseSettings):
     pilot_build: str = ""
     pilot_version: str = ""
     pilot_terms: str = ""
+    push_enabled: bool = False
+    push_send_enabled: bool = False
+    push_public_key: str = ""
+    push_storage_key_file: str = ""
+    push_private_key_file: str = ""
+    push_subject: str = ""
 
     default_group_name: str = "Новая группа пользователей"
     # Ключ подписи JWT. На проде задаётся через JWT_SECRET в .env.

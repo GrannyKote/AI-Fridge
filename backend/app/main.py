@@ -12,7 +12,7 @@ from .database import engine, get_session
 from .error_monitor import install_error_monitor
 from .routers import (
     admin, auth, family, feedback, insights, list_watch, meals, news, pantry,
-    pilot, planning, predictions, recognition, shopping,
+    pilot, planning, predictions, push, recognition, shopping,
 )
 
 
@@ -40,6 +40,7 @@ app.add_middleware(
 app.include_router(auth.router)
 app.include_router(family.router)
 app.include_router(pilot.router)
+app.include_router(push.router)
 app.include_router(planning.router)
 app.include_router(insights.router)
 app.include_router(predictions.router)
