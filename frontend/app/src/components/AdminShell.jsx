@@ -1,19 +1,20 @@
 import { PantryDock } from './PantryDock.jsx'
 import { AdminHeader } from './AdminHeader.jsx'
-import { FeedbackIcon, NewsIcon, UserIcon } from './icons.jsx'
+import { ChartIcon, FeedbackIcon, NewsIcon, UserIcon } from './icons.jsx'
 import '../styles/pantry.css'
 import '../styles/settings.css'
 import '../styles/admin.css'
 
 const ADMIN_TABS = [
-  { key: 'admin-news', title: 'Управление новостями', icon: <NewsIcon />, path: '/admin/news' },
+  { key: 'admin-news', title: 'Новости', icon: <NewsIcon />, path: '/admin/news' },
   { key: 'admin-feedback', title: 'Обратная связь', icon: <FeedbackIcon />, path: '/admin/feedback' },
   {
     key: 'admin-users',
-    title: 'Управление пользователями',
+    title: 'Пользователи',
     icon: <UserIcon />,
     path: '/admin/users',
   },
+  { key: 'admin-pilot', title: 'Пилот', icon: <ChartIcon />, path: '/admin/pilot' },
 ]
 
 export function AdminShell({ title, children, toast, onAdd }) {

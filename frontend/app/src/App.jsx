@@ -11,6 +11,7 @@ import TodayPage from './pages/TodayPage.jsx'
 
 const AdminFeedbackPage = lazy(() => import('./pages/AdminFeedbackPage.jsx'))
 const AdminNewsPage = lazy(() => import('./pages/AdminNewsPage.jsx'))
+const AdminPilotPage = lazy(() => import('./pages/AdminPilotPage.jsx'))
 const AdminUsersPage = lazy(() => import('./pages/AdminUsersPage.jsx'))
 const ForecastPage = lazy(() => import('./pages/ForecastPage.jsx'))
 const MealMenuPage = lazy(() => import('./pages/MealMenuPage.jsx'))
@@ -110,6 +111,7 @@ export default function App() {
                 </RequireAdmin>
               }
             />
+            <Route path="/admin/pilot" element={<RequireAdmin><AdminPilotPage /></RequireAdmin>} />
             <Route
               path="/admin/users"
               element={

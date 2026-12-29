@@ -1,0 +1,30 @@
+.pilot-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 16px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+
+.pilot-card :is(h2,h3,p,ol,dl,dd) { margin: 0 }
+.pilot-card h2 { font-size: 20px }
+.pilot-card h3 { font-size: 16px; margin-top: 4px }
+.pilot-card .pilot-note { font-size: 14px; color: var(--muted) }
+.pilot-warning { border-left: 3px solid var(--red); padding-left: 12px }
+.pilot-card select { width: 100%; min-height: 44px; margin-top: 6px; font: inherit }
+.pilot-stages, .pilot-counts { display: grid; gap: 10px; padding: 0; list-style: none }
+.pilot-stages li > div, .pilot-counts > div { display: flex; gap: 12px; justify-content: space-between }
+.pilot-counts > div { padding-bottom: 8px; border-bottom: 1px solid var(--border) }
+.pilot-stages strong, .pilot-counts dd { font-weight: 700; font-variant-numeric: tabular-nums }
+.pilot-stages progress {
+  display: block;
+  width: 100%;
+  height: 8px;
+  margin-top: 6px;
+  accent-color: var(--accent-ink);
+}
