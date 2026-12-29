@@ -431,6 +431,28 @@ class UserGroupPurchaseProduct(Base):
     is_purchased: Mapped[bool | None] = mapped_column(Boolean)
 
 
+class FoodLog(Base):
+    """Снимок результата операции и квитанция для повтора в пределах семьи."""
+    __tablename__ = "food_log"
+    __table_args__ = (
+        CheckConstraint("action = 'eat' OR (action = 'discard' AND member_id IS NULL)"),
+        CheckConstraint("slot IN ('Завтрак','Обед','Ужин','Перекус','Любое время')"),
+        Index("ix_food_log_day", "group_id", "day", "created_at"),
+        {"schema": SCHEMA},
+    )
+    group_id: Mapped[int] = mapped_column(ForeignKey(f"{SCHEMA}.user_group.id"), primary_key=True)
+    operation_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    actor_id: Mapped[int] = mapped_column(ForeignKey(f"{SCHEMA}.user.id"))
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    day: Mapped[date]
+    slot: Mapped[str] = mapped_column(String(16))
+    action: Mapped[str] = mapped_column(String(8))
+    member_id: Mapped[int | None] = mapped_column(ForeignKey(f"{SCHEMA}.user.id"))
+    items: Mapped[list] = mapped_column(JSON)
+    expired: Mapped[bool]
+
+
 class StockAction(Base):
     __tablename__ = "stock_action"
     __table_args__ = {"schema": SCHEMA}

@@ -13,7 +13,7 @@ from .database import engine, get_session
 from .error_monitor import install_error_monitor
 from .routers import (
     admin_support, admin_health, admin_products, admin_dishes, admin_analytics, admin_overview,
-    admin, auth, family, feedback, insights, list_watch, meals, news, pantry,
+    admin, auth, family, feedback, food_log, insights, list_watch, meals, news, pantry,
     pilot, planning, predictions, push, recognition, shopping,
 )
 
@@ -37,6 +37,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-Food-Log-Warning"],
 )
 
 app.include_router(auth.router)
@@ -51,6 +52,7 @@ app.include_router(pantry.router)
 app.include_router(shopping.router)
 app.include_router(list_watch.router)
 app.include_router(meals.router)
+app.include_router(food_log.router)
 app.include_router(feedback.router)
 app.include_router(news.router)
 app.include_router(admin.router)

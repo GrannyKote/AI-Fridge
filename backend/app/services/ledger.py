@@ -32,6 +32,8 @@ def undo(session, group_id, action_id):
         return None
     if action.undone_at:
         raise ValueError("Эта операция уже отменена")
+    if any(line.get("food_log") for line in action.lines):
+        raise ValueError("Нельзя отдельно отменить расход из журнала питания")
     if action.kind not in {"manual", "purchase", "consumption", "waste", "meal"}:
         raise ValueError("Для этой записи нужна новая сверка")
     now = datetime.now(timezone.utc)
@@ -43,6 +45,8 @@ def undo(session, group_id, action_id):
         if (not meal or not meal.consumption or
                 identities(meal.consumption["records"]) != identities(action.lines)):
             raise ValueError("Расход блюда изменился")
+        if any(event.get("food_log") for event in meal.consumption.get("portions", {}).get("changes", [])):
+            raise ValueError("Порции уже отмечены в журнале питания. Отменить приготовление нельзя")
         meal.consumption = None
         meal.version += 1
     ids = [line["lot"] for line in action.lines]

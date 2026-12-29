@@ -737,8 +737,14 @@ def _write_off_lot(session: Session, group_id: int, item_id: int, quantity: floa
                             "Повторного списания нет. Обновите кладовую и сверьте остаток")
     amount = _checked_amount(available, quantity)
 
+    write_locked_lot(session, group_id, lot, amount, model, actor, datetime.now())
+    session.commit()
+    return _lot_result(session, group_id, seed)
+
+
+def write_locked_lot(session, group_id, lot, amount, model, actor, now, *, food_log=False):
+    """Разнести проверенный расход по заблокированным партиям без промежуточного commit."""
     left = amount
-    now = datetime.now()
     actions = []
     for row in lot:
         if left <= 0:
@@ -752,12 +758,14 @@ def _write_off_lot(session: Session, group_id: int, item_id: int, quantity: floa
         session.add(entry)
         session.flush()
         actions.append(dict(lot=row["id"], id=entry.id, amount=str(take), actor=actor))
+        if food_log:
+            actions[-1]["food_log"] = True
         _update_flags(session, row["id"])
         left -= take
 
+    if left > 0:
+        raise StockConflict("Остаток изменился. Обновите кладовую")
     ledger.record(session, group_id, "consumption" if model is UserGroupProductConsumption else "waste", actions)
-    session.commit()
-    return _lot_result(session, group_id, seed)
 
 
 def consume_product(session: Session, group_id: int, item_id: int, quantity: float,
