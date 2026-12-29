@@ -113,6 +113,10 @@ _TABLE = re.compile(
     rf"(\d{{1,9}}[.,]\d{{2}})\s*{_RUB}?$", re.I,
 )
 _SEPARATE_TOTAL = re.compile(rf"=\s*{_MONEY}\s*{_RUB}?", re.I)
+# A detached @ may be a damaged digit, not an email. Never infer its value.
+_DAMAGED_MEASURE = re.compile(
+    rf"([а-яёa-z][а-яёa-z -]{{1,80}}) @[.,]\d{{1,3}} ?(?:кг|г|л|мл) (\d{{1,9}}[.,]\d{{2}})\s*{_RUB}?", re.I,
+)
 _SHORT_NAMES = {
     "кеф": "кефир", "смет": "сметана", "твор": "творог", "картоф": "картофель",
     "огур": "огурцы", "греч": "гречка",
@@ -182,6 +186,9 @@ def _has_open_formula(text):
 
 def _item(raw, label):
     text = re.sub(r"^\d{1,3}[.)]\s+", "", " ".join(raw.split()))
+    if not label and "\n" not in raw and (damaged := _DAMAGED_MEASURE.fullmatch(text)):
+        # Retain the original for review and still run the normal service-line filter.
+        text = damaged[1] + " " + damaged[2]
     if (_SERVICE if label else _RECEIPT_SERVICE).search(text):
         return None
     price = None
