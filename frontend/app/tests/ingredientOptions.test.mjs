@@ -11,5 +11,7 @@ test('Варианты из пригодных партий не меняют с
   assert.deepEqual(ingredientOptions(item,rows,'2099-05-05').map(r => r.name),
     ['Рис басмати','Рис длиннозёрный','Булгур'])
   assert.deepEqual(ingredientOptions(item,rows,'2099-06-07'),[])
+  assert.deepEqual(ingredientOptions({...item,name:'Рис длиннозерный'},rows,'2099-05-05'),
+    [{name:'Рис басмати',similar:true}])
   assert.equal(item.name,'Рис')
 })
