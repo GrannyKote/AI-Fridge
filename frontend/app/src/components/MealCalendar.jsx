@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react'
 import { mealsApi } from '../api/client.js'
 import { RecipeSchedule } from './RecipeSchedule.jsx'
 import { DishCatalog } from './DishCatalog.jsx'
+import { useAuth } from '../auth/useAuth.js'
+import { draftKey, readDraft, writeDraft } from '../lib/formDraft.js'
+import { DraftChoice } from './DraftChoice.jsx'
 import { recipeText } from '../lib/recipeText.js'
 import { Replenishment } from './Replenishment.jsx'
 import { mealNeeds, shortage, purchaseDraft } from '../lib/mealNeeds.js'
@@ -115,8 +118,7 @@ function describe(row) {
   return date.split('-').reverse().join('.') + ' в ' + time.slice(0, 5) + ' · порций: ' + row.portions
 }
 
-function RecipeImport({onApply, locked}) {
-  const [text, setText] = useState('')
+function RecipeImport({onApply, locked, text, setText}) {
   const result = recipeText(text)
   return <details>
     <summary>Разобрать рецепт</summary>
@@ -135,18 +137,32 @@ function RecipeImport({onApply, locked}) {
   </details>
 }
 
-export function MealCalendar({ groupId, onAdd }) {
+export function MealCalendar(props) {
+  const { user } = useAuth()
+  const scope = draftKey(user, props.groupId, 'meal')
+  return <CalendarEditor key={scope} {...props} storageKey={scope} />
+}
+
+function CalendarEditor({ groupId, onAdd, storageKey, defaultOpen = false, initialCatalogOpen = false }) {
   const [start, setStart] = useState(() => day(0))
   const [end, setEnd] = useState(() => day(6))
-  const [draft, setDraft] = useState(null)
-  const [catalogOpen, setCatalogOpen] = useState(false)
+  const [draft, edit] = useState(null)
+  const [savedDraft, setSavedDraft] = useState(() => readDraft(storageKey))
+  const [storageError, setStorageError] = useState(false)
+  const [catalogOpen, setCatalogOpen] = useState(initialCatalogOpen)
+  function setDraft(value) {
+    const next = typeof value === 'function' ? value(draft) : value
+    setStorageError(!writeDraft(storageKey, next))
+    setSavedDraft(next)
+    edit(next)
+  }
   const [rows, setRows] = useState(null)
   const [recipes, setRecipes] = useState([])
   const [reviews, setReviews] = useState([])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [revision, refresh] = useState(0)
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(defaultOpen || initialCatalogOpen)
   usePurchaseChanged(() => { setRows(null); refresh(v => v + 1) })
   useEffect(() => {
     if (!open || !start || !end || start > end) return
@@ -175,7 +191,7 @@ export function MealCalendar({ groupId, onAdd }) {
         const target = row.planned_at.slice(0, 10)
         if (target < start || target > end) { setStart(target); setEnd(target) }
       }
-      setDraft(null)
+      if (!cancel) setDraft(null)
       notifyPurchaseChanged()
     } catch (e) { setError(e.message) }
     finally { setBusy(false) }
@@ -185,7 +201,7 @@ export function MealCalendar({ groupId, onAdd }) {
     setDraft({...draft, ingredients:draft.ingredients.map((i, n) => n === index ? {...i, ...patch} : i)})
   }
 
-  return <details id="meal-plan" className="meals" onToggle={e => setOpen(e.currentTarget.open)}>
+  return <details id="meal-plan" className="meals" open={open} onToggle={e => setOpen(e.currentTarget.open)}>
     <summary>План блюд</summary>
     <p>Добавьте блюда на выбранные дни. В сводке уточните остатки и перенесите недостающее в покупки.</p>
     <div className="meals-range">
@@ -194,10 +210,12 @@ export function MealCalendar({ groupId, onAdd }) {
     </div>
     {(!start || !end || start > end) && <p>Проверьте даты периода</p>}
     {error && <p role="alert">{error} <button onClick={() => {
-      setDraft(null); setError(''); refresh(v => v + 1)
+      edit(null); setError(''); refresh(v => v + 1)
     }}>Обновить</button></p>}
+    {storageError && <p role="alert">Не удалось обновить черновик на устройстве.</p>}
     {draft ? <form onSubmit={e => { e.preventDefault(); submit(draft) }}>
       {!draft.id && <RecipeImport locked={!!draft.ingredients?.length}
+        text={draft.importText || ''} setText={importText => setDraft({...draft, importText})}
         onApply={({ingredients, base_portions}) => setDraft({...draft, ingredients, base_portions})} />}
       {!draft.id && recipes.length > 0 && <label>Из моих рецептов
         <select value="" onChange={e => {
@@ -238,15 +256,21 @@ export function MealCalendar({ groupId, onAdd }) {
         <label><input type="checkbox" checked={!!draft.save_recipe}
           onChange={e => setDraft({...draft, save_recipe:e.target.checked})} />Сохранить как новый рецепт</label>}
       <button disabled={busy || !draft.name.trim()}>Сохранить</button>
-      <button disabled={busy} type="button" onClick={() => setDraft(null)}>Назад</button>
+      {savedDraft && !storageError && <small>Черновик сохранён на этом устройстве</small>}
+      <button disabled={busy} type="button" onClick={() => edit(null)}>Назад</button>
+      {savedDraft && <button disabled={busy} type="button" onClick={() => setDraft(null)}>Удалить черновик</button>}
     </form> : <>
+      {savedDraft ? <DraftChoice saved={savedDraft} onResume={() => {
+        edit(savedDraft); setCatalogOpen(false)
+      }} onDiscard={() => setDraft(null)} /> : <>
       {catalogOpen && start && end && start <= end && <DishCatalog key={groupId}
         groupId={groupId} day={start} onClose={() => setCatalogOpen(false)}
         onChoose={row => { setDraft(row); setCatalogOpen(false) }} />}
       {!catalogOpen && <button disabled={busy || !start || !end || start > end}
         onClick={() => setCatalogOpen(true)}>Выбрать из каталога</button>}
       <button disabled={busy || !start || !end || start > end}
-        onClick={() => {setCatalogOpen(false); setDraft({name:'', planned_at:start+'T18:00', portions:2})}}>Добавить вручную</button>
+        onClick={() => {setCatalogOpen(false); edit({name:'', planned_at:start+'T18:00', portions:2})}}>Добавить вручную</button>
+      </>}
       {!!recipes.length && start && end && start <= end && <RecipeSchedule groupId={groupId}
         key={start + end} recipes={recipes} start={start} end={end} onSaved={notifyPurchaseChanged} />}
       {rows?.length === 0 && <p>На эти дни блюд пока нет</p>}
@@ -263,7 +287,7 @@ export function MealCalendar({ groupId, onAdd }) {
         {row.cooked && <p>Приготовлено · Расход учтён</p>}
         {!row.cancelled && !row.cooked && <div>
           {!!row.ingredients?.length && <Cook key={row.version} row={row} groupId={groupId} />}
-          <button disabled={busy} onClick={() => setDraft(row)}>Изменить</button>
+          <button disabled={busy || !!savedDraft} onClick={() => edit(row)}>Изменить</button>
           <button disabled={busy} onClick={() => {
             if (window.confirm('Отменить блюдо «' + row.name + '»?')) submit(row, true)
           }}>Отменить блюдо</button>

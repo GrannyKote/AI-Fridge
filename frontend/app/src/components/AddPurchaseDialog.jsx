@@ -6,6 +6,9 @@ import { displayProductName, quantityForUnitChange } from '../lib/pantry.js'
 import { FormAlert } from './FormAlert.jsx'
 import { SuggestInput } from './SuggestInput.jsx'
 import { ArrowLeftIcon } from './icons.jsx'
+import { useAuth } from '../auth/useAuth.js'
+import { draftKey, readDraft, writeDraft } from '../lib/formDraft.js'
+import { DraftChoice } from './DraftChoice.jsx'
 import '../styles/dialog.css'
 
 const EMPTY_FORM = {
@@ -16,7 +19,16 @@ const EMPTY_FORM = {
   quantity: '1',
 }
 
-export function AddPurchaseDialog({ groupId, purchaseId, categories, onClose, onCreated, initial, draftOnly }) {
+export function AddPurchaseDialog(props) {
+  const { user } = useAuth()
+  const scope = draftKey(user, props.groupId, props.draftOnly ? 'extra' : 'purchase')
+  return <PurchaseEditor key={scope} {...props} storageKey={props.initial ? null : scope} />
+}
+
+function PurchaseEditor({ groupId, purchaseId, categories, onClose, onCreated, initial, draftOnly, storageKey }) {
+  const [saved, setSaved] = useState(() => readDraft(storageKey))
+  const [dirty, setDirty] = useState(false)
+  const [failed, setFailed] = useState(false)
   const { bases, aliases } = useCatalog(groupId)
   const [form, setForm] = useState(() => initial ?
     {...EMPTY_FORM, name:initial.name, quantity:initial.quantity} : EMPTY_FORM)
@@ -25,6 +37,10 @@ export function AddPurchaseDialog({ groupId, purchaseId, categories, onClose, on
   const [errors, setErrors] = useState({})
   const [formError, setFormError] = useState('')
   const [pending, setPending] = useState(false)
+
+  useEffect(() => {
+    if (storageKey && dirty) setFailed(!writeDraft(storageKey, form))
+  }, [storageKey, dirty, form])
 
   useEffect(() => {
     let cancelled = false
@@ -90,6 +106,7 @@ export function AddPurchaseDialog({ groupId, purchaseId, categories, onClose, on
   }, [form.name, bases, aliases])
 
   function update(patch) {
+    setDirty(true)
     setForm((current) => ({ ...current, ...patch }))
   }
 
@@ -137,9 +154,11 @@ export function AddPurchaseDialog({ groupId, purchaseId, categories, onClose, on
       }
       if (draftOnly) {
         onCreated({...payload,unit:units.find(u => u.id === payload.unit_id)?.name})
+        writeDraft(storageKey, null)
         return
       }
       const created = await shoppingApi.add(groupId, payload)
+      writeDraft(storageKey, null)
       onCreated(created)
     } catch (error) {
       setFormError(error.message)
@@ -160,7 +179,15 @@ export function AddPurchaseDialog({ groupId, purchaseId, categories, onClose, on
           </h2>
         </header>
 
-        <form className="form add__form" onSubmit={handleSubmit} noValidate>
+        {saved ? <div className="form add__form">
+          <DraftChoice saved={saved} onResume={() => {
+            update({...saved, unitId:saved.unitId || form.unitId})
+            setSaved(null)
+          }} onDiscard={() => {
+            setFailed(!writeDraft(storageKey, null))
+            setSaved(null)
+          }} />
+        </div> : <form className="form add__form" onSubmit={handleSubmit} noValidate>
           <SuggestInput
             label="Название"
             value={form.name}
@@ -262,11 +289,13 @@ export function AddPurchaseDialog({ groupId, purchaseId, categories, onClose, on
           </div>
 
           <FormAlert>{formError}</FormAlert>
+          {failed && <p role="alert">Не удалось обновить черновик на устройстве.</p>}
+          {dirty && storageKey && !failed && <small>Черновик сохранён на этом устройстве</small>}
 
           <button className="btn btn--primary" type="submit" disabled={pending}>
             {pending ? 'Добавляем...' : 'Добавить'}
           </button>
-        </form>
+        </form>}
       </div>
     </div>
   )
