@@ -1,0 +1,41 @@
+.food-note { grid-column:1/-1; min-width:0; scroll-margin-top:84px }
+.food-note h3, .food-note h4 { margin:0; font-size:1rem }
+.food-note small { color:var(--muted); font-size:.875rem }
+.food-note__actions { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap }
+.food-note__actions > :not(button) { flex:1 1 190px; min-width:0 }
+.food-note__actions .btn, .food-note .scan .btn { min-height:44px; height:auto; white-space:normal; max-width:100% }
+.food-note__actions h2 { margin-bottom:4px }
+.food-note__actions svg { flex:none }
+.food-note__stack, .food-note__row {
+  min-width:0; padding:0; margin:0; border:0; display:grid; gap:12px;
+  grid-template-columns:minmax(0,1fr);
+}
+.food-note__row { padding:12px; background:var(--surface-2); border-radius:var(--radius-sm) }
+.food-note__row legend { float:left; padding:0; font-weight:650; max-width:100% }
+.food-note__pair { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,108px),1fr)); gap:8px }
+.food-note__stack label, .food-note__input {
+  display:grid; min-width:0; gap:6px; color:var(--text); font-size:.875rem; font-weight:600;
+}
+.food-note__stack :is(input,select), .food-note__input textarea {
+  font:inherit; font-size:1rem; font-weight:400; color:var(--text); background:var(--surface);
+  border:1px solid var(--border); border-radius:var(--radius-sm); min-width:0; min-height:44px;
+  width:100%; padding:9px; box-sizing:border-box;
+}
+.food-note__input textarea { resize:vertical; line-height:1.45 }
+.food-note > details summary { cursor:pointer; padding-block:10px; color:var(--accent-ink) }
+.food-note > details button {
+  display:block; background:transparent; text-align:left; color:var(--text); width:100%; min-height:44px;
+  border:0; border-bottom:1px solid var(--border); padding:10px 0; font-size:.925rem; cursor:pointer;
+}
+.food-note__warning { padding:10px; background:var(--red-soft); color:var(--red); border-radius:var(--radius-sm) }
+.food-note__issue, .food-note p[role=alert] { font-size:.875rem; color:var(--red) }
+.food-note__journal { padding-top:12px; border-top:1px solid var(--border); font-size:.925rem }
+.food-note__journal h4 { margin-top:12px; color:var(--accent-ink) }
+.food-note__journal .food-note__actions { padding-block:5px }
+.food-note .meals { margin:0; border:0; padding:0 }
+.food-note .scan__footer { position:static }
+@media (max-width:420px) {
+  .food-note__actions > .btn { width:100% }
+  .food-note .scan__line, .food-note .scan__bulk { padding-inline:8px; min-width:0 }
+  .food-note__row { padding:10px }
+}

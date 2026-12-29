@@ -5,6 +5,7 @@ import { MealBuddy } from '../components/MealBuddy.jsx'
 import { FamilyProgress } from '../components/FamilyProgress.jsx'
 import { dayEntries, portionsText } from '../lib/servings.js'
 import { MealDay } from '../components/MealDay.jsx'
+import { FoodVoice } from '../components/FoodVoice.jsx'
 import { useReadyMeals } from '../lib/useReadyMeals.js'
 import '../styles/servings.css'
 import { useAuth } from '../auth/useAuth.js'
@@ -121,6 +122,7 @@ export default function TodayPage() {
           </time>
           {!groupId ? <p role="alert">Для работы с продуктами нужна семейная группа.</p> :
             <div className="today-grid" key={groupId}>
+              <FoodVoice key={mealDate} groupId={groupId} day={mealDate} userId={user.id} onToast={setToast} />
               <section className="today-block today-ready" aria-label="Что съесть первым">
                 <h2><Link to="/menu?ready=1"><UtensilsIcon />Что съесть первым<ArrowRightIcon /></Link></h2>
                 {error ? <p role="alert">{error} <button className="btn" onClick={reload}>Повторить</button></p> :

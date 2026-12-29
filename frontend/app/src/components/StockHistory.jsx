@@ -60,7 +60,8 @@ export function StockHistory({ groupId, products }) {
         {line.conflict && ' · конфликт остатков'}
         {line.actor && ' · ' + line.actor}</p>)}
       {row.undone_at && <small>Отменено: {new Date(row.undone_at).toLocaleString('ru-RU')}</small>}
-      {!row.undone_at && ['purchase','manual','consumption','meal','waste'].includes(row.kind) &&
+      {!row.undone_at && row.lines.some(line=>line.food_log) && <small>Из журнала питания. Отмена всей записи доступна автору в день записи на экране «Сегодня».</small>}
+      {!row.undone_at && !row.lines.some(line=>line.food_log) && ['purchase','manual','consumption','meal','waste'].includes(row.kind) &&
         <button disabled={pending !== null} onClick={() => undo(row)}>
           {pending === row.id ? 'Отмена…' : 'Отменить операцию'}
         </button>}
