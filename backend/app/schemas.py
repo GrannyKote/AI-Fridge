@@ -199,7 +199,7 @@ class PantryItemOut(ProductClassification):
     category: str | None = None
     storage_place_id: int | None = None
     storage_place: str | None = None
-    best_before: date
+    best_before: date | None
     # За сколько дней до конца срока показывать продукт как «скоро испортится».
     first_reminder_days: int | None = None
     second_reminder_days: int | None = None
@@ -221,7 +221,7 @@ class PantryItemCreate(BaseModel):
     unit_id: int | None = None
     quantity: float | None = Field(default=None, gt=0)
     price: float | None = Field(default=None, ge=0)
-    best_before: date
+    best_before: date | None
     storage_place_id: int | None = None
     product_id: int | None = None
 
@@ -365,7 +365,7 @@ class CheckoutItem(BaseModel):
     package: PackageInput | None = None
     quantity: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     price: float | None = Field(default=None, ge=0)
-    best_before: date
+    best_before: date | None
     storage_place_id: int
 
 
