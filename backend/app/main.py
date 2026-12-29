@@ -14,7 +14,7 @@ from .error_monitor import install_error_monitor
 from .routers import (
     admin_support, admin_health, admin_products, admin_dishes, admin_analytics, admin_overview,
     admin, auth, family, feedback, food_log, insights, list_watch, meals, news, pantry,
-    pilot, planning, predictions, push, recognition, shopping,
+    pilot, planning, predictions, push, recognition, shopping, speech,
 )
 
 
@@ -48,6 +48,7 @@ app.include_router(planning.router)
 app.include_router(insights.router)
 app.include_router(predictions.router)
 app.include_router(recognition.router)
+app.include_router(speech.router)
 app.include_router(pantry.router)
 app.include_router(shopping.router)
 app.include_router(list_watch.router)

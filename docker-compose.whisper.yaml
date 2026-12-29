@@ -1,0 +1,42 @@
+# Optional overlay: docker compose -f docker-compose.yml -f docker-compose.whisper.yaml ...
+services:
+  backend:
+    environment:
+      PD_WHISPER_ENABLED: "1"
+    networks:
+      - default
+      - speech_private
+
+  whisper:
+    build:
+      context: ./backend
+      dockerfile: Whisper.Dockerfile
+    restart: "on-failure:3"
+    networks:
+      - speech_private
+    volumes:
+      - type: bind
+        source: ${WHISPER_MODEL_DIR:-./ml/receipts/.cache/huggingface/hub/models--Systran--faster-whisper-small}
+        target: /model
+        read_only: true
+        bind:
+          create_host_path: false
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid,nodev
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    cpus: 2.0
+    mem_limit: 2g
+    pids_limit: 96
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8090/health', timeout=2).close()"]
+      interval: 20s
+      timeout: 4s
+      retries: 3
+      start_period: 60s
+
+networks:
+  speech_private:
+    internal: true

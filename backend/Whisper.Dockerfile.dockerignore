@@ -1,0 +1,3 @@
+**
+!app/services/speech_contract.py
+!tools/whisper_server.py
