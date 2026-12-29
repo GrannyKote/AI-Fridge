@@ -6,6 +6,8 @@ import {
   proposeLine, readCorrections, rememberCorrections, searchBaseNames, suggestPlace,
 } from '../lib/importReview.js'
 import { receiptCheck } from '../lib/receiptCheck.js'
+import { receiptIssues } from '../lib/receiptQuality.js'
+import { ReceiptQualityHint, ReceiptQualitySummary } from './ReceiptQuality.jsx'
 import { RecognitionInput } from './RecognitionInput.jsx'
 import { FormAlert } from './FormAlert.jsx'
 import '../styles/recognition.css'
@@ -52,7 +54,7 @@ function NameSearch({names,choose}) {
   </details>
 }
 
-function ImportLine({line, number, issue, rows, pantry, places, categories, products, patch, forget, names}) {
+function ImportLine({line, number, issue, hints, rows, pantry, places, categories, products, patch, forget, names}) {
   function match(target) {
     const row = rows.find(r => String(r.id) === target)
     patch(row ? {target, name:row.name, suggestedName:'', nameChoices:[], ...categoryPatch(row.category,'plan'), placeId:row.placeId, hint:'Из списка', distinct:false}
@@ -64,12 +66,13 @@ function ImportLine({line, number, issue, rows, pantry, places, categories, prod
     const inStock = products.some(p => p.remaining > 0 && p.name.toLowerCase() === name.trim().toLowerCase())
     patch({...values, ...place, distinct:false, inStock, ...('name' in values && {suggestedName:'',nameChoices:[]})})
   }
-  return <article className="scan__line">
+  return <article className="scan__line" id={'receipt-line-'+(number-1)} tabIndex={-1}>
     <label className="scan__check">
       <input type="checkbox" checked={line.checked} onChange={e => patch({checked:e.target.checked})} />
       <strong>{number}. {line.name || 'Без названия'}</strong>
     </label>
     {line.raw && <small className="scan__original">Исходная строка: {line.raw}</small>}
+    <ReceiptQualityHint issues={hints} />
     {line.billing && <small>По чеку до скидки: {line.billing.rate.toLocaleString('ru-RU')} ₽ за единицу.
       {' '}Скидка {line.billing.percent != null ? line.billing.percent.toLocaleString('ru-RU')+'%' :
         line.billing.discount.toLocaleString('ru-RU')+' ₽'} уже учтена в сумме строки.</small>}
@@ -188,6 +191,7 @@ export function RecognitionReview({
   const heading = useRef(null)
   const selected = lines.filter(line => line.checked)
   const issues = lines.map(line => line.checked ? importProblem(line,lines,rows,pantry) : '')
+  const hints = receiptIssues(lines)
   const hasErrors = issues.some(Boolean)
   const tooMany = pantry && selected.length > 100
   const checks = receiptCheck(papers,receipt,selected)
@@ -292,6 +296,7 @@ export function RecognitionReview({
       onClick={() => append([{name:'',manual:true}])}>Добавить строку вручную</button>}
     {!!lines.length && !confirm && <>
       <p>Отметьте нужные товары. Сверьте строки с оригиналом: возможны пропуски и повторы.</p>
+      <ReceiptQualitySummary issues={hints} />
       <div className="scan__modes">
         <button type="button" className="btn btn--ghost" onClick={() => setLines(lines.map(l => ({...l, checked:true})))}>
           Отметить все
@@ -302,7 +307,7 @@ export function RecognitionReview({
       </div>
       <BulkChanges places={places} categories={categories} pantry={pantry}
         apply={values => setLines(lines.map(line => line.checked ? {...line,...values(line)} : line))} />
-      {lines.map((line,index) => <ImportLine key={index} line={line} number={index+1} issue={issues[index]} names={names}
+      {lines.map((line,index) => <ImportLine key={index} line={line} number={index+1} issue={issues[index]} hints={hints[index]} names={names}
         rows={rows} pantry={pantry} categories={categories} products={products} places={places}
         patch={values => patch(index,values)} forget={() => {
           if (forgetCorrection(key,line.memoryId)) patch(index,{remembered:false,remember:false})
