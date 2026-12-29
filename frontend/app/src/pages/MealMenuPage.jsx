@@ -17,6 +17,7 @@ export default function MealMenuPage() {
   const groupId = user.groups?.[0]?.id
   const [search] = useSearchParams()
   const catalog = search.get('catalog') === '1'
+  const planner = search.get('stock') === '1' ? 'stock' : search.get('week') === '1' ? 'week' : ''
   const [toast, setToast] = useToast()
   const [draft, setDraft] = useState(null)
   const [pending, setPending] = useState(false)
@@ -41,8 +42,8 @@ export default function MealMenuPage() {
         <AppHeader onToast={setToast} />
         <main className="content">
           {!groupId ? <p role="alert">Для планирования нужна семейная группа.</p> :
-            <MealCalendar key={`${groupId}:${catalog}`} groupId={groupId} onAdd={openPurchase}
-              defaultOpen initialCatalogOpen={catalog} />}
+            <MealCalendar key={`${groupId}:${catalog}:${planner}`} groupId={groupId} onAdd={openPurchase}
+              defaultOpen initialCatalogOpen={catalog} allowPlanner initialPlanner={catalog ? '' : planner} />}
           <Link className="btn btn--ghost" to="/shopping"><CartIcon />Перейти к покупкам</Link>
         </main>
       </div>

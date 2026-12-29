@@ -7,6 +7,9 @@ import { draftKey, readDraft, writeDraft } from '../lib/formDraft.js'
 import { DraftChoice } from './DraftChoice.jsx'
 import { MealWeek } from './MealWeek.jsx'
 import { CookingHistory } from './CookingHistory.jsx'
+import { Leftovers } from './Leftovers.jsx'
+import { WeeklyPlanner } from './WeeklyPlanner.jsx'
+import { Link } from 'react-router-dom'
 import { MealExtras } from './MealExtras.jsx'
 import { canSaveMeal, mealPayload, mealScreen, recipeCopy } from '../lib/mealEditor.js'
 import { selectedMeals } from '../lib/calendarDays.js'
@@ -176,7 +179,10 @@ export function MealCalendar(props) {
   return <CalendarEditor key={scope} {...props} storageKey={scope} />
 }
 
-function CalendarEditor({ groupId, onAdd, storageKey, defaultOpen = false, initialCatalogOpen = false }) {
+function CalendarEditor({ groupId, onAdd, storageKey, defaultOpen = false, initialCatalogOpen = false,
+  allowPlanner = false, initialPlanner = '' }) {
+  const [planner,setPlanner] = useState(initialPlanner)
+  const [weekResult,setWeekResult] = useState(null)
   const [start, setStart] = useState(() => day(0))
   const [end, setEnd] = useState(() => day(6))
   const [selected, selectDay] = useState('')
@@ -214,6 +220,7 @@ function CalendarEditor({ groupId, onAdd, storageKey, defaultOpen = false, initi
   const [open, setOpen] = useState(defaultOpen || initialCatalogOpen)
   const visible = selectedMeals(rows,selected)
   function range(from,to) {
+    setWeekResult(null)
     setStart(from)
     setEnd(to)
     selectDay('')
@@ -222,7 +229,7 @@ function CalendarEditor({ groupId, onAdd, storageKey, defaultOpen = false, initi
   }
   usePurchaseChanged(() => { setRows(null); refresh(v => v + 1) })
   useEffect(() => {
-    if (!open || !start || !end || start > end) return
+    if (!open || planner || !start || !end || start > end) return
     let active = true
     setProjection(null)
     shoppingApi.planNeeds(groupId,start,end).then(data => {
@@ -233,7 +240,7 @@ function CalendarEditor({ groupId, onAdd, storageKey, defaultOpen = false, initi
       if (active) { setRows(data); setRecipes(saved); setReviews(checks) }
     }).catch(e => { if (active) setError(e.message) })
     return () => { active = false }
-  }, [open, groupId, start, end, revision])
+  }, [open, groupId, start, end, revision, planner])
 
   async function submit(row, cancel = false) {
     if (!cancel && !canSaveMeal(row,busy,photoBusy)) return
@@ -257,6 +264,20 @@ function CalendarEditor({ groupId, onAdd, storageKey, defaultOpen = false, initi
     setDraft({...draft, ingredients:draft.ingredients.map((i, n) => n === index ? {...i, ...patch} : i)})
   }
 
+  if (planner) return <WeeklyPlanner groupId={groupId} initialMode={planner}
+    start={selected || start} today={day(0)} onClose={() => setPlanner('')}
+    onChoose={row => {
+      if (savedDraft && !window.confirm('Заменить незавершённый черновик выбранным блюдом?')) return
+      setDraft(row)
+      setPlanner('')
+    }}
+    onSaved={(from,to,result) => {
+      range(from,to)
+      setWeekResult(result)
+      setPlanner('')
+      notifyPurchaseChanged()
+    }} />
+
   return <details id="meal-plan" className="meals" open={open} onToggle={e => setOpen(e.currentTarget.open)}>
     <summary>План блюд</summary>
     {screen === 'catalog' && <DishCatalog key={groupId}
@@ -267,6 +288,12 @@ function CalendarEditor({ groupId, onAdd, storageKey, defaultOpen = false, initi
         setCatalogOpen(false)
       }} />}
     {screen === 'calendar' && <>
+    {weekResult && <p role="status">Блюд сохранено: {weekResult.created}. Добавлено в покупки: {weekResult.added}.
+      {!!weekResult.added && <> <Link to="/shopping">Проверить список</Link></>}</p>}
+    {allowPlanner && <div className="weekly-modes">
+      <button type="button" disabled={busy} onClick={() => setPlanner('stock')}>По запасам</button>
+      <button type="button" disabled={busy} onClick={() => setPlanner('week')}>Меню на неделю</button>
+    </div>}
     <p>Добавьте блюда на выбранные дни. В сводке уточните остатки и перенесите недостающее в покупки.</p>
     <div className="meals-range">
       <label>С<input type="date" value={start} onChange={e => range(e.target.value,end)} /></label>
@@ -277,6 +304,7 @@ function CalendarEditor({ groupId, onAdd, storageKey, defaultOpen = false, initi
       selected={selected} rows={rows} onSelect={selectDay} onRange={range} />}
     {open && !draft && start && end && start <= end && <CookingHistory groupId={groupId}
       start={selected || start} end={selected || end} revision={revision} />}
+    {open && allowPlanner && <Leftovers groupId={groupId} />}
     </>}
     {error && <p role="alert">{error} <button disabled={photoBusy || busy} onClick={() => {
       edit(null); setError(''); refresh(v => v + 1)
