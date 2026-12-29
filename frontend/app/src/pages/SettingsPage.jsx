@@ -1,5 +1,6 @@
 import { useAuth } from '../auth/useAuth.js'
 import { AppHeader } from '../components/AppHeader.jsx'
+import { FamilySettings } from '../components/FamilySettings.jsx'
 import { PantryDock } from '../components/PantryDock.jsx'
 import { ClipboardListIcon, LogoutIcon } from '../components/icons.jsx'
 import { useTheme } from '../theme/useTheme.js'
@@ -18,7 +19,8 @@ export default function SettingsPage() {
   const [toast, setToast] = useToast()
 
   const letter = (user.login?.trim()?.[0] ?? '?').toUpperCase()
-  const groupName = user.groups?.[0]?.name ?? ''
+  const group = user.groups?.[0]
+  const groupName = group ? group.name + ' №' + group.id : ''
   const key = reminderKey(user)
   const [interval, setIntervalDays] = useState(() => readReminder(key).days)
 
@@ -50,6 +52,8 @@ export default function SettingsPage() {
               ))}
             </div>
           </fieldset>
+
+          <FamilySettings />
 
           {key && <section className="settings-block">
             <label>Напомнить о следующей закупке

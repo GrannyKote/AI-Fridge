@@ -14,7 +14,7 @@ import {
 } from '../lib/validation.js'
 
 export default function RegisterPage() {
-  const { signUp } = useAuth()
+  const { signUp, inviteCode } = useAuth()
   const variant = entryVariant(useLocation().search)
   const navigate = useNavigate()
 
@@ -48,7 +48,8 @@ export default function RegisterPage() {
     try {
       const account = await signUp(login, password)
       trackEntry(variant,'registered')
-      navigate(account.is_admin ? '/admin/news' : variant === 'plan' ? '/shopping' : '/', { replace: true })
+      const next = inviteCode ? '/settings#family' : variant === 'plan' ? '/shopping' : '/'
+      navigate(account.is_admin ? '/admin/news' : next, { replace: true })
     } catch (error) {
       setFormError(error.message)
     } finally {

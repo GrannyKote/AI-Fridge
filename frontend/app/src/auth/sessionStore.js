@@ -1,4 +1,4 @@
-const SESSION_KEY = 'ai-fridge:session'
+export const SESSION_KEY = 'ai-fridge:session'
 
 export function readSession() {
   try {

@@ -1,13 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { authApi, setUnauthorizedHandler } from '../api/client.js'
 import { AuthContext } from './authContext.js'
-import { clearSession, readSession, writeSession } from './sessionStore.js'
+import { clearSession, readSession, writeSession, SESSION_KEY } from './sessionStore.js'
+import { readInvitation, rememberFamily, restoreFamily, withActiveFamily } from '../lib/family.js'
+
+// Скрываем фрагмент до создания BrowserRouter. Код не попадает в хранилище сессии.
+const initialInvite = typeof window === 'undefined' ? '' : readInvitation(window)
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(readSession)
+  const [inviteCode, setInviteCode] = useState(initialInvite)
+  const dismissInvite = useCallback(() => setInviteCode(''), [])
 
   const signIn = useCallback(async (login, password) => {
-    const account = await authApi.login(login, password)
+    const account = restoreFamily(await authApi.login(login, password))
     writeSession(account)
     setUser(account)
     return account
@@ -20,16 +26,46 @@ export function AuthProvider({ children }) {
     return account
   }, [])
 
-  const signOut = useCallback(() => {
+  const expire = useCallback(() => {
     clearSession()
     setUser(null)
   }, [])
 
+  const signOut = useCallback(() => {
+    dismissInvite()
+    expire()
+  }, [dismissInvite, expire])
+
+  const switchFamily = useCallback((groups, id) => {
+    if (!user || user.token !== readSession()?.token) throw new Error('Войдите в аккаунт заново')
+    const account = withActiveFamily(user, groups, id)
+    writeSession(account)
+    rememberFamily(account)
+    setUser(account)
+  }, [user])
+
+  useEffect(() => {
+    function updateSession(event) {
+      if (event.key !== null && event.key !== SESSION_KEY) return
+      setUser(readSession())
+    }
+    function receiveInvite() {
+      const code = readInvitation(window)
+      if (code) setInviteCode(code)
+    }
+    window.addEventListener('storage', updateSession)
+    window.addEventListener('hashchange', receiveInvite)
+    return () => {
+      window.removeEventListener('storage', updateSession)
+      window.removeEventListener('hashchange', receiveInvite)
+    }
+  }, [])
+
   // Бэкенд ответил 401 — токен устарел, возвращаем пользователя на вход.
   useEffect(() => {
-    setUnauthorizedHandler(signOut)
+    setUnauthorizedHandler(expire)
     return () => setUnauthorizedHandler(null)
-  }, [signOut])
+  }, [expire])
 
   const value = useMemo(
     () => ({
@@ -39,8 +75,11 @@ export function AuthProvider({ children }) {
       signIn,
       signUp,
       signOut,
+      switchFamily,
+      inviteCode,
+      dismissInvite,
     }),
-    [user, signIn, signUp, signOut],
+    [user, signIn, signUp, signOut, switchFamily, inviteCode, dismissInvite],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

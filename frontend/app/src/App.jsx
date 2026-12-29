@@ -1,3 +1,4 @@
+import { Fragment } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { EntryPage } from './pages/EntryPage.jsx'
 import { AuthProvider } from './auth/AuthProvider.jsx'
@@ -15,12 +16,8 @@ import SettingsPage from './pages/SettingsPage.jsx'
 import ShoppingPage from './pages/ShoppingPage.jsx'
 import TodayPage from './pages/TodayPage.jsx'
 
-function homePath(isAdmin) {
-  return isAdmin ? '/admin/news' : '/'
-}
-
 function RequireUser({ children }) {
-  const { isAuthenticated, isAdmin } = useAuth()
+  const { user, isAuthenticated, isAdmin } = useAuth()
 
   if (!isAuthenticated) {
     return <Navigate to="/login" replace />
@@ -30,7 +27,7 @@ function RequireUser({ children }) {
     return <Navigate to="/admin/news" replace />
   }
 
-  return children
+  return <Fragment key={user.id + ':' + user.groups?.[0]?.id}>{children}</Fragment>
 }
 
 function RequireAdmin({ children }) {
@@ -48,8 +45,9 @@ function RequireAdmin({ children }) {
 }
 
 function RequireGuest({ children }) {
-  const { isAuthenticated, isAdmin } = useAuth()
-  return isAuthenticated ? <Navigate to={homePath(isAdmin)} replace /> : children
+  const { isAuthenticated, isAdmin, inviteCode } = useAuth()
+  const home = isAdmin ? '/admin/news' : inviteCode ? '/settings#family' : '/'
+  return isAuthenticated ? <Navigate to={home} replace /> : children
 }
 
 export default function App() {

@@ -8,7 +8,7 @@ import { useAuth } from '../auth/useAuth.js'
 import { hasErrors, validateRequired } from '../lib/validation.js'
 
 export default function LoginPage() {
-  const { signIn } = useAuth()
+  const { signIn, inviteCode } = useAuth()
   const navigate = useNavigate()
 
   const [login, setLogin] = useState('')
@@ -36,7 +36,7 @@ export default function LoginPage() {
     setPending(true)
     try {
       const account = await signIn(login, password)
-      navigate(account.is_admin ? '/admin/news' : '/', { replace: true })
+      navigate(account.is_admin ? '/admin/news' : inviteCode ? '/settings#family' : '/', { replace: true })
     } catch (error) {
       setFormError(error.message)
     } finally {
@@ -45,7 +45,7 @@ export default function LoginPage() {
   }
 
   return (
-    <AuthLayout title="Вход" subtitle="Войдите, чтобы открыть свою кладовую">
+    <AuthLayout title="Вход" subtitle={inviteCode ? 'Войдите, чтобы проверить приглашение в семью' : 'Войдите, чтобы открыть свою кладовую'}>
       <form className="form" onSubmit={handleSubmit} noValidate>
         <TextField
           label="Логин"
