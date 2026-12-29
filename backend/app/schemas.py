@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 LOGIN_PATTERN = r"^[a-zA-Z0-9._-]+$"
+AdminRole = Literal["owner", "support", "analyst"]
 
 
 class RegisterRequest(BaseModel):
@@ -35,6 +36,7 @@ class UserOut(BaseModel):
     # JWT: клиент отдаёт его обратно в заголовке Authorization.
     token: str
     is_admin: bool = False
+    admin_role: AdminRole | None = None
     groups: list[GroupOut] = []
 
 
@@ -456,6 +458,35 @@ class AdminUserListItemOut(BaseModel):
     id: int
     login: str
     datetime_registered: datetime | None = None
+    admin_role: AdminRole | None = None
+
+
+class AdminRoleUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    expected_role: AdminRole | None
+    admin_role: AdminRole | None
+    reason: Literal["appointment", "transfer", "departure", "correction"]
+
+
+class AuditEntryOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    created_at: datetime
+    actor_id: int
+    actor_role: AdminRole | None
+    action: str
+    object_type: str
+    object_id: int | None
+    reason: str
+    result: Literal["success", "denied", "error"]
+    status_code: int
+    old_role: AdminRole | None
+    new_role: AdminRole | None
+
+
+class AuditPage(BaseModel):
+    items: list[AuditEntryOut]
+    next_before_id: int | None
 
 
 class AdminUserPasswordUpdate(BaseModel):

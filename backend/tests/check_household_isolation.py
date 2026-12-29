@@ -105,7 +105,7 @@ def check_hierarchy(client, group, headers, foreign, sql, rejects):
     admin_path = f"/api/admin/products/{pid}/classification"
     link = dict(base_product_id=milk["id"], variant_id=variants[2.5])
     assert client.put(admin_path, headers=headers, json=link).status_code == 403
-    sql("""UPDATE "user" SET is_admin=true WHERE login='second'""")
+    sql("""UPDATE "user" SET is_admin=true, admin_role='owner' WHERE login='second'""")
     bad = dict(link, base_product_id=bases["Кефир"]["id"])
     assert client.put(admin_path, headers=headers, json=bad).status_code == 422
     rejects(f"UPDATE product SET base_product_id={bad['base_product_id']}, variant_id={variants[2.5]} WHERE id={pid}")
@@ -324,6 +324,8 @@ def check_admin(client, user, admin):
 def check_schema():
     from alembic import command
     from alembic.config import Config
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
     from alembic.script import ScriptDirectory
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
@@ -586,6 +588,15 @@ def check_schema():
         assert client.get(path + "/products", headers=headers).json() == before
         print(schema, "top-up / concurrent next cycle / stale list OK", flush=True)
         preflight()
+        # Проверяем защиту журнала закупок независимо от нового запрета в 0046.
+        purchases = ScriptDirectory.from_config(cfg).get_revision("0026")
+        with engine.connect() as conn, Operations.context(MigrationContext.configure(conn)):
+            try:
+                purchases.module.downgrade()
+            except RuntimeError as exc:
+                assert "непустой журнал закупок" in str(exc)
+            else:
+                raise AssertionError("Откат уничтожил бы историю закупок")
         try:
             command.downgrade(cfg, "0024")
         except RuntimeError as exc:
@@ -898,7 +909,7 @@ def check_schema():
                 sql(f"UPDATE user_group SET paid_until=now()+interval '1 hour' WHERE id={family}")
                 assert auto() == 200
                 print("trial / repeated login / manual access / paid entitlement OK", flush=True)
-        sql("""UPDATE "user" SET is_admin=true WHERE login='second'""")
+        sql("""UPDATE "user" SET is_admin=true, admin_role='owner' WHERE login='second'""")
         check_admin(client, headers, other)
         print(schema, "meal calendar / stale edits / isolation OK", flush=True)
         print(schema, "purchase status / cancellation / stale request OK", flush=True)

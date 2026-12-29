@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .database import get_session
-from .models import User, UserGroup, UserGroupUser
+from .models import UserGroup, UserGroupUser
 from .services import tokens
 
 
@@ -35,14 +35,3 @@ def require_group_member(
     )
     if member is None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Нет доступа к группе")
-
-
-def current_admin_id(
-    session: Session = Depends(get_session),
-    user_id: int = Depends(current_user_id),
-) -> int:
-    """id администратора. Обычному пользователю отвечает 403."""
-    user = session.get(User, user_id)
-    if user is None or not bool(user.is_admin):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Нужны права администратора")
-    return user_id

@@ -4,7 +4,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..dependencies import current_admin_id, require_group_member
+from ..dependencies import require_group_member
 from ..models import UserGroup
 from ..services import pilot
 from .family import Account, DB, no_store
@@ -54,11 +54,6 @@ def withdraw(group_id: int, body: Empty, session: DB, user_id: Account):
 @family.post("/confirm")
 def confirm(group_id: int, body: Confirmation, session: DB, user_id: Account):
     return pilot.change(session, group_id, user_id, "confirm", body)
-
-
-@router.get("/admin/pilot", dependencies=[Depends(current_admin_id)])
-def aggregates(session: DB):
-    return pilot.cohorts(session)
 
 
 router.include_router(family)

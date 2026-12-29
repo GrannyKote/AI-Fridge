@@ -125,10 +125,10 @@ class RegistrationTest(unittest.TestCase):
                     self.stage(db, group_id, **patch_args)
             uid = db.scalar(select(UserGroupUser.id_user).where(UserGroupUser.id_user_group == group_id))
             user = db.get(User, uid)
-            user.is_admin = True
+            user.is_admin, user.admin_role = True, "owner"
             with self.assertRaises(ValueError):
                 self.stage(db, group_id)
-            user.is_admin = False
+            user.is_admin, user.admin_role = False, None
             db.add(UserGroupPurchase(id_user_group=group_id, status="cancelled", create_date_time=datetime.now()))
             with self.assertRaises(ValueError):
                 self.stage(db, group_id)

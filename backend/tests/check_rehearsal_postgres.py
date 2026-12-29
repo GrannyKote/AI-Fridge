@@ -273,7 +273,8 @@ class Rehearsal(unittest.TestCase):
         self.place = self.client.get("/api/places").json()[0]["id"]
         admin, _ = self.account()
         with SessionLocal.begin() as db:
-            db.get(User, admin["id"]).is_admin = True
+            actor = db.get(User, admin["id"])
+            actor.is_admin, actor.admin_role = True, "owner"
         self.admin = {"Authorization": "Bearer " + admin["token"]}
         families = [self.enroll("Рис", 100), self.enroll("Гречка", 200)]
         for f in families:

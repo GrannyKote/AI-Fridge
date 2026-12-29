@@ -8,6 +8,9 @@ from unittest.mock import patch
 
 from alembic import command
 from alembic.config import Config
+from alembic.migration import MigrationContext
+from alembic.operations import Operations
+from alembic.script import ScriptDirectory
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
@@ -154,7 +157,7 @@ class Pilot(unittest.TestCase):
         with SessionLocal() as db:
             admin = db.scalar(select(User).join(UserGroupUser, UserGroupUser.id_user == User.id)
                               .where(UserGroupUser.id_user_group == admin_group))
-            admin.is_admin = True
+            admin.is_admin, admin.admin_role = True, "owner"
             db.commit()
         self.start()
         previous = self.invite
@@ -198,7 +201,7 @@ class Pilot(unittest.TestCase):
         with SessionLocal() as db:
             admin = db.scalar(select(User).join(UserGroupUser, UserGroupUser.id_user == User.id)
                               .where(UserGroupUser.id_user_group == admin_group))
-            admin.is_admin = True
+            admin.is_admin, admin.admin_role = True, "owner"
             db.commit()
         report = self.get("/api/admin/pilot",headers)
         self.assertNotIn("group_id", str(report))
@@ -240,6 +243,12 @@ class Pilot(unittest.TestCase):
 
     def test_rollback_protection(self):
         self.start()
+        # Полный откат может остановиться уже на журнале сотрудников (0046).
+        # Отдельно проверяем именно запрет удаления согласий на шаге 0044.
+        revision = ScriptDirectory.from_config(Config("alembic.ini")).get_revision("0044")
+        with SessionLocal() as db, Operations.context(MigrationContext.configure(db.connection())):
+            with self.assertRaisesRegex(RuntimeError, "Нельзя удалить согласия"):
+                revision.module.downgrade()
         with self.assertRaisesRegex(RuntimeError, "Нельзя удалить"):
             command.downgrade(Config("alembic.ini"), "0043")
         self.assertEqual(self.get()["state"], "active")

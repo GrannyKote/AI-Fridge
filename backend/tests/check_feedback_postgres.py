@@ -22,7 +22,7 @@ class HelpChannelTest(unittest.TestCase):
         c = self.client
         author, reader, admin = (self.register(name) for name in ("author", "reader", "support"))
         with SessionLocal.begin() as session:
-            session.execute(update(User).where(User.login == "support").values(is_admin=True))
+            session.execute(update(User).where(User.login == "support").values(is_admin=True, admin_role="support"))
         message = "Как уточнить количество молока?"
         picture = ("images", ("sample.gif", bytes.fromhex(
             "47494638396101000100800000000000ffffff2c000000000100010000020144003b"), "image/gif"))

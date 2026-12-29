@@ -64,7 +64,7 @@ def create_with_group(
     return user, group
 
 
-def list_for_admin(session: Session) -> list[dict]:
+def list_for_admin(session: Session, *, user_id: int | None = None) -> list[dict]:
     registration = (
         select(
             func.lower(CreatedUser.login).label("login_key"),
@@ -74,15 +74,18 @@ def list_for_admin(session: Session) -> list[dict]:
         .subquery()
     )
     statement = (
-        select(User.id, User.login, registration.c.datetime_registered)
+        select(User.id, User.login, User.admin_role, registration.c.datetime_registered)
         .outerjoin(registration, func.lower(User.login) == registration.c.login_key)
         .order_by(User.login.asc())
     )
+    if user_id is not None:
+        statement = statement.where(User.id == user_id)
     rows = session.execute(statement).all()
     return [
         {
             "id": row.id,
             "login": row.login,
+            "admin_role": row.admin_role,
             "datetime_registered": row.datetime_registered,
         }
         for row in rows

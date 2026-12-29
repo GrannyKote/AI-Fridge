@@ -29,13 +29,38 @@ SCHEMA = settings.db_schema
 
 class User(Base):
     __tablename__ = "user"
-    __table_args__ = {"schema": SCHEMA}
+    __table_args__ = (
+        CheckConstraint(
+            "(is_admin IS TRUE AND admin_role IS NOT NULL AND admin_role IN ('owner','support','analyst'))"
+            " OR (is_admin IS NOT TRUE AND admin_role IS NULL)", name="ck_user_admin_role"),
+        {"schema": SCHEMA},
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     login: Mapped[str] = mapped_column(String(256), nullable=False)
     password: Mapped[str] = mapped_column(String(256), nullable=False)
     # True — панель администратора; у обычных пользователей False.
     is_admin: Mapped[bool | None] = mapped_column(Boolean)
+    admin_role: Mapped[str | None] = mapped_column(String(16))
+
+
+class AdminAudit(Base):
+    """Снимок на момент действия. Удаление профиля не удаляет историю."""
+    __tablename__ = "admin_audit"
+    __table_args__ = {"schema": SCHEMA}
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    actor_id: Mapped[int] = mapped_column(Integer)
+    actor_role: Mapped[str | None] = mapped_column(String(16))
+    action: Mapped[str] = mapped_column(String(48))
+    object_type: Mapped[str] = mapped_column(String(24))
+    object_id: Mapped[int | None] = mapped_column(Integer)
+    reason: Mapped[str] = mapped_column(String(32))
+    result: Mapped[str] = mapped_column(String(12))
+    status_code: Mapped[int] = mapped_column(SmallInteger)
+    old_role: Mapped[str | None] = mapped_column(String(16))
+    new_role: Mapped[str | None] = mapped_column(String(16))
 
 
 class CreatedUser(Base):
