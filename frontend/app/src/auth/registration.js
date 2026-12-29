@@ -1,5 +1,19 @@
 import { entryVariant } from '../lib/entryExperiment.js'
 
+// Только отметка знакомства в этой вкладке, без ингредиентов и состояния примера.
+const exampleKey = 'pd95:guest-example'
+let openedHere = false
+
+export function rememberGuestExample() {
+  openedHere = true
+  try { sessionStorage.setItem(exampleKey, '1') } catch { /* Закрытое хранилище. */ }
+}
+
+export function hasSeenGuestExample() {
+  try { return sessionStorage.getItem(exampleKey) === '1' || openedHere }
+  catch { return openedHere }
+}
+
 // Registration creates an ordinary account. An example is local onboarding,
 // not consent, an invitation acceptance or the beginning of the study.
 export function guestDestination({ is_admin }, inviteCode, { pathname, search }) {
@@ -9,5 +23,5 @@ export function guestDestination({ is_admin }, inviteCode, { pathname, search })
   const variant = entryVariant(search)
   if (variant === 'plan') return '/shopping'
   if (variant === 'stock') return '/'
-  return '/settings#example'
+  return hasSeenGuestExample() ? '/' : '/settings#example'
 }

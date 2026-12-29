@@ -1,5 +1,6 @@
 import { useLayoutEffect, useReducer, useRef } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { rememberGuestExample } from '../auth/registration.js'
 import { dateAfterDays } from '../lib/pantry.js'
 import { mealExample, newExample, servingGrams, totalGrams } from '../lib/mealExample.js'
 import { MealBuddy } from './MealBuddy.jsx'
@@ -69,7 +70,7 @@ function Cook({ state, dispatch }) {
   </form>
 }
 
-function Servings({ state, dispatch }) {
+function Servings({ state, dispatch, guest }) {
   const done = state.stage === 'done'
   return <>
     <p role="status">{done ? 'Отлично! Одна готовка, три завтрака и ни одной забытой порции.' : encouragement[state.eaten]}</p>
@@ -91,7 +92,10 @@ function Servings({ state, dispatch }) {
           : <span>{i < state.eaten ? 'Съедено' : 'В плане'}</span>}
       </li>)}
     </ol>
-    {done ? <>
+    {done && guest ? <>
+      <p className="meal-example__note">Это был пример. В новый аккаунт учебные блюда не попадут.</p>
+      <Link className="btn btn--primary" to="/register" state={{ fromStart:true }} replace>Создать аккаунт</Link>
+    </> : done ? <>
       <p className="meal-example__note">Ваша кладовая не изменилась. Можно начать со своего блюда в пустой форме.</p>
       <Link className="btn btn--primary" to="/menu?ready=1&add=1" replace>Добавить своё блюдо</Link>
     </> : <p className="meal-example__note">После готовки в учебной кладовой: {state.stock.map(item =>
@@ -99,7 +103,7 @@ function Servings({ state, dispatch }) {
   </>
 }
 
-function ExampleDialog({ onExit }) {
+function ExampleDialog({ onExit, guest }) {
   const modal = useRef(null)
   const heading = useRef(null)
   const [state, dispatch] = useReducer(mealExample, null, () => newExample(dateAfterDays()))
@@ -129,30 +133,46 @@ function ExampleDialog({ onExit }) {
       </div>
       {(stage === 'add' || stage === 'check') && <Recipe state={state} dispatch={dispatch} />}
       {stage === 'cook' && <Cook state={state} dispatch={dispatch} />}
-      {(stage === 'eat' || done) && <Servings state={state} dispatch={dispatch} />}
+      {(stage === 'eat' || done) && <Servings state={state} dispatch={dispatch} guest={guest} />}
       <div className="meal-example__row meal-example__foot">
-        <span id="example-note">Учебный режим. Ничего не сохраняется.</span>
+        <span id="example-note">Учебный режим. Блюда не сохраняются.</span>
         <button className="btn btn--link" onClick={() => dispatch({ type:'reset' })}>{done ? 'Повторить' : 'Сбросить'}</button>
       </div>
     </div>
   </dialog>
 }
 
-export function MealExample() {
-  const { hash, pathname, search } = useLocation()
+export function MealExample({ guest = false }) {
+  const { hash, pathname, search, state } = useLocation()
   const navigate = useNavigate()
   const trigger = useRef(null)
-  function change(open) {
-    navigate({ pathname, search, hash:open ? '#example' : '' }, { replace:true, preventScrollReset:true })
-    if (!open) trigger.current.focus()
+  const wasOpen = useRef(false)
+  const open = hash === '#example'
+  useLayoutEffect(() => {
+    if (open && guest) rememberGuestExample()
+    if (!open && wasOpen.current) trigger.current.focus({ preventScroll:true })
+    wasOpen.current = open
+  }, [open, guest])
+  function enter() {
+    navigate({ pathname, search, hash:'#example' }, {
+      replace:!guest, preventScrollReset:true, state:guest ? { guestExample:true } : null,
+    })
+  }
+  function exit() {
+    if (guest && state?.guestExample) navigate(-1)
+    else navigate({ pathname, search, hash:'' }, { replace:true, preventScrollReset:true })
   }
   return <>
-    <button className="example-entry" type="button" ref={trigger} aria-haspopup="dialog"
-      aria-label="Пример" aria-describedby="example-entry-text" onClick={() => change(true)}>
+    {guest ? <button className="entry-start__try" type="button" ref={trigger} aria-haspopup="dialog"
+      onClick={enter} aria-describedby="guest-example-hint">
+      Начать с примера
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h20m-8-8 8 8-8 8" /></svg>
+    </button> : <button className="example-entry" type="button" ref={trigger} aria-haspopup="dialog"
+      aria-label="Пример" aria-describedby="example-entry-text" onClick={enter}>
       <MealBuddy />
       <span><strong>Пример</strong><span id="example-entry-text">Как приготовить кашу на три дня</span></span>
       <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" /></svg>
-    </button>
-    {hash === '#example' && <ExampleDialog onExit={() => change(false)} />}
+    </button>}
+    {open && <ExampleDialog guest={guest} onExit={exit} />}
   </>
 }

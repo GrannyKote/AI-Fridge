@@ -6,6 +6,7 @@ import { focusInvalidField } from '../lib/focusInvalidField.js'
 import { FormAlert } from '../components/FormAlert.jsx'
 import { TextField } from '../components/TextField.jsx'
 import { useAuth } from '../auth/useAuth.js'
+import { hasSeenGuestExample } from '../auth/registration.js'
 import {
   PASSWORD_MIN,
   hasErrors,
@@ -16,7 +17,9 @@ import {
 
 export default function RegisterPage() {
   const { signUp, inviteCode } = useAuth()
-  const variant = entryVariant(useLocation().search)
+  const location = useLocation()
+  const variant = entryVariant(location.search)
+  const fromStart = location.state?.fromStart && !inviteCode
 
   const [login, setLogin] = useState('')
   const [password, setPassword] = useState('')
@@ -63,8 +66,10 @@ export default function RegisterPage() {
     <AuthLayout
       title="Регистрация"
       subtitle={inviteCode ? 'После регистрации вы сможете проверить приглашение в семью.' :
-        entries[variant]?.subtitle || 'После регистрации откроется пример без записи в вашу кладовую и список покупок. Его можно пропустить.'}
-      backTo={variant ? '/start?variant='+variant : '/login'}
+        entries[variant]?.subtitle || (hasSeenGuestExample()
+          ? 'После регистрации откроется «Сегодня». Данные из примера не переносятся.'
+          : 'После регистрации откроется пример без записи в вашу кладовую и список покупок. Его можно пропустить.')}
+      backTo={variant ? '/start?variant='+variant : fromStart ? '/' : '/login'}
     >
       <form className="form" onSubmit={handleSubmit} noValidate>
         <TextField
@@ -123,7 +128,7 @@ export default function RegisterPage() {
       <div className="auth__footer">
         <p className="auth__note">
           Уже есть аккаунт?{' '}
-          <Link className="btn btn--link" to="/login">
+          <Link className="btn btn--link" to="/login" state={{ fromStart }}>
             Войти
           </Link>
         </p>

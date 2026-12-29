@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { AuthLayout } from '../components/AuthLayout.jsx'
 import { focusInvalidField } from '../lib/focusInvalidField.js'
 import { FormAlert } from '../components/FormAlert.jsx'
@@ -11,6 +11,7 @@ import { hasErrors, validateRequired } from '../lib/validation.js'
 export default function LoginPage() {
   const { signIn, inviteCode } = useAuth()
   const navigate = useNavigate()
+  const fromStart = useLocation().state?.fromStart && !inviteCode
 
   const [login, setLogin] = useState('')
   const [password, setPassword] = useState('')
@@ -48,7 +49,8 @@ export default function LoginPage() {
   }
 
   return (
-    <AuthLayout title="Вход" subtitle={inviteCode ? 'Войдите, чтобы проверить приглашение в семью' : 'Войдите, чтобы открыть свою кладовую'}>
+    <AuthLayout title="Вход" backTo={fromStart ? '/' : undefined}
+      subtitle={inviteCode ? 'Войдите, чтобы проверить приглашение в семью' : 'Войдите, чтобы открыть свою кладовую'}>
       <form className="form" onSubmit={handleSubmit} noValidate>
         <TextField
           label="Логин"
@@ -88,7 +90,7 @@ export default function LoginPage() {
 
       <div className="auth__divider">нет аккаунта?</div>
 
-      <Link className="btn btn--ghost" to="/register">
+      <Link className="btn btn--ghost" to="/register" state={{ fromStart }}>
         Зарегистрироваться
       </Link>
 

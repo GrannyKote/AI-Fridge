@@ -55,6 +55,13 @@ function RequireGuest({ children }) {
   return <Navigate to={guestDestination(user, inviteCode, location)} replace />
 }
 
+function Home() {
+  const { isAuthenticated, inviteCode } = useAuth()
+  if (isAuthenticated) return <RequireUser><TodayPage /></RequireUser>
+  if (inviteCode) return <Navigate to="/login" replace />
+  return <EntryPage />
+}
+
 export default function App() {
   return (
     <ThemeProvider>
@@ -63,7 +70,7 @@ export default function App() {
           <Suspense fallback={<p className="content" role="status">Открываем раздел…</p>}>
           <Routes>
             <Route path="/start" element={<RequireGuest><EntryPage /></RequireGuest>} />
-            <Route path="/" element={<RequireUser><TodayPage /></RequireUser>} />
+            <Route path="/" element={<Home />} />
             <Route path="/menu" element={<RequireUser><MealMenuPage /></RequireUser>} />
             <Route path="/analytics" element={<Navigate to="/forecast" replace />} />
             <Route
