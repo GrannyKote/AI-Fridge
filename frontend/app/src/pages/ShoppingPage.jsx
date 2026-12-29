@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { pantryApi, shoppingApi } from '../api/client.js'
 import { useAuth } from '../auth/useAuth.js'
 import { AddPurchaseDialog } from '../components/AddPurchaseDialog.jsx'
-import { MealCalendar } from '../components/MealCalendar.jsx'
 import { AppHeader } from '../components/AppHeader.jsx'
 import { CheckoutDialog } from '../components/CheckoutDialog.jsx'
 import { PantryDock } from '../components/PantryDock.jsx'
@@ -172,7 +172,6 @@ export default function ShoppingPage() {
         <AppHeader onToast={setToast} />
 
         <main className="content">
-          {groupId && <MealCalendar key={groupId} groupId={groupId} onAdd={setAddOpen} />}
           {state === 'ready' && (
             <section className="shop__status" aria-label="Статус закупки">
               <div className="shop__status-row">
@@ -180,6 +179,7 @@ export default function ShoppingPage() {
                   <strong>Позиций: {items.length}</strong>
                   {purchase && <small>{statusLabels[purchase.status]}</small>}
                 </div>
+                <Link className="btn btn--ghost" to="/menu">План блюд</Link>
                 <button className="btn btn--ghost" type="button" onClick={() => setPlanOpen(true)}
                   title={planDate ? 'Изменить дату покупки' : 'Запланировать день покупок'}>
                   <CalendarIcon />
@@ -304,7 +304,7 @@ export default function ShoppingPage() {
                 <BagIcon />
               </div>
               <p className="empty__title">Список пуст</p>
-              <p className="empty__hint">Откройте «План блюд» и сверьте нужные продукты. Для ручной покупки нажмите «Добавить в список».</p>
+              <p className="empty__hint">В разделе «План блюд» можно рассчитать, чего не хватает. Или добавьте товары вручную.</p>
             </div>
           )}
 
@@ -318,6 +318,8 @@ export default function ShoppingPage() {
                       {item.meal_source ? 'По плану: ' + item.meal_source.ingredient : 'Вручную'}
                       {item.author && ' · ' + item.author}
                     </span>
+                    {purchase?.status === 'partial' && item.meal_source?.meals?.length > 0 &&
+                      <span className="shop__meta">Для блюд: {item.meal_source.meals.map(meal => meal.name).join(', ')}</span>}
                   </div>
                   <button type="button" className="icon-btn" disabled={confirming || !!deletingId}
                     title="Изменить количество" aria-label={`Изменить количество «${displayProductName(item.name)}»`}

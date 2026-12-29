@@ -9,10 +9,6 @@
   gap: 12px;
 }
 
-.pantry--shop #meal-plan {
-  margin: 0;
-}
-
 .shop__status {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -151,6 +147,14 @@
   min-width: 0;
 }
 
+@media (min-width: 760px) {
+  .shop__list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+
 .shop__name {
   font-size: 1rem;
   font-weight: 600;
@@ -282,15 +286,18 @@
 .checkout-card {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 14px;
+  min-width: 0;
+  gap: 6px;
+  padding: 10px;
+  overflow-wrap: anywhere;
+  scroll-margin-block: 12px 9rem;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
 }
 
 .checkout-card.is-off {
-  opacity: 0.55;
+  color: var(--muted);
 }
 
 .checkout-card__head {
@@ -313,6 +320,100 @@
   padding-block: 10px;
 }
 
+.checkout-form {
+  gap: 10px;
+}
+
+.checkout-card .dialog__row {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.checkout-card .checkout-card__main {
+  grid-template-columns: minmax(0, 1fr) minmax(9.5rem, 1.35fr);
+}
+
+.checkout-card .field__input {
+  min-width: 0;
+  height: 44px;
+  padding-inline-start: 9px;
+}
+
+.checkout-card__actions, .checkout-choice > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.checkout-card__actions {
+  font-size: 0.875rem;
+}
+
+.checkout-card__actions > *, .checkout-card__details > button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.checkout-card__actions button, .checkout-card__details button {
+  color: var(--accent-ink, var(--green));
+}
+
+.checkout-card__details {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.checkout-choice > p {
+  margin: 0 0 6px;
+  font-size: 0.875rem;
+}
+
+.checkout-choice .btn {
+  flex: 1 1 7rem;
+  min-height: 44px;
+  height: auto;
+  padding: 6px;
+  font-size: 0.875rem;
+}
+
+.checkout-choice .btn[aria-pressed=true] {
+  border-color: var(--green);
+  background: var(--green-soft);
+  color: var(--accent-ink, var(--green));
+}
+
+.checkout-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: grid;
+  gap: 4px;
+  padding: 6px 0 env(safe-area-inset-bottom);
+  background: var(--bg);
+}
+
+.checkout-issue {
+  color: var(--red);
+  font-size: 0.875rem;
+  text-align: start;
+  overflow-wrap: anywhere;
+  max-height: 5rem;
+  overflow-y: auto;
+  padding-block: 6px;
+}
+
+@media (max-width: 19rem) {
+  .checkout-card .dialog__row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .add__form .checkout-card .field__label {
   color: var(--muted);
   font-size: 12px;
@@ -329,8 +430,8 @@
   display: grid;
   flex-shrink: 0;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 44px;
+  height: 44px;
   border: 1.5px solid var(--border);
   border-radius: 8px;
   background: var(--surface-2);

@@ -5,7 +5,7 @@ import { DateInput } from './DateInput.jsx'
 import { AddPurchaseDialog } from './AddPurchaseDialog.jsx'
 import { FormAlert } from './FormAlert.jsx'
 import { PackageFields } from './PackageFields.jsx'
-import { packagePayload } from '../lib/packages.js'
+import { checkoutErrors, checkoutItem, chooseTarget, needsChoice, planDifference, targetOf } from '../lib/checkout.js'
 import { importReceipt } from '../lib/receiptImport.js'
 import { reviewDelivery } from '../lib/delivery.js'
 import { ArrowLeftIcon, CheckIcon } from './icons.jsx'
@@ -43,6 +43,7 @@ function toRows(items, places) {
     baseId:item.base_product_id,
     fromMeal:!!item.meal_source,
     planCheck: item.plan_check,
+    planQuantity: item.plan_quantity,
     price: '',
     // Справочник знает срок хранения — предлагаем срок годности сами.
     bestBefore: defaultBestBeforeOf(item),
@@ -81,7 +82,7 @@ export function CheckoutDialog({ groupId, purchaseId, items, onClose, onDone }) 
       const review = input?.source === 'delivery' ? reviewDelivery : importReceipt
       const result = review(input, toRows(items, places))
       setReceipt({key:result.key, count:result.count, issues:result.issues})
-      setRows(result.rows)
+      setRows(result.rows.map(row => ({...row, factEdited:row.checked})))
       setPasted('')
     } catch (e) {
       setFormError(e instanceof SyntaxError ? 'Не удалось прочитать JSON' : e.message)
@@ -92,14 +93,14 @@ export function CheckoutDialog({ groupId, purchaseId, items, onClose, onDone }) 
 
   useEffect(() => {
     function handleKeyDown(event) {
-      if (event.key === 'Escape' && !categories) {
+      if (event.key === 'Escape' && !categories && !pending) {
         onClose()
       }
     }
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [onClose, categories])
+  }, [onClose, categories, pending])
 
   useEffect(() => {
     let cancelled = false
@@ -145,83 +146,34 @@ export function CheckoutDialog({ groupId, purchaseId, items, onClose, onDone }) 
     finally { setPending(false) }
   }
 
-  function validate() {
-    const selected = rows.filter((row) => row.checked)
+  const selected = rows.filter(row => row.checked)
+  const firstInvalid = selected.find(row => Object.keys(checkoutErrors(row)).length)
 
-    if (selected.length === 0) {
-      return 'Отметьте товары, которые нужно добавить в кладовую'
-    }
-
-    let valid = true
-    const nextRows = rows.map((row) => {
-      if (!row.checked) {
-        return { ...row, errors: {} }
-      }
-
-      const quantity = Number(String(row.quantity).replace(',', '.'))
-      const price = Number(String(row.price).replace(',', '.'))
-      const errors = {
-        quantity:
-          String(row.quantity).trim() === ''
-            ? 'Введите количество'
-            : Number.isFinite(quantity) && quantity > 0
-              ? ''
-              : 'Количество должно быть больше нуля',
-        // Цена необязательна, но если её ввели — должна быть неотрицательным числом.
-        price:
-          String(row.price).trim() === '' || (Number.isFinite(price) && price >= 0)
-            ? ''
-            : 'Цена должна быть числом не меньше нуля',
-        bestBefore: row.bestBefore ? '' : 'Укажите срок годности',
-        placeId: row.placeId ? '' : 'Выберите место хранения',
-      }
-
-      if (Object.values(errors).some(Boolean)) {
-        valid = false
-      }
-
-      return { ...row, errors }
-    })
-
-    setRows(nextRows)
-    return valid ? '' : 'Проверьте отмеченные товары'
+  function focusInvalid() {
+    setRows(current => current.map(row => {
+      const errors = checkoutErrors(row)
+      const showDetails = errors.price || errors.placeId || (row.pack && errors.quantity)
+      return {...row, errors, expanded:!!showDetails || row.expanded}
+    }))
+    document.getElementById('checkout-' + firstInvalid.id)?.focus()
   }
 
   async function handleSubmit(event) {
     event.preventDefault()
-    if (pending) return
+    if (pending || !selected.length) return
     setFormError('')
-
-    const message = validate()
-    if (message) {
-      setFormError(message)
+    if (firstInvalid) {
+      focusInvalid()
       return
     }
-
     setPending(true)
     try {
       await shoppingApi.checkout(
         groupId,
-        rows
-          .filter((row) => row.checked)
-          .map((row) => ({
-            id: row.id,
-            extra: row.extra,
-            replacement_id: row.replacement?.id || null,
-            unplanned: !!row.unplanned,
-            quantity: row.pack ? null : Number(String(row.quantity).replace(',', '.')),
-            brand: row.brand?.trim() || null,
-            package: packagePayload(row.pack),
-            price:
-              String(row.price).trim() === ''
-                ? null
-                : Number(String(row.price).replace(',', '.')),
-            best_before: row.bestBefore,
-            storage_place_id: Number(row.placeId),
-          })),
-        receipt?.key || (rows.some(r => r.checked && r.extra) ? extraKey : undefined),
+        selected.map(checkoutItem),
+        receipt?.key || (selected.some(r => r.extra) ? extraKey : undefined),
       )
-      onDone(rows.filter((row) => row.checked).length)
+      onDone(selected.length)
     } catch (error) {
       setFormError(error.message)
     } finally {
@@ -235,7 +187,7 @@ export function CheckoutDialog({ groupId, purchaseId, items, onClose, onDone }) 
     <div className="dialog dialog--page" role="dialog" aria-modal="true" aria-labelledby="checkout-title">
       <div className="add">
         <header className="add__head">
-          <button className="icon-btn icon-btn--round" type="button" onClick={onClose} aria-label="Назад">
+          <button className="icon-btn icon-btn--round" type="button" disabled={pending} onClick={onClose} aria-label="Назад">
             <ArrowLeftIcon />
           </button>
           <h2 className="add__title" id="checkout-title">
@@ -243,7 +195,7 @@ export function CheckoutDialog({ groupId, purchaseId, items, onClose, onDone }) 
           </h2>
         </header>
 
-        <form className="form add__form" onSubmit={handleSubmit} noValidate>
+        <form className="form add__form checkout-form" onSubmit={handleSubmit} noValidate inert={pending}>
           {purchaseId && <button type="button" disabled={pending || !places.length} onClick={async () => {
             setPending(true)
             try { setCategories(await pantryApi.categories()) }
@@ -274,151 +226,161 @@ export function CheckoutDialog({ groupId, purchaseId, items, onClose, onDone }) 
             </>}
           </details>}
           {rows.map((row) => (
-            <article className={`checkout-card${row.checked ? '' : ' is-off'}`} key={row.id}>
+            <article className={`checkout-card${row.checked ? '' : ' is-off'}`} key={row.id}
+              id={`checkout-${row.id}`} tabIndex={-1}>
               <div className="checkout-card__head">
                 <button
                   className={`checkout-card__check${row.checked ? ' is-on' : ''}`}
                   type="button"
                   onClick={() => patchRow(row.id, { checked: !row.checked, errors: {} })}
                   aria-pressed={row.checked}
-                  aria-label={
-                    row.checked
-                      ? `Снять «${displayProductName(row.name)}»`
-                      : `Отметить «${displayProductName(row.name)}»`
-                  }
+                  aria-label={(row.checked ? 'Снять' : 'Отметить') + ' «' + displayProductName(row.name) + '»'}
                 >
                   {row.checked && <CheckIcon />}
                 </button>
-                <h3 className="checkout-card__name">{displayProductName(row.name)}</h3>
+                <h3 className="checkout-card__name">{displayProductName(row.name)}
+                  {row.replacement && ' → ' + row.replacement.name}
+                  {row.unplanned && ' · вне плана'}
+                </h3>
               </div>
-              {row.planCheck && <p className="shop__plan-check">{row.planCheck}</p>}
               {row.extra && <button type="button" disabled={pending}
                 onClick={() => setRows(current => current.filter(r => r.id !== row.id))}>Убрать внеплановый товар</button>}
-              {row.checked ? <div>
-                {!row.extra && !row.fromMeal && !row.replacement && <label><input type="checkbox"
-                  checked={!!row.unplanned} onChange={e => patchRow(row.id,{unplanned:e.target.checked,options:[]})} />
-                  Внеплановая покупка</label>}
-                {!row.unplanned && !row.replacement && <button type="button" disabled={pending}
-                  onClick={() => findReplacement(row)}>Купил замену</button>}
-                {row.options?.map(p => <button type="button" key={p.id} onClick={() => {
-                  if (window.confirm('Зачесть «'+p.name+'» вместо «'+row.name+'» в тех же единицах?'))
-                    patchRow(row.id,{replacement:p,options:[],pack:null,brand:'',bestBefore:'',price:''})
-                }}>{p.name}</button>)}
-                {row.replacement && <p>Вместо исходного товара: {row.replacement.name}. Проверьте количество и срок.
-                  <button type="button" onClick={() => patchRow(row.id,{replacement:null,bestBefore:'',pack:null,brand:'',price:''})}>Отменить замену</button>
-                </p>}
-              </div> : <p>Не куплено. Позиция останется в списке.</p>}
-
-              <div className="dialog__row">
-                <div className={`field${row.errors.quantity ? ' field--invalid' : ''}`}>
-                  <label className="field__label" htmlFor={`qty-${row.id}`}>
-                    {row.pack ? 'Всего' : 'Количество'}
-                  </label>
-                  <div className="field__control">
-                    <input
-                      id={`qty-${row.id}`}
-                      className="field__input field__input--with-suffix"
-                      type="text"
-                      inputMode="decimal"
-                      value={row.quantity}
-                      readOnly={Boolean(row.pack)}
-                      disabled={!row.checked}
-                      onChange={(event) =>
-                        patchRow(row.id, {
-                          quantity: event.target.value,
-                          errors: { ...row.errors, quantity: '' },
-                        })
-                      }
-                    />
-                    <span className="field__suffix">{row.unit}</span>
+              {!row.checked ? <small>{row.extra ? 'Не будет зачислено.' : 'Не куплено. Позиция останется в списке.'}</small> : <>
+                {row.planCheck && <p className="shop__plan-check">{row.planCheck}</p>}
+                {needsChoice(row) && <div className="checkout-choice">
+                  <p>{planDifference(row)}</p>
+                  <div role="group" aria-label={'Цель покупки: ' + row.name}>
+                    <button type="button" className="btn btn--ghost" aria-pressed={row.choice === 'list'}
+                      onClick={() => patchRow(row.id, chooseTarget(row, 'list'))}>
+                      Оставить {row.needed} {row.unit}
+                    </button>
+                    <button type="button" className="btn btn--ghost" aria-pressed={row.choice === 'plan'}
+                      onClick={() => patchRow(row.id, chooseTarget(row, 'plan'))}>
+                      {row.planQuantity ? 'Взять ' + row.planQuantity + ' ' + row.unit : 'Не покупать'}
+                    </button>
                   </div>
-                  {row.errors.quantity && <p className="field__error">{row.errors.quantity}</p>}
-                </div>
-
-                <div className={`field${row.errors.bestBefore ? ' field--invalid' : ''}`}>
-                  <label className="field__label" htmlFor={`bb-${row.id}`}>
-                    Срок годности
-                  </label>
-                  <div className="field__control">
-                    <DateInput
-                      id={`bb-${row.id}`}
-                      value={row.bestBefore}
-                      disabled={!row.checked}
-                      onChange={(bestBefore) =>
-                        patchRow(row.id, {
-                          bestBefore,
-                          errors: { ...row.errors, bestBefore: '' },
-                        })
-                      }
-                    />
+                  {row.errors.choice && <p className="field__error">{row.errors.choice}</p>}
+                </div>}
+                <div className="dialog__row checkout-card__main">
+                  <div className={`field${row.errors.quantity ? ' field--invalid' : ''}`}>
+                    <label className="field__label" htmlFor={`qty-${row.id}`}>
+                      {row.pack ? 'Всего' : 'Куплено'}
+                    </label>
+                    <div className="field__control">
+                      <input
+                        id={`qty-${row.id}`}
+                        className="field__input field__input--with-suffix"
+                        type="text"
+                        inputMode="decimal"
+                        value={row.quantity}
+                        readOnly={Boolean(row.pack)}
+                        onChange={event => patchRow(row.id, {
+                          quantity:event.target.value, factEdited:true, errors:{...row.errors, quantity:''},
+                        })}
+                      />
+                      <span className="field__suffix">{row.unit}</span>
+                    </div>
+                    {row.errors.quantity && <p className="field__error">{row.errors.quantity}</p>}
                   </div>
-                  {row.errors.bestBefore && <p className="field__error">{row.errors.bestBefore}</p>}
-                </div>
-              </div>
-
-              <PackageFields needed={row.needed} unit={row.unit} brand={row.brand} pack={row.pack} disabled={!row.checked}
-                onChange={(patch) => patchRow(row.id, { ...patch, errors: { ...row.errors, quantity: '' } })} />
-              <div className="dialog__row">
-                <div className={`field${row.errors.placeId ? ' field--invalid' : ''}`}>
-                  <label className="field__label" htmlFor={`place-${row.id}`}>
-                    Место хранения
-                  </label>
-                  <div className="field__control">
-                    <select
-                      id={`place-${row.id}`}
-                      className="field__input field__select"
-                      value={row.placeId}
-                      disabled={!row.checked}
-                      onChange={(event) =>
-                        patchRow(row.id, {
-                          placeId: event.target.value,
-                          errors: { ...row.errors, placeId: '' },
-                        })
-                      }
-                    >
-                      <option value="">Выберите место</option>
-                      {places.map((place) => (
-                        <option key={place.id} value={place.id}>
-                          {place.name}
-                        </option>
-                      ))}
-                    </select>
+                  <div className={`field${row.errors.bestBefore ? ' field--invalid' : ''}`}>
+                    <label className="field__label" htmlFor={`bb-${row.id}`}>Срок годности</label>
+                    <div className="field__control">
+                      <DateInput id={`bb-${row.id}`} value={row.bestBefore} disabled={row.unknownExpiry}
+                        onChange={bestBefore => patchRow(row.id, {bestBefore, errors:{...row.errors, bestBefore:''}})} />
+                    </div>
+                    {row.errors.bestBefore && <p className="field__error">{row.errors.bestBefore}</p>}
                   </div>
-                  {row.errors.placeId && <p className="field__error">{row.errors.placeId}</p>}
                 </div>
+                <div className="checkout-card__actions">
+                  <button type="button" aria-expanded={!!row.expanded}
+                    onClick={() => patchRow(row.id,{expanded:!row.expanded})}>
+                    {row.expanded ? 'Свернуть' : 'Подробности'}
+                  </button>
+                  <label><input type="checkbox" checked={!!row.unknownExpiry}
+                    onChange={e => patchRow(row.id, {unknownExpiry:e.target.checked, bestBefore:'',
+                      errors:{...row.errors,bestBefore:''}})} /> Не знаю срок</label>
+                </div>
+                {row.expanded && <div className="checkout-card__details">
+                  {!row.extra && !row.fromMeal && !row.replacement && <label><input type="checkbox"
+                    checked={!!row.unplanned} onChange={e => patchRow(row.id,{unplanned:e.target.checked,options:[]})} />
+                    Внеплановая покупка</label>}
+                  {!row.unplanned && !row.replacement && <button type="button" disabled={pending}
+                    onClick={() => findReplacement(row)}>Купил замену</button>}
+                  {row.options?.map(p => <button type="button" key={p.id} onClick={() => {
+                    if (window.confirm('Зачесть «'+p.name+'» вместо «'+row.name+'» в тех же единицах?'))
+                      patchRow(row.id,{replacement:p,options:[],pack:null,brand:'',bestBefore:'',unknownExpiry:false,price:''})
+                  }}>{p.name}</button>)}
+                  {row.replacement && <p>Вместо исходного товара: {row.replacement.name}. Проверьте количество и срок.
+                    <button type="button" onClick={() => patchRow(row.id,{replacement:null,bestBefore:'',unknownExpiry:false,pack:null,brand:'',price:''})}>Отменить замену</button>
+                  </p>}
+                  <PackageFields needed={targetOf(row)} unit={row.unit} brand={row.brand} pack={row.pack} disabled={!row.checked}
+                    onChange={(patch) => patchRow(row.id, { ...patch, factEdited:row.factEdited || 'quantity' in patch, errors: { ...row.errors, quantity: '' } })} />
+                  <div className="dialog__row">
+                    <div className={`field${row.errors.placeId ? ' field--invalid' : ''}`}>
+                      <label className="field__label" htmlFor={`place-${row.id}`}>
+                        Место хранения
+                      </label>
+                      <div className="field__control">
+                        <select
+                          id={`place-${row.id}`}
+                          className="field__input field__select"
+                          value={row.placeId}
+                          disabled={!row.checked}
+                          onChange={(event) =>
+                            patchRow(row.id, {
+                              placeId: event.target.value,
+                              errors: { ...row.errors, placeId: '' },
+                            })
+                          }
+                        >
+                          <option value="">Выберите место</option>
+                          {places.map((place) => (
+                            <option key={place.id} value={place.id}>
+                              {place.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      {row.errors.placeId && <p className="field__error">{row.errors.placeId}</p>}
+                    </div>
 
-                <div className={`field${row.errors.price ? ' field--invalid' : ''}`}>
-                  <label className="field__label" htmlFor={`price-${row.id}`}>
-                    Цена (необязательно)
-                  </label>
-                  <div className="field__control">
-                    <input
-                      id={`price-${row.id}`}
-                      className="field__input field__input--with-suffix"
-                      type="text"
-                      inputMode="decimal"
-                      value={row.price}
-                      disabled={!row.checked}
-                      onChange={(event) =>
-                        patchRow(row.id, {
-                          price: event.target.value,
-                          errors: { ...row.errors, price: '' },
-                        })
-                      }
-                    />
-                    <span className="field__suffix">₽</span>
+                    <div className={`field${row.errors.price ? ' field--invalid' : ''}`}>
+                      <label className="field__label" htmlFor={`price-${row.id}`}>
+                        Цена, ₽
+                      </label>
+                      <div className="field__control">
+                        <input
+                          id={`price-${row.id}`}
+                          className="field__input field__input--with-suffix"
+                          type="text"
+                          inputMode="decimal"
+                          value={row.price}
+                          disabled={!row.checked}
+                          onChange={(event) =>
+                            patchRow(row.id, {
+                              price: event.target.value,
+                              errors: { ...row.errors, price: '' },
+                            })
+                          }
+                        />
+                        <span className="field__suffix">₽</span>
+                      </div>
+                      {row.errors.price && <p className="field__error">{row.errors.price}</p>}
+                    </div>
                   </div>
-                  {row.errors.price && <p className="field__error">{row.errors.price}</p>}
-                </div>
-              </div>
+                </div>}
+              </>}
             </article>
           ))}
-
-          <FormAlert>{formError}</FormAlert>
-
-          <button className="btn btn--primary checkout-submit" type="submit" disabled={pending}>
-            {pending ? 'Зачисляем...' : `Зачислить в кладовую · ${rows.filter(row => row.checked).length} из ${rows.length}`}
-          </button>
+          <div className="checkout-footer">
+            <FormAlert>{formError}</FormAlert>
+            {firstInvalid && <button className="checkout-issue" type="button" onClick={focusInvalid}>
+              {firstInvalid.name}: {Object.values(checkoutErrors(firstInvalid))[0]}
+            </button>}
+            <button className="btn btn--primary checkout-submit" type="submit" disabled={pending || !selected.length}>
+              {pending ? 'Подождите...' : `Зачислить в кладовую · ${selected.length} из ${rows.length}`}
+            </button>
+          </div>
         </form>
       </div>
     </div>
