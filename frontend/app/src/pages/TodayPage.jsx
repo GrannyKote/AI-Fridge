@@ -93,6 +93,10 @@ export default function TodayPage() {
                     <span>{row.cooked ? 'Приготовлено' : 'Порций: ' + row.portions}</span>
                   </li>)}</ul> : <p>На сегодня блюд пока нет. Выберите блюдо, чтобы сверить ингредиенты с запасами.</p>}
                   <Link className="btn btn--primary" to="/menu?catalog=1"><PlusIcon />Выбрать блюдо</Link>
+                  <div style={{display:'flex', flexWrap:'wrap', gap:8}}>
+                    <Link className="btn" to="/menu?stock=1">Из запасов</Link>
+                    <Link className="btn" to="/menu?week=1">Меню на неделю</Link>
+                  </div>
                 </>}
               </TodaySection>
               <TodaySection section="stock" title="Кладовая" path="/pantry"
