@@ -11,11 +11,13 @@ import { CartIcon } from '../components/icons.jsx'
 import { displayProductName } from '../lib/pantry.js'
 import { notifyPurchaseChanged } from '../lib/purchaseEvents.js'
 import { useToast } from '../lib/useToast.js'
+import { MealMembers, useMealRoster } from '../lib/mealMembers.js'
 import '../styles/pantry.css'
 
 export default function MealMenuPage() {
   const { user } = useAuth()
   const groupId = user.groups?.[0]?.id
+  const roster = useMealRoster(groupId, user.id)
   const [search] = useSearchParams()
   const catalog = search.get('catalog') === '1'
   const ready = search.get('ready') === '1'
@@ -47,10 +49,14 @@ export default function MealMenuPage() {
             <Link to="/menu" aria-current={!ready ? 'page' : undefined}>План готовки</Link>
             <Link to="/menu?ready=1" aria-current={ready ? 'page' : undefined}>Что съесть</Link>
           </nav>}
+          <MealMembers.Provider value={roster}>
+          {roster.state === 'failed' && <p role="alert">Не удалось загрузить участников. Доступен общий план.
+            <button className="btn btn--ghost" onClick={roster.reload}>Повторить</button></p>}
           {!groupId ? <p role="alert">Для планирования нужна семейная группа.</p> :
             ready ? <Leftovers groupId={groupId} initialAdd={search.get('add') === '1'} /> :
             <MealCalendar key={`${groupId}:${catalog}:${planner}`} groupId={groupId} onAdd={openPurchase}
               defaultOpen initialCatalogOpen={catalog} allowPlanner initialPlanner={catalog ? '' : planner} />}
+          </MealMembers.Provider>
           <Link className="btn btn--ghost" to="/shopping"><CartIcon />Перейти к покупкам</Link>
         </main>
       </div>

@@ -62,3 +62,56 @@
 .today-ready .ready-buddy { margin: 0; background: transparent; padding: 0 }
 .today-ready li span.ready-risk { flex-basis: 100%; color: var(--yellow) }
 .today-ready li span.ready-risk.expired { color: var(--red) }
+.serving-mode {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:4px;
+  padding:4px;
+  margin-block:14px 8px;
+  border-radius:14px;
+  background:var(--surface-2);
+}
+.meals .serving-mode button {
+  min-width:0;
+  margin:0;
+  padding:6px;
+  min-height:44px;
+  font:inherit;
+  font-size:14px;
+  color:var(--muted);
+  background:transparent;
+}
+.meals .serving-mode button[aria-pressed=true] {
+  color:var(--accent-ink);
+  font-weight:650;
+  background:var(--surface);
+  box-shadow:0 1px 4px #082a1614;
+}
+.serving-people {
+  min-inline-size:0;
+  margin:12px 0;
+  padding:6px 10px;
+  border-radius:12px;
+  border:1px solid var(--border);
+}
+.serving-people legend { font-weight:600; padding:0 4px; font-size:14px }
+.serving-person { padding-bottom:6px }
+.serving-person + .serving-person { border-top:1px solid var(--border) }
+.meals .serving-person > label {
+  display:flex;
+  align-items:center;
+  gap:6px;
+  min-height:44px;
+  margin-block:0;
+  font-weight:600;
+}
+.meals .serving-person .meals-range {
+  grid-template-columns:repeat(auto-fit,minmax(min(112px,100%),1fr));
+}
+.meals .serving-person .meals-range label { margin-block:0 6px }
+.meals .save-confirm { padding:10px; background:var(--surface-2); border-radius:12px; cursor:pointer }
+.meals .save-confirm small { font-size:13px; margin:4px 0 0 }
+.meals .save-confirm input, .meals .serving-person input[type=checkbox] { margin-top:0; flex-shrink:0 }
+.meals .ready-item details summary { padding-block:10px; min-height:44px }
+.ready-item input, .ready-item select, .ready-form input, .ready-form select { max-width:100%; margin-right:0 }
+.meals .save-confirm input[type=checkbox] { margin-right:7px }

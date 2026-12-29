@@ -97,6 +97,8 @@ export function servingInput(values) {
   const fields = { slot: values.get('slot'), best_before: values.get('best_before'),
     daily: Number(values.get('daily')) }
   if (values.get('mode') === 'people') {
+    if (values.get('roster_incomplete'))
+      throw new Error('Обновите список участников или уберите недоступных из плана.')
     const ids = values.getAll('person').map(Number)
     if (!ids.length || new Set(ids).size !== ids.length)
       throw new Error('Выберите участников для распределения порций.')
