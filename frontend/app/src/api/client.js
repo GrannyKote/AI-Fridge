@@ -1,6 +1,6 @@
 import { readSession } from '../auth/sessionStore.js'
 
-const BASE_URL = import.meta.env.VITE_API_URL ?? '/api'
+const BASE_URL = import.meta.env?.VITE_API_URL ?? '/api'
 
 function extractMessage(payload, fallback) {
   const detail = payload?.detail
@@ -40,7 +40,7 @@ function wait(ms) {
   })
 }
 
-async function request(path, { method = 'GET', body, form, attempt = 0 } = {}) {
+export async function request(path, { method = 'GET', body, form, attempt = 0 } = {}) {
   const token = readSession()?.token
   let response
 
@@ -77,7 +77,9 @@ async function request(path, { method = 'GET', body, form, attempt = 0 } = {}) {
       await wait(300 * (attempt + 1))
       return request(path, { method, body, form, attempt: attempt + 1 })
     }
-    throw new Error(extractMessage(payload, 'Не удалось выполнить запрос'))
+    throw Object.assign(new Error(extractMessage(payload, 'Не удалось выполнить запрос')), {
+      status: response.status,
+    })
   }
 
   return payload
