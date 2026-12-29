@@ -324,12 +324,13 @@ def _item(raw, label, *, total_hint=None):
             header = re.sub(r"\s*[xх×*]$", "", name).strip()
             product, pack = parse_line(header)
             if pack and pack["base_unit"] in ("г", "мл") and product:
-                if quantity == quantity.to_integral_value() and amount["count"] == pack["count"] == 1:
+                if quantity != quantity.to_integral_value() or amount["count"] != 1:
+                    unit = quantity = None
+                elif pack["count"] == 1:
                     name = product
                     unit, size = _measure(pack)
                     quantity *= size
-                else:
-                    unit = quantity = None
+                # Nested pack: retain the explicit billed pieces and pack description.
     if not label:
         name = _receipt_name(clean_title(name))
     # Receipt headings and OCR noise without a price or measured quantity are not purchases.

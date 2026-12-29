@@ -10,6 +10,9 @@ class ReceiptArithmetic(TestCase):
         self.assertEqual(row["raw"], raw)
 
     def test_inline_pack_keeps_billed_total(self):
+        for separator in (" ", "\n"):
+            self.check("Йогурт 4 x 125 г"+separator+"2 шт x 89,00 = 178,00",
+                       ("Йогурт 4 x 125 г", 2, "шт", 178))
         self.check("Молоко 900 мл 2 шт x 89,90 = 179,80", ("Молоко", 1800, "мл", 179.8))
         self.check("Сок 200 мл 2 шт х 15,00", ("Сок", 400, "мл", 30))
         self.check("Лимонад 0,5 л x 2 шт = 100,00", ("Лимонад", 1, "л", 100))
