@@ -82,8 +82,16 @@ _SERVICE = re.compile(
     r"в т\.?\s*ч\.?\s*ндс|полный расч[её]т|цена|количество|наименование)\b|"
     r"https?://|www\.|@|\b\d{1,2}[./-]\d{1,2}[./-]\d{2,4}\b|\b\d{1,2}:\d{2}\b", re.I,
 )
+_RECEIPT_SERVICE = re.compile(
+    _SERVICE.pattern + r"|^(?:в том числе ндс|без ндс|подытог|промежуточный итог|всего к оплате|предоплата|"
+    r"оплачено|электронными|банковской картой|ваша скидка)\b", re.I,
+)
 _MONEY = r"\d{1,9}(?:[.,]\d{1,2})?"
 _RUB = r"(?:₽|руб(?:лей|ля|ль)?\.?|р\.?)"
+_RECEIPT_HEADING = re.compile(r"итого\b(?: к оплате\b)?\s*[:=]?", re.I)
+_RECEIPT_SUM = re.compile(
+    rf"=?\s*({_MONEY}|\d{{1,3}}(?: \d{{3}}){{1,2}}[.,]\d{{2}})\s*{_RUB}?", re.I,
+)
 _TOTAL = rf"(?:\s*=\s*|\s+)({_MONEY})\s*{_RUB}?"
 _MULTIPLY = re.compile(
     rf"\s*[xх*×]\s*({_MONEY})\s*{_RUB}?(?:{_TOTAL})?$", re.I,
@@ -121,6 +129,26 @@ def _price(token):
     return Decimal(token.replace(",", "."))
 
 
+def _receipt_total(lines):
+    # Only an explicit grand total, never a subtotal, discount, tax or tendered amount.
+    # A line break between the heading and its value is common in OCR.
+    totals = set()
+    for index, raw in enumerate(lines):
+        line = " ".join(raw.split())
+        heading = _RECEIPT_HEADING.match(line)
+        if not heading:
+            continue
+        value = line[heading.end():].strip()
+        if not value and index + 1 < len(lines):
+            value = " ".join(lines[index + 1].split())
+        if match := _RECEIPT_SUM.fullmatch(value):
+            totals.add(_price(match[1].replace(" ", "")))
+        elif re.match(r"[=+\d-]", value):
+            # Do not choose between a readable total and another malformed one.
+            return None
+    return float(totals.pop()) if len(totals) == 1 else None
+
+
 def _line_total(quantity, rate):
     return (quantity * _price(rate)).quantize(Decimal(".01"), rounding=ROUND_HALF_UP)
 
@@ -141,7 +169,7 @@ def _has_open_formula(text):
 
 def _item(raw, label):
     text = re.sub(r"^\d{1,3}[.)]\s+", "", " ".join(raw.split()))
-    if _SERVICE.search(text):
+    if (_SERVICE if label else _RECEIPT_SERVICE).search(text):
         return None
     price = None
     ambiguous = None if label else _AMBIGUOUS_PIECES.search(text)
@@ -208,6 +236,7 @@ def _item(raw, label):
 
 def _items(text, label):
     lines = []
+    service = _SERVICE if label else _RECEIPT_SERVICE
     for raw in text.splitlines():
         line = " ".join(raw.split())
         if not line:
@@ -217,9 +246,9 @@ def _items(text, label):
                 and len(lines[-1]) + len(raw) < 512 and _has_open_formula(previous)):
             lines[-1] += "\n" + raw
         elif (lines and re.match(r"^\d", line) and not re.match(r"^\d+[.)]\s+\D", line)
-                and not _SERVICE.search(line) and len(lines[-1]) + len(raw) < 512
+                and not service.search(line) and len(lines[-1]) + len(raw) < 512
                 and re.search(r"[а-яёa-z]{2}", previous, re.I)
-                and not _PRICE.search(previous) and not _SERVICE.search(previous)):
+                and not _PRICE.search(previous) and not service.search(previous)):
             lines[-1] += (" " + line) if label else ("\n" + raw)
         else:
             lines.append(line if label else raw)
@@ -259,7 +288,7 @@ def preview(mode, text, *, photo=None):
     elif mode == "receipt":
         if photo:
             result["operation_id"] = "receipt_" + sha256(photo).hexdigest()[:32]
-        result.update(items=_items(text, False),
+        result.update(items=_items(text, False), receipt_total=_receipt_total(lines),
                       warning="Проверьте все строки, количество и стоимость. Возможны пропуски и ошибки.")
     else:
         raise Unreadable("Неизвестный режим распознавания.")

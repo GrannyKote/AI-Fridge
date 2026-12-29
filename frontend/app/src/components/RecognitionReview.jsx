@@ -2,9 +2,10 @@ import { useRef, useState } from 'react'
 import { request } from '../api/client.js'
 import { useAuth } from '../auth/useAuth.js'
 import {
-  captureItems, fiscalCheck, forgetCorrection, importProblem, measures, memoryKey, mergeImport, pantryImport,
+  captureItems, forgetCorrection, importProblem, measures, memoryKey, mergeImport, pantryImport,
   proposeLine, readCorrections, rememberCorrections, suggestPlace,
 } from '../lib/importReview.js'
+import { receiptCheck } from '../lib/receiptCheck.js'
 import { RecognitionInput } from './RecognitionInput.jsx'
 import { FormAlert } from './FormAlert.jsx'
 import '../styles/recognition.css'
@@ -24,10 +25,14 @@ function Options({label, options, value, change, useName = false}) {
   </label>
 }
 
+function categoryPatch(category, categorySource = 'manual') {
+  return {category, categorySource, categoryHint:'', categorySuggested:false, categoryAmbiguous:false}
+}
+
 function ImportLine({line, number, issue, rows, pantry, places, categories, products, patch, forget}) {
   function match(target) {
     const row = rows.find(r => String(r.id) === target)
-    patch(row ? {target, name:row.name, category:row.category, placeId:row.placeId, hint:'Из списка', distinct:false}
+    patch(row ? {target, name:row.name, ...categoryPatch(row.category,'plan'), placeId:row.placeId, hint:'Из списка', distinct:false}
       : {target, distinct:false})
   }
   function correct(values) {
@@ -42,6 +47,7 @@ function ImportLine({line, number, issue, rows, pantry, places, categories, prod
       <strong>{number}. {line.name || 'Без названия'}</strong>
     </label>
     {line.raw && <small>Исходная строка: {line.raw}</small>}
+    {line.categoryHint && <small>{line.categoryHint}</small>}
     {line.inStock && <small>Уже есть в кладовой. При зачислении появится новая партия.</small>}
     {!line.checked && (!line.quantity || !line.unit) && <small>Отметьте, чтобы уточнить количество и единицу.</small>}
     {line.ambiguous && !line.target && <small>В списке несколько совпадений. Укажите нужную позицию.</small>}
@@ -57,9 +63,9 @@ function ImportLine({line, number, issue, rows, pantry, places, categories, prod
       {(pantry || line.target === 'extra' || !line.target) && <>
         <label className="field">Название
           <input className="field__input" maxLength={512} value={line.name}
-            onChange={e => correct({name:e.target.value})} />
+            onChange={e => correct({name:e.target.value, ...(line.categorySource !== 'manual' && categoryPatch('',''))})} />
         </label>
-        <Options label="Категория" useName options={categories} value={line.category} change={category => correct({category})} />
+        <Options label="Категория" useName options={categories} value={line.category} change={category => correct(categoryPatch(category))} />
       </>}
       <div className="scan__pair">
         <label className="field">Количество
@@ -118,7 +124,7 @@ function BulkChanges({places, categories, apply, pantry}) {
       <button type="button" className="btn btn--ghost" disabled={!place && !category && !date && !unknown}
         onClick={() => apply(line => ({
           ...(place && {placeId:place, manualPlace:true, hint:''}),
-          ...(category && (pantry || line.target === 'extra') && {category}),
+          ...(category && (pantry || line.target === 'extra') && categoryPatch(category)),
           ...((date || unknown) && {bestBefore:date, unknownExpiry:unknown}),
         }))}>Применить к отмеченным</button>
     </div>
@@ -133,10 +139,11 @@ export function RecognitionReview({
   const key = memoryKey(user,groupId)
   const [lines,setLines] = useState(()=>{
     if (!initialItems) return []
-    const context = {rows,products,places,corrections:readCorrections(key),pantry}
+    const context = {rows,products,places,categories,corrections:readCorrections(key),pantry}
     return initialItems.map(item=>proposeLine({...item,quantity:item.amount,manual:true},context))
   })
   const [receipt,setReceipt] = useState(null)
+  const [papers,setPapers] = useState([])
   const [receiptId,setReceiptId] = useState(null)
   const [operation] = useState(newKey)
   const [warning,setWarning] = useState('')
@@ -151,11 +158,11 @@ export function RecognitionReview({
   const issues = lines.map(line => line.checked ? importProblem(line,lines,rows,pantry) : '')
   const hasErrors = issues.some(Boolean)
   const tooMany = pantry && selected.length > 100
-  const total = fiscalCheck(receipt,selected)
+  const checks = receiptCheck(papers,receipt,selected)
 
   function append(items) {
     if (lines.length + items.length > 500) throw new Error('Допустимо до 500 строк. Разделите ввод на части.')
-    const context = {rows,products,places,corrections:readCorrections(key),pantry}
+    const context = {rows,products,places,categories,corrections:readCorrections(key),pantry}
     const added = items.map(item => proposeLine(item,context))
     setLines(current => [...current,...added])
   }
@@ -170,7 +177,11 @@ export function RecognitionReview({
       setDestination('')
     } else {
       append(captureItems(result))
-      if (result.mode === 'receipt' && !receiptId) setReceiptId(result.operation_id)
+      if (result.mode === 'receipt') {
+        const paper = {total:result.receipt_total, prices:result.items.map(item => item.price)}
+        setPapers(current => [...current,paper])
+        if (!receiptId) setReceiptId(result.operation_id)
+      }
     }
     setWarning(result.warning)
     heading.current?.focus()
@@ -225,7 +236,7 @@ export function RecognitionReview({
       attachedReceipt={!!attachedReceipt} hasReceipt={!!(receiptId || attachedReceipt)} />}
     <div ref={heading} tabIndex={-1} className="scan__summary" aria-live="polite">
       {receipt && <strong>QR: {receipt.date} · сумма {receipt.total} ₽</strong>}
-      {confirm && total && <p>{total}</p>}
+      {checks.map(message => <p key={message}>{message}</p>)}
       {warning && <p>{warning}</p>}
       {receiptOnly && receiptId && !confirm && <strong>Строк в черновике: {lines.length}. Выберите товары для кладовой.</strong>}
       {confirm && <strong>Проверьте партии перед зачислением</strong>}
@@ -277,7 +288,6 @@ export function RecognitionReview({
       </div>)}
       <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => setConfirm(false)}>Исправить</button>
     </>}
-    {!confirm && total && <p role="status">{total}</p>}
     <FormAlert>{error}</FormAlert>
     {!!lines.length && <div className="scan__footer">
       {tooMany ? <small>За один раз можно зачислить не более 100 позиций.</small> :
