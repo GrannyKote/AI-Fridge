@@ -6,6 +6,7 @@ import { useAuth } from '../auth/useAuth.js'
 import { draftKey, readDraft, writeDraft } from '../lib/formDraft.js'
 import { DraftChoice } from './DraftChoice.jsx'
 import { MealWeek } from './MealWeek.jsx'
+import { CookingHistory } from './CookingHistory.jsx'
 import { selectedMeals } from '../lib/calendarDays.js'
 import { recipeText } from '../lib/recipeText.js'
 import { Replenishment } from './Replenishment.jsx'
@@ -223,6 +224,8 @@ function CalendarEditor({ groupId, onAdd, storageKey, defaultOpen = false, initi
     {(!start || !end || start > end) && <p>Проверьте даты периода</p>}
     {!draft && start && end && start <= end && <MealWeek start={start} end={end} today={day(0)}
       selected={selected} rows={rows} onSelect={selectDay} onRange={range} />}
+    {open && !draft && start && end && start <= end && <CookingHistory groupId={groupId}
+      start={selected || start} end={selected || end} revision={revision} />}
     {error && <p role="alert">{error} <button onClick={() => {
       edit(null); setError(''); refresh(v => v + 1)
     }}>Обновить</button></p>}
