@@ -3,6 +3,7 @@ import { AppHeader } from '../components/AppHeader.jsx'
 import { FamilySettings } from '../components/FamilySettings.jsx'
 import { MealExample } from '../components/MealExample.jsx'
 import { PilotHelp } from '../components/PilotHelp.jsx'
+import { PreparedPush } from '../components/PreparedPush.jsx'
 import { PantryDock } from '../components/PantryDock.jsx'
 import { ClipboardListIcon, LogoutIcon } from '../components/icons.jsx'
 import { useTheme } from '../theme/useTheme.js'
@@ -57,6 +58,8 @@ export default function SettingsPage() {
           </fieldset>
 
           <FamilySettings />
+
+          {group?.data_mode === 'real' && <PreparedPush user={user} />}
 
           {key && <section className="settings-block">
             <label>Напомнить о следующей закупке

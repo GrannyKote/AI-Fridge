@@ -3,6 +3,7 @@ import { authApi, setUnauthorizedHandler } from '../api/client.js'
 import { AuthContext } from './authContext.js'
 import { clearSession, readSession, writeSession, SESSION_KEY } from './sessionStore.js'
 import { readInvitation, rememberFamily, restoreFamily, withActiveFamily } from '../lib/family.js'
+import { leavePushProfile } from '../lib/preparedPush.js'
 
 // Скрываем фрагмент до создания BrowserRouter. Код не попадает в хранилище сессии.
 const initialInvite = typeof window === 'undefined' ? '' : readInvitation(window)
@@ -14,6 +15,7 @@ export function AuthProvider({ children }) {
 
   const signIn = useCallback(async (login, password) => {
     const account = restoreFamily(await authApi.login(login, password))
+    leavePushProfile(readSession(), account)
     writeSession(account)
     setUser(account)
     return account
@@ -21,12 +23,14 @@ export function AuthProvider({ children }) {
 
   const signUp = useCallback(async (login, password) => {
     const account = await authApi.register(login, password)
+    leavePushProfile(readSession(), account)
     writeSession(account)
     setUser(account)
     return account
   }, [])
 
   const expire = useCallback(() => {
+    leavePushProfile(readSession())
     clearSession()
     setUser(null)
   }, [])
@@ -39,6 +43,7 @@ export function AuthProvider({ children }) {
   const switchFamily = useCallback((groups, id) => {
     if (!user || user.token !== readSession()?.token) throw new Error('Войдите в аккаунт заново')
     const account = withActiveFamily(user, groups, id)
+    leavePushProfile(user, account)
     writeSession(account)
     rememberFamily(account)
     setUser(account)
@@ -47,7 +52,9 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     function updateSession(event) {
       if (event.key !== null && event.key !== SESSION_KEY) return
-      setUser(readSession())
+      const next = readSession()
+      leavePushProfile(user, next)
+      setUser(next)
     }
     function receiveInvite() {
       const code = readInvitation(window)
@@ -59,7 +66,7 @@ export function AuthProvider({ children }) {
       window.removeEventListener('storage', updateSession)
       window.removeEventListener('hashchange', receiveInvite)
     }
-  }, [])
+  }, [user])
 
   // Бэкенд ответил 401 — токен устарел, возвращаем пользователя на вход.
   useEffect(() => {

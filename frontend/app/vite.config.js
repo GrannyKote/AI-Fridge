@@ -49,6 +49,7 @@ export default defineConfig({
         ],
       },
       workbox: {
+        importScripts: ['prepared-push.js'],
         globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest}'],
         navigateFallback: 'index.html',
         navigateFallbackDenylist: [/^\/api\//],
