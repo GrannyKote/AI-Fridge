@@ -117,6 +117,7 @@ class InsightsTest(unittest.TestCase):
                 self.api(suffix)
             empty = self.client.get(f"/api/groups/{other}" + suffix, headers=foreign)
             empty.raise_for_status()
+            self.assertEqual(empty.headers["cache-control"], "no-store")
             self.assertNotIn("Рис", empty.text)
             self.assertNotIn("Гречка", empty.text)
         self.assertEqual(self.snapshot(), before)

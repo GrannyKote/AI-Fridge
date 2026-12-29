@@ -9,9 +9,10 @@ from ..database import get_session
 from ..dependencies import require_group_member
 from ..services.insights import MOSCOW
 from ..services.predictions import predictions
+from .family import no_store
 
 router = APIRouter(prefix="/api/groups/{group_id}", tags=["predictions"],
-                   dependencies=[Depends(require_group_member)])
+                   dependencies=[Depends(require_group_member), Depends(no_store)])
 
 
 @router.get("/predictions")

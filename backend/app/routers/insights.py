@@ -7,8 +7,10 @@ from sqlalchemy.orm import Session
 from ..database import get_session
 from ..dependencies import require_group_member
 from ..services.insights import report
+from .family import no_store
 
-router = APIRouter(prefix="/api", tags=["insights"], dependencies=[Depends(require_group_member)])
+router = APIRouter(prefix="/api", tags=["insights"],
+                   dependencies=[Depends(require_group_member), Depends(no_store)])
 
 
 @router.get("/groups/{group_id}/insights")
