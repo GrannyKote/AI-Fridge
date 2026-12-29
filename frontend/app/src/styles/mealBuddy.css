@@ -1,0 +1,37 @@
+svg.meal-buddy {
+  display: block;
+  flex: none;
+  width: 76px;
+  max-width: 100%;
+  height: auto;
+  stroke: #163e35;
+  stroke-width: 2.6;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .meal-buddy__pot {
+    transform-origin: 46px 84px;
+    animation: buddy-hop 780ms ease-in-out 2;
+  }
+  .meal-buddy__spoon {
+    transform-origin: 81px 55px;
+    animation: buddy-wave 520ms ease-in-out 3;
+  }
+  .meal-buddy__eyes {
+    transform-origin: 46px 55px;
+    animation: buddy-blink 2s ease-in-out 2;
+  }
+}
+
+@keyframes buddy-hop {
+  22% { transform: scale(1.03, .96) }
+  52% { transform: translateY(-4px) rotate(-3deg) }
+  80% { transform: scale(1.03, .97) }
+}
+@keyframes buddy-wave {
+  50% { transform: rotate(-17deg) }
+}
+@keyframes buddy-blink {
+  63%, 73% { transform: scaleY(1) }
+  68% { transform: scaleY(.09) }
+}
