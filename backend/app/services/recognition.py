@@ -108,6 +108,10 @@ _AMBIGUOUS_PIECES = re.compile(
     re.I,
 )
 _COLUMNS = re.compile(rf"\s+(\d{{1,9}}[.,]\d{{2}})\s+({_MONEY})\s*{_RUB}?$", re.I)
+_TABLE = re.compile(
+    rf"(?:^|\s)(\d{{1,5}}(?:[.,]\d{{1,3}})?)\s+(\d{{1,9}}[.,]\d{{2}})\s+"
+    rf"(\d{{1,9}}[.,]\d{{2}})\s*{_RUB}?$", re.I,
+)
 _SEPARATE_TOTAL = re.compile(rf"=\s*{_MONEY}\s*{_RUB}?", re.I)
 _SHORT_NAMES = {
     "кеф": "кефир", "смет": "сметана", "твор": "творог", "картоф": "картофель",
@@ -153,6 +157,15 @@ def _line_total(quantity, rate):
     return (quantity * _price(rate)).quantize(Decimal(".01"), rounding=ROUND_HALF_UP)
 
 
+def _table_tail(line):
+    # No operator or unit in these three columns. Require independent price evidence.
+    found = _TABLE.search(line)
+    if found and _price(found[1]) > 0 and _price(found[3]) > 0:
+        if _line_total(_price(found[1]), found[2]) == _price(found[3]):
+            return found
+    return None
+
+
 def _measure(amount):
     base, factor = scale(amount["unit"])
     unit = {"г": "кг", "мл": "л"}[base] if factor == 1000 else base
@@ -175,6 +188,7 @@ def _item(raw, label):
     ambiguous = None if label else _AMBIGUOUS_PIECES.search(text)
     reverse = None if label else _PRICE_FIRST.search(text)
     formula = None if label or reverse else _MULTIPLY.search(text)
+    table = None if label or reverse or formula else _table_tail(text)
     if ambiguous:
         # 90 x 2 шт = 180: no way to distinguish a pack from a price.
         text = text[:ambiguous.start()]
@@ -185,6 +199,9 @@ def _item(raw, label):
             price = _price(reverse[3])
     elif formula:
         text = text[:formula.start()]
+    elif table:
+        price = _price(table[3])
+        text = text[:table.start()]
     elif not label and (money := _PRICE.search(text)):
         price = _price(money[1])
         columns = _COLUMNS.search(text)
@@ -196,6 +213,14 @@ def _item(raw, label):
             if measured and _line_total(measured["size"] * measured["count"], columns[1]) == price:
                 text = candidate
     name, amount = parse_line(text)
+    if table and amount:
+        # A single printed pack is usable. A bare number never establishes a unit.
+        # A number of packs may be multiplied only with an explicit mass or volume.
+        if (not table[1].isdigit() or amount["count"] != 1
+                or amount["base_unit"] not in ("г", "мл")):
+            name, amount = alias_key(text), None
+        else:
+            amount["quantity"] *= int(table[1])
     if ambiguous:
         amount = None
     if formula and not amount and (count := re.search(r"\s+\d{1,6}(?:[.,]\d{1,3})?$", text)):
@@ -244,6 +269,15 @@ def _items(text, label):
         previous = " ".join(lines[-1].split()) if lines else ""
         if (not label and lines and _SEPARATE_TOTAL.fullmatch(line)
                 and len(lines[-1]) + len(raw) < 512 and _has_open_formula(previous)):
+            lines[-1] += "\n" + raw
+        elif (not label and lines and "\n" not in lines[-1] and previous
+              and len(lines[-1]) + len(raw) < 512 and not service.search(previous)
+              and not service.search(line) and not _PRICE.search(previous)
+              and re.search(r"[а-яёa-z]{2}", previous, re.I)
+              and not re.match(r"^\d+[.)]\s+\D", line)
+              and (tail := _table_tail(line)) and tail.start() > 0
+              and not parse_line(previous)[1]):
+            # Wrapped product description, ending in count / unit price / line total.
             lines[-1] += "\n" + raw
         elif (lines and re.match(r"^\d", line) and not re.match(r"^\d+[.)]\s+\D", line)
                 and not service.search(line) and len(lines[-1]) + len(raw) < 512
