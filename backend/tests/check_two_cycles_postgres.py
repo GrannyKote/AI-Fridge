@@ -5,17 +5,14 @@ PYTHONPATH="$PWD/.venv/lib/python3.12/site-packages:$PWD" uv run --no-project \
 """
 import os
 import secrets
-import sys
-import tempfile
 import unittest
 from datetime import date, timedelta
 from decimal import Decimal
 
-import pgserver
-from alembic import command
-from alembic.config import Config
 from fastapi.testclient import TestClient
 from sqlalchemy import select
+
+from check_planning_postgres import temporary_app
 
 
 @unittest.skipUnless(__name__ == "__main__", "Запустите отдельно для создания временной PostgreSQL")
@@ -137,21 +134,7 @@ class TwoCycles(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    if any(name == "app" or name.startswith("app.") for name in sys.modules):
-        raise RuntimeError("Приложение уже загружено, запустите тест отдельным процессом")
-    with tempfile.TemporaryDirectory() as directory:
-        server = pgserver.get_server(directory)
-        try:
-            url = server.get_uri().replace("postgresql://", "postgresql+psycopg://")
-            os.environ.update(DATABASE_URL=url, POSTGRES_HOST="", DB_SCHEMA="diplom_all",
-                              JWT_SECRET=secrets.token_urlsafe(48), COMMERCIAL_ACCESS="false")
-            from app.config import settings
-            if settings.database_url != url or settings.db_schema != "diplom_all":
-                raise RuntimeError("Ожидалась временная БД")
-            command.upgrade(Config("alembic.ini"), "head")
-            from app.main import app
-            with TestClient(app) as client:
-                TwoCycles.client = client
-                unittest.main(verbosity=2)
-        finally:
-            server.cleanup()
+    os.environ.update(PUSH_ENABLED="false", PUSH_SEND_ENABLED="false", PILOT_ENABLED="false")
+    with temporary_app() as app, TestClient(app) as client:
+        TwoCycles.client = client
+        unittest.main(verbosity=2)
