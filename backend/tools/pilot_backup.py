@@ -71,11 +71,20 @@ if __name__ == "__main__":
     parser.add_argument("directory", type=Path)
     args = parser.parse_args()
     os.umask(0o077)
+    success = False
     try:
         print(backup(args.directory))
+        success = True
     except subprocess.CalledProcessError as exc:
         print(f"Backup failed: {exc.cmd[0]} exit {exc.returncode}", file=sys.stderr)
         sys.exit(1)
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         print(f"Backup failed: {type(exc).__name__}", file=sys.stderr)
         sys.exit(1)
+    finally:
+        if os.environ.get("PD_HEALTH_DIR"):
+            try:
+                from pilot_health import publish
+                publish("backup", success)
+            except (ImportError, OSError, ValueError):
+                print("Health receipt unavailable", file=sys.stderr)

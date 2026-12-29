@@ -1,0 +1,41 @@
+.health-refresh {
+  min-height: 44px;
+  padding: 8px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--green-soft);
+  color: var(--text);
+  font-weight: 600;
+  cursor: pointer;
+}
+.health-report {
+  display: grid;
+  gap: 14px;
+  margin-top: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.health-report section {
+  padding: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.health-report h2 { font-size: 1.05rem; margin: 0 0 8px; }
+.health-report dl { margin: 0; }
+.health-report dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 0;
+}
+.health-report dl > div + div { border-top: 1px solid var(--border); }
+.health-report dd { margin: 0 0 0 auto; text-align: right; font-weight: 600; }
+.health-report .health-failed { color: var(--red); }
+.health-report p, .health-report small {
+  display: block;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  margin: 4px 0 0;
+}

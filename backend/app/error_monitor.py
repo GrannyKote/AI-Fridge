@@ -1,5 +1,6 @@
 """PD-120: transport fixed error categories only. No database, identifiers or error text."""
 import logging
+from datetime import datetime, timezone
 from threading import Lock
 from time import monotonic
 
@@ -20,11 +21,18 @@ class Alerts:
         self.clock = clock
         self.next_allowed = {}
         self.lock = Lock()
+        self.since = datetime.now(timezone.utc)
+        self.counts = dict.fromkeys(sorted(CLIENT_CODES | SERVER_CODES), 0)
+
+    def snapshot(self):
+        with self.lock:
+            return dict(errors_since=self.since, errors=self.counts.copy())
 
     def notify(self, code):
         if code not in CLIENT_CODES and code not in SERVER_CODES:
             return
         with self.lock:
+            self.counts[code] = min(999999, self.counts[code] + 1)
             now = self.clock()
             if now < self.next_allowed.get(code, 0):
                 return
@@ -75,6 +83,7 @@ class MonitorMiddleware:
 
 def install_error_monitor(app: FastAPI):
     alerts = Alerts()
+    app.state.error_alerts = alerts
     logging.getLogger("uvicorn.access").addFilter(_exclude_monitor_access)
     app.add_middleware(MonitorMiddleware, alerts=alerts)
 
