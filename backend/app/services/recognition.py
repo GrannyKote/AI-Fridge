@@ -86,7 +86,11 @@ _SERVICE = re.compile(
 )
 _RECEIPT_SERVICE = re.compile(
     _SERVICE.pattern + r"|^(?:в том числе ндс|без ндс|подытог|промежуточный итог|всего к оплате|предоплата|"
-    r"оплачено|электронными|банковской картой|ваша скидка)\b", re.I,
+    r"оплачено|электронными|банковской картой|ваша скидка|суммарная скидка|"
+    r"всего позиций|возврат прихода|система налогообложения|плат[её]ж|"
+    r"код авторизации|авторизация|доставка|услуга|принято|начислено баллов|"
+    r"сумм[аы] по чеку|электронн\w* чек|в т\.? ч\.? [нh]д[сc]|[нh]д[сc]|vat)\b"
+    r"|^[^\w]*\b(?:итого|сдача|[нh]д[сc]|оплата|кассир|чек|скидка|инн|фн|фд|ккт)\b", re.I,
 )
 _MONEY = r"\d{1,9}(?:[.,]\d{1,2})?"
 _RUB = r"(?:₽|руб(?:лей|ля|ль)?\.?|р\.?)"
@@ -115,6 +119,18 @@ _TABLE = re.compile(
     rf"(\d{{1,9}}[.,]\d{{2}})\s*{_RUB}?$", re.I,
 )
 _SEPARATE_TOTAL = re.compile(rf"=\s*{_MONEY}\s*{_RUB}?", re.I)
+_TAX_TAIL = re.compile(
+    rf"(?<=\d)\s+(?:(?:в т\.? ч\.? )?(?:[нh]д[сc]|vat)\s*\d{{1,2}}\s*%"
+    rf"(?:\s*[:=]?\s*\d{{1,9}}[.,]\d{{2}}\s*{_RUB}?)?|без ндс)$", re.I,
+)
+_TILL_TAIL = re.compile(r"(?<=\d[.,]\d\d)\s+(?:[абвabc]|\*{1,3})$", re.I)
+_DETACHED = re.compile(rf"=\s*\d{{1,9}}[.,]\d{{2}}\s*{_RUB}?", re.I)
+
+
+def _untag(text):
+    # A fiscal code or VAT breakdown printed AFTER the amount isn't a second price.
+    return _TILL_TAIL.sub("", _TAX_TAIL.sub("", text))
+
 # A detached @ may be a damaged digit, not an email. Never infer its value.
 _DAMAGED_MEASURE = re.compile(
     rf"([а-яёa-z][а-яёa-z -]{{1,80}}) @[.,]\d{{1,3}} ?(?:кг|г|л|мл) (\d{{1,9}}[.,]\d{{2}})\s*{_RUB}?", re.I,
@@ -188,6 +204,8 @@ def _has_open_formula(text):
 
 def _item(raw, label):
     text = re.sub(r"^\d{1,3}[.)]\s+", "", " ".join(raw.split()))
+    if not label:
+        text = _untag(text)
     if not label and "\n" not in raw and (damaged := _DAMAGED_MEASURE.fullmatch(text)):
         # Retain the original for review and still run the normal service-line filter.
         text = damaged[1] + " " + damaged[2]
@@ -237,7 +255,8 @@ def _item(raw, label):
         name, _ = parse_line(text[:count.start()])
         if formula[2]:
             price = _price(formula[2])
-    if not re.search("[а-яёa-z]{2}", name):
+    if not re.search("[а-яёa-z]{2}", name) or (
+            not label and re.fullmatch(r"(?:шт|pcs|кг|kg|мл|ml|гр|руб|кол|шт x|шт х)", name)):
         return None
     quantity = unit = None
     if amount:
@@ -276,8 +295,13 @@ def _items(text, label):
         if not line:
             continue
         previous = " ".join(lines[-1].split()) if lines else ""
+        if not label:
+            previous, line = _untag(previous), _untag(line)
         if (not label and lines and _SEPARATE_TOTAL.fullmatch(line)
-                and len(lines[-1]) + len(raw) < 512 and _has_open_formula(previous)):
+                and len(lines[-1]) + len(raw) < 512 and not service.search(previous)
+                and (_has_open_formula(previous) or
+                     (_DETACHED.fullmatch(line) and not _PRICE.search(previous)
+                      and re.search(r"[а-яёa-z]{3}", previous, re.I) and "=" not in previous))):
             lines[-1] += "\n" + raw
         elif (not label and lines and "\n" not in lines[-1] and previous
               and len(lines[-1]) + len(raw) < 512 and not service.search(previous)
