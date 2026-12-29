@@ -5,6 +5,19 @@ from app.services.recognition import preview, Unreadable
 
 
 class ReceiptServiceRows(TestCase):
+    def test_damaged_vat_field_is_not_a_line_total(self):
+        for tail in ("НДС 109", "НДС 207", "НДС 10", "HДC 1234"):
+            raw = "Картофель 500 г 69,90 "+tail
+            row, = preview("receipt",raw)["items"]
+            self.assertEqual((row["name"],row["price"],row["quantity"],row["raw"]),
+                             ("Картофель",69.9,500,raw))
+        for fragment in ("расчета 134", "Расчёта с покупателем 1", "Время расчета 101",
+                         "1 - ИТОГ 250", ">> Скидка 19,90"):
+            with self.subTest(fragment=fragment), self.assertRaises(Unreadable):
+                preview("receipt",fragment)
+        row, = preview("receipt", "Кофе Итог 200 г 300,00")["items"]
+        self.assertEqual(row["name"], "Кофе итог")
+
     def test_ocr_receipt_footer_with_decorations(self):
         for footer in ("*** Сумма НДС 10% = 8,80", "1 - СУММА БЕЗ НДС 80,00",
                        ">> Оплата картой 65,00", "СБП: сумма оплаты 160,00",
