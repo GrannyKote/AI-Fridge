@@ -84,6 +84,7 @@ export function VoiceConsume({groupId, products, onConsumed, onWasted, onRefresh
           {[o.product.name, o.product.brand, o.product.storage_place,
             o.expected+' '+o.product.unit, o.product.best_before ? 'до '+toDisplayDate(o.product.best_before) : 'без срока',
             '№ '+o.product.id, o.error].filter(Boolean).join(' · ')}
+          {o.expired && <> <span className="card__badge card__badge--expired">Просрочено</span></>}
         </label>)}
         {chosen && <>
           <p>{draft.waste ? 'Испорчено' : 'Израсходовано'}: {chosen.amount} {chosen.product.unit}.

@@ -20,6 +20,14 @@ test('Порча и расход различаются, у партии без 
   assert.equal(waste.options[0].error,'')
   assert.match(check('Выбросили 100 г риса',[{...rice,needs_review:true}]).options[0].error,/сверьте/)
 })
+test('Истёкший срок подсвечивается без запрета отметки. Перерасход по-прежнему запрещён',()=>{
+  const yesterday = [{...rice,best_before:'2026-12-31'}]
+  const used = check('Съели 100 г риса',yesterday).options[0]
+  assert.equal(used.expired,true)
+  assert.equal(used.error,'')
+  assert.match(check('Съели 400 г риса',yesterday).options[0].error,/Недостаточно/)
+  assert.ok(!check('Съели 100 г риса',[{...rice,best_before:'2027-01-01'}]).options[0].expired)
+})
 test('Не угадываем партию, команду, наименование и число',()=>{
   assert.equal(check('Спиши 50 г риса',[rice,{...rice,id:2}]).options.length,2)
   for (const bad of ['Съели рис','Спиши 20 г риса и 50 г сыра','Купили 200 г риса',

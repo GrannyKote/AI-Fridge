@@ -1,5 +1,5 @@
 import { voiceProducts } from './voiceProducts.js'
-import { dateAfterDays } from './pantry.js'
+import { dateAfterDays, toIsoDate } from './pantry.js'
 
 const scale = new Map([['г',['г',1]],['кг',['г',1000]],['мл',['мл',1]],['л',['мл',1000]],['шт',['шт',1]]])
 const clean = text => text.toLowerCase().trim().replaceAll('ё','е').replace(/\s+/gu,' ')
@@ -23,13 +23,13 @@ export function consumptionDraft(text, products, today = dateAfterDays()) {
     const target = scale.get(product.unit)
     const amount = target?.[0] === base ? precision(quantity * multiplier / target[1]) : null
     const expected = precision(Number(product.remaining))
+    const date = toIsoDate(product.best_before)
     let error = ''
     if (product.needs_review || !Number.isFinite(expected)) error = 'Сначала сверьте остаток'
     else if (!amount || !Number.isFinite(amount)) error = 'Единицы не совпадают'
     else if (amount > expected) error = 'Недостаточно в этой партии'
-    else if (!waste && (!product.best_before || product.best_before < today))
-      error = 'Срок неизвестен или прошёл. Проверьте партию'
-    return {product, amount, expected, error}
+    else if (!waste && !date) error = 'Срок неизвестен. Проверьте партию'
+    return {product, amount, expected, error, ...(date && date < today ? {expired:true} : {})}
   })
   return {waste, options}
 }

@@ -4,7 +4,7 @@ import { notifyPurchaseChanged } from '../lib/purchaseEvents.js'
 import { FormAlert } from './FormAlert.jsx'
 import { QuantityPicker, ProductHead } from './QuantityPicker.jsx'
 import { defaultPresetPortion } from '../lib/portions.js'
-import { actionAmount, amountError, parseAmount } from '../lib/pantry.js'
+import { actionAmount, amountError, parseAmount, statusOf, toDisplayDate } from '../lib/pantry.js'
 import '../styles/dialog.css'
 
 export function ConsumeDialog({ groupId, product, onClose, onConsumed }) {
@@ -78,6 +78,9 @@ export function ConsumeDialog({ groupId, product, onClose, onConsumed }) {
 
         <form className="form" onSubmit={handleSubmit} noValidate>
           <ProductHead product={product} available={available} />
+          {statusOf(product) === 'expired' && <span className="card__badge card__badge--expired">
+            Просрочено. Срок истёк {toDisplayDate(product.best_before)}.
+          </span>}
 
           {review ? <label className="field">Сколько осталось, {product.unit}?
             <input className="field__input" type="text" inputMode="decimal" value={remaining}
