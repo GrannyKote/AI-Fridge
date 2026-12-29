@@ -53,6 +53,7 @@ class ServingPlan(BaseModel):
 
 class Prepared(ServingPlan):
     name: str = Field(min_length=1, max_length=120)
+    operation_id: str | None = Field(None, pattern=r"^[a-zA-Z0-9_-]{16,80}$")
     total_g: int = Field(strict=True, gt=0, le=1000000)
     serving_g: int = Field(strict=True, gt=0, le=100000)
     best_before: date

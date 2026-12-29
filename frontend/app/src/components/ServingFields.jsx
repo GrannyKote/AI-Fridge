@@ -23,9 +23,14 @@ function PersonFields({person, entry, change}) {
   </div>
 }
 
-export function ServingFields({ row, requiredWeight = false, planned = 1 }) {
-  const [total, setTotal] = useState(row?.remaining_g ?? '')
-  const [size, setSize] = useState(row?.serving_g ?? '')
+export function ServingFields({ row, requiredWeight = false, planned = 1, weights, onWeightsChange }) {
+  const [local, setLocal] = useState({total_g:row?.remaining_g ?? '', serving_g:row?.serving_g ?? ''})
+  const { total_g:total, serving_g:size } = weights ?? local
+  function changeWeight(e) {
+    const next = { total_g:total, serving_g:size, [e.target.name]:e.target.value }
+    if (onWeightsChange) onWeightsChange(next)
+    else setLocal(next)
+  }
   const [daily, setDaily] = useState(row?.daily || 1)
   const { people, state, selfId } = useMealMembers()
   const [personal,setPersonal] = useState(!!row?.allocations?.length)
@@ -39,11 +44,11 @@ export function ServingFields({ row, requiredWeight = false, planned = 1 }) {
     <div className="meals-range">
       <label>{row ? 'Остаток, г' : 'Вес блюда, г'}
         <input name="total_g" type="number" inputMode="numeric" min="1" max="1000000" required={requiredWeight || !!size}
-          placeholder="600" value={total} onChange={e => setTotal(e.target.value)} />
+          placeholder="600" value={total} onChange={changeWeight} />
       </label>
       <label>Порция, г
         <input name="serving_g" type="number" inputMode="numeric" min="1" max="100000" required={requiredWeight || !!total}
-          placeholder="200" value={size} onChange={e => setSize(e.target.value)} />
+          placeholder="200" value={size} onChange={changeWeight} />
       </label>
     </div>
     {!requiredWeight && !total && !size && (row ?

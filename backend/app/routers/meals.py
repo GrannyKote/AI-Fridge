@@ -1,5 +1,6 @@
 """Календарное время задаётся в местном времени семьи."""
 import base64
+from hashlib import sha256
 from io import BytesIO
 from PIL import Image
 from datetime import date, datetime, time, timezone, timedelta
@@ -19,6 +20,7 @@ from decimal import Decimal
 from ..models import DishTemplate, DishIngredient, Meal, StockReview, UserGroup, UserGroupProduct, UserGroupProductConsumption
 from ..services import dish_cost, ledger, pantry, units
 from ..services.nutrition import nutrition
+from ..services.meal_progress import cooking_cost
 from ..services import weekly, shopping
 from ..services.servings import ServingPlan, Prepared, PortionChange, adjust
 
@@ -217,8 +219,55 @@ def leftovers(group_id: int, session: Session = Depends(get_session)):
     return sorted([r for r in result if r["remaining"] != 0], key=lambda r: r["cooked_at"], reverse=True)
 
 
+def original_weights(consumption):
+    if "yield_g" in consumption:
+        return consumption["yield_g"], consumption.get("serving_g")
+    # До появления снимка выход известен только при полном журнале без сверок.
+    stock = consumption.get("portions", {})
+    grams = stock.get("remaining_g")
+    if grams is None:
+        return None, None
+    for event in stock.get("changes", []):
+        if event["action"] not in ("eat", "discard") or not event.get("grams"):
+            return None, None
+        grams += event["grams"]
+    return grams or None, stock.get("serving_g")
+
+
+@router.get("/recent")
+def recent(group_id: int, session: Session = Depends(get_session)):
+    """Подсказки для нового блюда, в том числе когда старые порции закончились."""
+    query = (select(Meal.id, Meal.current["name"].as_string(), Meal.consumption)
+             .where(Meal.group_id == group_id, Meal.consumption.is_not(None), Meal.cancelled.is_(False))
+             .order_by(Meal.consumption["time"].as_string().desc().nulls_last(), Meal.id.desc()))
+    result = {}
+    for key, name, consumption in session.execute(query.execution_options(yield_per=20)):
+        if not consumption or not name:
+            continue
+        normalized = " ".join(name.casefold().split())
+        if normalized in result:
+            continue
+        total, serving = original_weights(consumption)
+        result[normalized] = dict(id=key, name=name, total_g=total, serving_g=serving)
+        if len(result) == 5:
+            break
+    return list(result.values())
+
+
 @router.post("/prepared", status_code=201)
 def prepared(group_id: int, body: Prepared, session: Session = Depends(get_session)):
+    operation = {}
+    if body.operation_id:
+        # Одинаковые нажатия из одной формы сериализуются даже в разных процессах.
+        session.scalar(select(UserGroup.id).where(UserGroup.id == group_id).with_for_update())
+        previous = session.scalar(select(Meal).where(
+            Meal.group_id == group_id, Meal.consumption["operation_id"].as_string() == body.operation_id))
+        fingerprint = sha256(body.model_dump_json().encode()).hexdigest()
+        if previous:
+            if previous.consumption.get("fingerprint") != fingerprint:
+                raise HTTPException(409, "Блюдо уже добавлено. Проверьте календарь перед изменением.")
+            return portion_view(previous)
+        operation = dict(operation_id=body.operation_id, fingerprint=fingerprint)
     check_serving_members(session, group_id, {p.user_id for p in body.allocations})
     now = datetime.now(ZoneInfo("Europe/Moscow"))
     count = body.count(0)
@@ -227,7 +276,8 @@ def prepared(group_id: int, body: Prepared, session: Session = Depends(get_sessi
     data = Plan(name=body.name, portions=count, planned_at=planned).snapshot()
     row = Meal(group_id=group_id, planned_at=planned, original=data, current=data, version=1,
                cancelled=False, consumption=dict(time=now.isoformat(), prepared_only=True,
-               records=[], amounts=[], portions=stock))
+               records=[], amounts=[], portions=stock, yield_g=body.total_g, serving_g=body.serving_g,
+               **operation))
     session.add(row)
     session.commit()
     return portion_view(row)
@@ -406,6 +456,7 @@ def consume(group_id: int, meal_id: int, version: int, body: Usage,
             pantry._update_flags(session, lot["id"])
             records.append(dict(id=entry.id, lot=lot["id"], amount=str(amount)))
     row.consumption = dict(time=local.isoformat(), records=records, portions=stock,
+                           serving_g=body.serving_g, **cooking_cost(session, group_id, records, body.total_g),
                            amounts=[str(n) for n in body.amounts])
     ledger.record(session, group_id, "meal", records, meal_id=meal_id)
     session.commit()

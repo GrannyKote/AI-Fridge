@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import { request } from '../api/client.js'
 import { toDisplayDate } from '../lib/pantry.js'
 import { shiftDay } from '../lib/calendarDays.js'
@@ -8,31 +8,83 @@ import { useMealMembers } from '../lib/mealMembers.js'
 import { useReadyMeals } from '../lib/useReadyMeals.js'
 import { notifyPurchaseChanged } from '../lib/purchaseEvents.js'
 import { ServingFields } from './ServingFields.jsx'
+import { ReadyVoiceDraft } from './ReadyVoiceDraft.jsx'
 import { MealBuddy } from './MealBuddy.jsx'
 import '../styles/servings.css'
 
-function ReadyForm({ groupId, onDone, onClose }) {
+function RecentMeals({ groupId, onRepeat }) {
+  const [rows, setRows] = useState(null)
+  const [error, setError] = useState('')
+  const [attempt, retry] = useState(0)
+  useEffect(() => {
+    const controller = new AbortController()
+    const { signal } = controller
+    request('/groups/' + groupId + '/meals/recent', {signal})
+      .then(data=>{ if (!signal.aborted) setRows(data) })
+      .catch(err=>{ if (!signal.aborted) setError(err.message) })
+    return () => controller.abort()
+  }, [groupId, attempt])
+  if (error) return <p role="alert">{error} <button type="button"
+    onClick={()=>{setError('');retry(n=>n+1)}}>Обновить</button></p>
+  if (!rows) return <p role="status">Загружаем недавние блюда…</p>
+  if (!rows.length) return <p>Здесь появятся блюда, которые вы уже готовили или добавляли.</p>
+  return rows.map(row=><div key={row.id} className="ready-line ready-entry">
+    <div style={{flex:'1 1 100px'}}><strong>{row.name}</strong>
+      {row.total_g && <small>{row.total_g} г · порция {row.serving_g} г</small>}
+    </div>
+    <button type="button" aria-label={'Повторить: ' + row.name} data-testid={'repeat-meal-' + row.id}
+      onClick={e=>onRepeat(row, e.currentTarget)}>Повторить</button>
+  </div>)
+}
+
+export function ReadyForm({ groupId, initial, onDone, onClose }) {
+  const [name, setName] = useState(initial.name ?? '')
+  const [weights, setWeights] = useState({total_g:initial.total_g ?? '', serving_g:initial.serving_g ?? ''})
+  const [operationId] = useState(()=>'prepared_' + crypto.getRandomValues(new Uint32Array(4)).join('_'))
+  const pending = useRef(false)
+  const form = useRef(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  useEffect(() => {
+    form.current.focus({preventScroll:true})
+    form.current.scrollIntoView({block:'start'})
+  }, [])
+  function applyVoice(draft) {
+    setName(draft.name)
+    setWeights({total_g:draft.total_g, serving_g:draft.serving_g})
+    setError('')
+    const date = form.current.elements.best_before
+    date.value = ''
+    date.focus()
+  }
   async function save(e) {
     e.preventDefault()
-    if (busy) return
+    if (pending.current) return
     const values = new FormData(e.currentTarget)
+    pending.current = true
     setBusy(true)
     try {
       const name = values.get('name').trim()
       if (!name) throw new Error('Укажите название блюда.')
-      const body = { name, ...servingInput(values) }
+      const body = { name, operation_id:operationId, ...servingInput(values) }
+      if (!body.best_before) throw new Error('Укажите срок годности нового блюда.')
       await request('/groups/' + groupId + '/meals/prepared', { method: 'POST', body })
       onDone('«' + name + '» в календаре. Теперь видно, сколько осталось на каждый день.')
-    } catch (err) { setError(err.message) }
-    finally { setBusy(false) }
+    } catch (err) {
+      pending.current = false
+      setBusy(false)
+      setError(err.message)
+    }
   }
-  return <form onSubmit={save} className="ready-form">
-    <strong>Готовое блюдо</strong>
+  return <form ref={form} tabIndex={-1} aria-labelledby="prepared-form-heading"
+    onSubmit={save} className="ready-form" autoComplete="off" style={{scrollMarginTop:90}}>
+    <strong id="prepared-form-heading">{initial.id ? 'Повторить блюдо' : 'Готовое блюдо'}</strong>
     <small>Для уже приготовленного. Продукты из кладовой не спишутся.</small>
-    <label>Название блюда<input required name="name" maxLength={120} placeholder="Например, овсяная каша" /></label>
-    <ServingFields requiredWeight />
+    {initial.id && <small>Проверьте вес и укажите новый срок годности.</small>}
+    <ReadyVoiceDraft onDraft={applyVoice} disabled={busy} />
+    <label>Название блюда<input required name="name" maxLength={120} value={name}
+      onChange={e=>setName(e.target.value)} placeholder="Например, овсяная каша" /></label>
+    <ServingFields requiredWeight weights={weights} onWeightsChange={setWeights} />
     {error && <p role="alert">{error}</p>}
     <button disabled={busy} className="ready-action">{busy ? 'Добавляем…' : 'Добавить в календарь'}</button>
     <button disabled={busy} type="button" onClick={onClose}>Отмена</button>
@@ -75,7 +127,8 @@ function PortionRow({ groupId, item, today, onDone, reload, member }) {
     } catch (err) { setError(err.message) }
     finally { setBusy(false) }
   }
-  return <article className="ready-item">
+  return <article className="ready-item" id={'prepared-' + row.id} tabIndex={-1}
+    aria-label={row.name} style={{scrollMarginTop:90}}>
     <div className="ready-line">
       <strong>{row.name}</strong>
       {row.remaining != null && <b>{portionsText(row.remaining, row.remaining_g)}</b>}
@@ -161,27 +214,61 @@ function EatingWeek({ items, today, member }) {
 }
 
 export function Leftovers({ groupId, initialAdd }) {
-  const [adding, setAdding] = useState(initialAdd)
+  const [draft, setDraft] = useState(initialAdd ? {} : null)
+  const [recent, setRecent] = useState(false)
+  const opener = useRef(null)
+  const addButton = useRef(null)
+  const { hash, key } = useLocation()
+  const focused = useRef(null)
   const { today, items, error, reload, loading } = useReadyMeals()
   const { people } = useMealMembers()
   const [member,setMember] = useState(null)
   const visible = member == null ? items : items.filter(i=>i.row.allocations?.some(a=>a.user_id===member))
   const [message, setMessage] = useState('')
+  useEffect(() => {
+    if (loading || error || focused.current === key || !/^#prepared-[1-9]\d*$/.test(hash)) return
+    const target = document.getElementById(hash.slice(1))
+    if (!target) {
+      if (member && items.some(i=>'#prepared-' + i.row.id === hash)) setMember(null)
+      return
+    }
+    focused.current = key
+    target.focus({preventScroll:true})
+    target.scrollIntoView({block:'start'})
+  }, [hash, key, loading, error, items, member])
+  function open(row, button) {
+    opener.current = button
+    setDraft(row)
+    setMessage('')
+  }
+  function close() {
+    setDraft(null)
+    requestAnimationFrame(()=>(opener.current || addButton.current)?.focus())
+  }
   function done(text) {
-    if (adding) setMember(null)
-    setAdding(false)
     setMessage(text)
     notifyPurchaseChanged()
   }
   return <section className="meals ready">
     <div className="ready-line"><h2>Что съесть</h2>
-      {!adding && <button className="ready-action" onClick={()=>{setAdding(true);setMessage('')}}>+ Готовое блюдо</button>}
+      <button hidden={!!draft} ref={addButton} className="ready-action"
+        onClick={e=>open({}, e.currentTarget)}>+ Готовое блюдо</button>
     </div>
-    {adding && <ReadyForm groupId={groupId} onClose={()=>setAdding(false)} onDone={done} />}
+    <details hidden={!!draft} open={recent} onToggle={e=>setRecent(e.currentTarget.open)}>
+      <summary data-testid="recent-meals" style={{paddingBlock:12}}>Повторить блюдо из недавних</summary>
+      {recent && <RecentMeals groupId={groupId} onRepeat={open} />}
+    </details>
+    {draft && <ReadyForm groupId={groupId} initial={draft} onClose={close} onDone={text=>{
+      setMember(null)
+      setRecent(false)
+      opener.current = null
+      close()
+      done(text)
+    }} />}
     {message && <div className="ready-buddy" role="status"><MealBuddy />{message}</div>}
     {error ? <p role="alert">{error} <button onClick={reload}>Повторить</button></p> :
       loading ? <p role="status">Загрузка…</p> : !items.length ?
-        !adding && <div className="ready-buddy">{!message && <MealBuddy />}<div>
+        !draft && <div className="ready-buddy">{!message && <MealBuddy />}<div>
           <strong>Что уже есть в холодильнике?</strong>
           <p>Добавьте одно блюдо, и появится план по дням. Можно начать с <Link to="/settings#example">примера</Link>.</p>
         </div></div> : <>

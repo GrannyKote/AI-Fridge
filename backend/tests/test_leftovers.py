@@ -6,7 +6,7 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 from app.database import Base
 from app.models import SCHEMA, Meal, UserGroupProductConsumption, UserGroupUser
-from app.routers.meals import consume, portions, leftovers, PortionChange, Usage, prepared, Prepared
+from app.routers.meals import consume, portions, leftovers, PortionChange, Usage, prepared, Prepared, recent
 from app.services.servings import adjust
 
 
@@ -155,6 +155,25 @@ class Leftovers(unittest.TestCase):
         self.assertEqual(row["allocations"], [])
         self.assertEqual(row["eaten_today"], 4)
         self.assertEqual(row["eaten_by_today"], {8: 3})
+
+    def test_recent_legacy_yield_is_exact_or_unknown(self):
+        stock = dict(remaining=0, remaining_g=0, serving_g=200, changes=[
+            dict(action="eat", amount=2, grams=400), dict(action="discard", amount=1, grams=125)])
+        self.meal.consumption = dict(self.meal.consumption, portions=stock)
+        self.db.commit()
+        self.assertEqual(recent(1, self.db), [dict(id=1, name="Плов", total_g=525, serving_g=200)])
+        corrected = dict(stock, changes=[dict(action="count", amount=3), *stock["changes"]])
+        self.meal.consumption = dict(self.meal.consumption, portions=corrected)
+        self.db.commit()
+        self.assertEqual(recent(1, self.db), [dict(id=1, name="Плов", total_g=None, serving_g=None)])
+        self.meal.consumption = None
+        self.db.commit()
+        self.assertEqual(recent(1, self.db), [])
+
+    def test_recent_five_distinct_names_latest_first(self):
+        for name in ["Рис", "Щи", "Суп", "Каша", "Пирог", "Паста", "сУп"]:
+            prepared(1, Prepared(name=name, total_g=500, serving_g=200, best_before="2099-01-01"), self.db)
+        self.assertEqual([r["name"] for r in recent(1, self.db)], ["сУп", "Паста", "Пирог", "Каша", "Щи"])
 
     def test_membership_and_allocation_validation(self):
         part = self.parts[0]
