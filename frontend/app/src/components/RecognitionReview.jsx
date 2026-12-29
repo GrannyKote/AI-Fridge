@@ -70,6 +70,9 @@ function ImportLine({line, number, issue, rows, pantry, places, categories, prod
       <strong>{number}. {line.name || 'Без названия'}</strong>
     </label>
     {line.raw && <small>Исходная строка: {line.raw}</small>}
+    {line.billing && <small>По чеку до скидки: {line.billing.rate.toLocaleString('ru-RU')} ₽ за единицу.
+      {' '}Скидка {line.billing.percent != null ? line.billing.percent.toLocaleString('ru-RU')+'%' :
+        line.billing.discount.toLocaleString('ru-RU')+' ₽'} уже учтена в сумме строки.</small>}
     {line.categoryHint && <small>{line.categoryHint}</small>}
     {line.inStock && <small>Уже есть в кладовой. При зачислении появится новая партия.</small>}
     {!line.checked && (!line.quantity || !line.unit) && <small>Отметьте, чтобы уточнить количество и единицу.</small>}

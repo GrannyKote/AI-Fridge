@@ -155,6 +155,9 @@ export function proposeLine(item, {rows, products, places, corrections, pantry, 
   return {
     name:row?.name || name, ...suggestion, ...place, raw:item.raw || '', memoryId,
     receiptLine:item.captureMode === 'receipt' && !item.manual && !item.barcode,
+    billing:item.captureMode === 'receipt' && Number.isFinite(item.unit_price) &&
+      (Number.isFinite(item.discount) || Number.isFinite(item.discount_percent))
+      ? {rate:item.unit_price,discount:item.discount,percent:item.discount_percent} : null,
     suggestedName:item.captureMode === 'receipt' && !item.manual && !item.barcode &&
       !known && !matches.length && typeof item.suggested_name === 'string'
       ? item.suggested_name : '',

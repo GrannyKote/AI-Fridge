@@ -6,6 +6,7 @@ from hashlib import sha256
 from uuid import uuid4
 
 from .receipt_names import alias_key, parse_line
+from .receipt_formulas import discount_line, line_discount
 from .units import scale
 
 
@@ -293,7 +294,22 @@ def _items(text, label):
             lines[-1] += (" " + line) if label else ("\n" + raw)
         else:
             lines.append(line if label else raw)
-    items = [item for line in lines if (item := _item(line, label))]
+    items = []
+    for index, raw in enumerate(lines):
+        if label:
+            item = _item(raw, True)
+        else:
+            extra = discount_line(lines[index + 1]) if index + 1 < len(lines) else None
+            clean, evidence = line_discount(raw, extra)
+            item = _item(clean, False)
+            if item:
+                item["raw"] = raw
+                if evidence and item["quantity"] is not None and item["price"] is not None:
+                    item.update(evidence)
+                    if extra and clean == raw and len(raw) + len(extra[0]) < 512:
+                        item["raw"] += "\n" + extra[0]
+        if item:
+            items.append(item)
     if not items:
         raise Unreadable("Не удалось прочитать позиции. Укажите название и количество вручную.")
     return items
