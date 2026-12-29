@@ -1,0 +1,25 @@
+# Only for compose-smoke.sh with a NEW project and an empty test volume.
+services:
+  postgres:
+    ports: !reset []
+    restart: "no"
+  backend:
+    restart: "no"
+    environment:
+      PILOT_ENABLED: "false"
+      PILOT_LIVE_APPROVED: "false"
+      PUSH_ENABLED: "false"
+      PUSH_SEND_ENABLED: "false"
+  frontend:
+    restart: "no"
+  caddy:
+    networks: [default, loopback]
+    ports: !override
+      - "127.0.0.1::80"
+    environment:
+      DOMAIN: ":80"
+    restart: "no"
+networks:
+  loopback: {}
+  default:
+    internal: true
