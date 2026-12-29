@@ -189,13 +189,18 @@ def check_serving_members(session, group_id, ids):
         raise HTTPException(422, "Выберите участников текущей семьи")
 
 
-def portion_view(row):
+def portion_view(row, today=None):
     stock = row.consumption.get("portions", {})
-    today = datetime.now(ZoneInfo("Europe/Moscow")).date().isoformat()
+    today = today or datetime.now(ZoneInfo("Europe/Moscow")).date().isoformat()
     eaten = 0
+    discarded = 0
     eaten_by = {}
     for event in stock.get("changes", []):
-        if event["action"] != "eat" or event["at"][:10] != today:
+        if event.get("at", "")[:10] != today:
+            continue
+        if event["action"] == "discard":
+            discarded += event["amount"]
+        if event["action"] != "eat":
             continue
         eaten += event["amount"]
         person = event.get("eat_for")
@@ -206,17 +211,21 @@ def portion_view(row):
                 remaining_g=stock.get("remaining_g"), serving_g=stock.get("serving_g"),
                 daily=stock.get("daily", 1), slot=stock.get("slot", "Любое время"),
                 start_day=stock.get("start_day"), initial=stock.get("initial"),
-                today=today, eaten_today=eaten, eaten_by_today=eaten_by,
+                today=today, eaten_today=eaten, eaten_by_today=eaten_by, discarded_today=discarded,
                 allocations=stock.get("allocations", []),
                 remaining=stock.get("remaining"), best_before=stock.get("best_before"))
 
 
 @router.get("/leftovers")
-def leftovers(group_id: int, session: Session = Depends(get_session)):
+def leftovers(group_id: int, session: Session = Depends(get_session), include_today: bool = False):
+    """Для сводки сохраняем сегодняшние отметки даже после последней порции."""
+    today = datetime.now(ZoneInfo("Europe/Moscow")).date().isoformat()
     rows = session.scalars(select(Meal).where(
         Meal.group_id == group_id, Meal.consumption.is_not(None), Meal.cancelled.is_(False)))
-    result = [portion_view(row) for row in rows if row.consumption]
-    return sorted([r for r in result if r["remaining"] != 0], key=lambda r: r["cooked_at"], reverse=True)
+    result = (portion_view(row, today) for row in rows if row.consumption)
+    return sorted((r for r in result if r["remaining"] != 0 or
+                   (include_today and (r["eaten_today"] or r["discarded_today"]))),
+                  key=lambda r: r["cooked_at"], reverse=True)
 
 
 def original_weights(consumption):

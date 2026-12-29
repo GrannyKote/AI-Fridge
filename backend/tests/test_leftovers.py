@@ -41,8 +41,28 @@ class Leftovers(unittest.TestCase):
             self.change(4,"discard",2)
         self.assertEqual(self.change(4,"discard",1)["remaining"],0)
         self.assertEqual(leftovers(1,self.db),[])
+        closed, = leftovers(1, self.db, include_today=True)
+        self.assertEqual((closed["eaten_today"], closed["discarded_today"]), (2, 1))
+        self.assertEqual(leftovers(2, self.db, include_today=True), [])
         self.assertIsNone(self.db.scalar(select(UserGroupProductConsumption)))
         self.assertEqual(self.meal.consumption["amounts"],["100"])
+
+    def test_today_ignores_recounts_and_previous_days(self):
+        self.change(2, "count", 4, "2099-01-01")
+        self.change(3, "count", 0)
+        self.assertEqual(leftovers(1, self.db, include_today=True), [])
+        stock = dict(remaining=1, best_before="2001-01-01", changes=[
+            dict(action=action, at="2001-01-01T22:30:00+03:00", amount=2)
+            for action in ("discard", "eat")])
+        self.meal.consumption = dict(self.meal.consumption, portions=stock)
+        self.db.commit()
+        row, = leftovers(1, self.db, include_today=True)
+        self.assertEqual((row["discarded_today"], row["eaten_today"]), (0, 0))
+        with self.assertRaises(HTTPException):
+            self.change(4, "eat", 1)
+        self.change(4, "discard", 1)
+        row, = leftovers(1, self.db, include_today=True)
+        self.assertEqual((row["discarded_today"], row["eaten_today"]), (1, 0))
 
     def test_unknown_expired_other_family_and_undo(self):
         self.assertEqual(leftovers(2,self.db),[])

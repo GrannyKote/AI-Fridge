@@ -32,6 +32,8 @@ class RepeatMeals(unittest.TestCase):
         self.api(f"/meals/{first['id']}/portions", action="eat", amount=3, version=1,
                  saved_by_reminder=True)
         self.assertEqual(self.api("/meals/leftovers"), [])
+        closed, = self.api("/meals/leftovers?include_today=true")
+        self.assertEqual((closed["remaining"], closed["eaten_today"], closed["discarded_today"]), (0, 3, 0))
         self.assertEqual(self.api("/meals/prepared", **data)["remaining"], 0)
         self.assertEqual(self.api("/meals/recent"), [
             dict(id=first["id"], name="Каша", total_g=525, serving_g=200)])
