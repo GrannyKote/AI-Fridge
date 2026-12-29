@@ -645,6 +645,26 @@ def check_schema():
         assert client.get(url+"/recipes", headers=other).status_code == 403
         assert client.get(f"/api/groups/{second}/meals/recipes", headers=other).json() == []
         print(schema, "recipe reuse / portions / unknown amount OK", flush=True)
+        from base64 import b64encode, b64decode
+        from io import BytesIO
+        from PIL import Image
+        photo = BytesIO()
+        Image.new("RGB", (160, 90), "orange").save(photo, "JPEG")
+        own = dict(trial, name="Свой рецепт", planned_at="2032-02-02T11:15:00",
+                   template_id=34, instructions="Промыть рис.\nПриготовить плов.", save_recipe=True,
+                   photo="data:image/jpeg;base64," + b64encode(photo.getvalue()).decode())
+        assert client.post(url, headers=headers, json=dict(own, photo="data:,bad")).status_code == 422
+        added = client.post(url, headers=headers, json=own)
+        assert added.status_code == 201, added.text
+        saved = client.get(url+"/recipes", headers=headers).json()[0]
+        assert saved["instructions"] == own["instructions"] and saved["template_id"] == 34
+        assert day("2032-02-02")[0]["photo"] == saved["photo"]
+        with Image.open(BytesIO(b64decode(saved["photo"].split(",")[1]))) as thumb:
+            thumb.load()
+            assert thumb.size == (160, 90) and thumb.format == "JPEG"
+        assert client.get(url+"/recipes", headers=other).status_code == 403
+        assert client.get(f"/api/groups/{second}/meals/recipes", headers=other).json() == []
+        print(schema,"private JPEG recipe / instructions / isolation OK",flush=True)
         review_url = url + "/reviews"
         zero = dict(name="Рис", unit="г", amount=0, state="confirmed", threshold=500)
         assert client.post(review_url, headers=headers, json=dict(zero, threshold=0)).status_code == 422
