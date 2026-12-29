@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from ..database import get_session
 from ..dependencies import current_user_id, require_group_member
+from ..family_models import member_ids
 from decimal import Decimal
 from ..models import DishTemplate, DishIngredient, Meal, StockReview, UserGroup, UserGroupProduct, UserGroupProductConsumption
 from ..services import dish_cost, ledger, pantry, units
@@ -181,17 +182,30 @@ def cooking_history(group_id: int, start: date, end: date, session: Session = De
             for m, at in session.execute(query) if m.consumption]
 
 
+def check_serving_members(session, group_id, ids):
+    if ids and not ids <= member_ids(session, group_id):
+        raise HTTPException(422, "Выберите участников текущей семьи")
+
+
 def portion_view(row):
     stock = row.consumption.get("portions", {})
     today = datetime.now(ZoneInfo("Europe/Moscow")).date().isoformat()
-    eaten = sum(e["amount"] for e in stock.get("changes", [])
-                if e["action"] == "eat" and e["at"][:10] == today)
+    eaten = 0
+    eaten_by = {}
+    for event in stock.get("changes", []):
+        if event["action"] != "eat" or event["at"][:10] != today:
+            continue
+        eaten += event["amount"]
+        person = event.get("eat_for")
+        if person is not None:
+            eaten_by[person] = eaten_by.get(person, 0) + event["amount"]
     return dict(id=row.id, name=row.current["name"], version=row.version,
                 cooked_at=row.consumption["time"], planned=row.current["portions"],
                 remaining_g=stock.get("remaining_g"), serving_g=stock.get("serving_g"),
                 daily=stock.get("daily", 1), slot=stock.get("slot", "Любое время"),
                 start_day=stock.get("start_day"), initial=stock.get("initial"),
-                today=today, eaten_today=eaten,
+                today=today, eaten_today=eaten, eaten_by_today=eaten_by,
+                allocations=stock.get("allocations", []),
                 remaining=stock.get("remaining"), best_before=stock.get("best_before"))
 
 
@@ -205,6 +219,7 @@ def leftovers(group_id: int, session: Session = Depends(get_session)):
 
 @router.post("/prepared", status_code=201)
 def prepared(group_id: int, body: Prepared, session: Session = Depends(get_session)):
+    check_serving_members(session, group_id, {p.user_id for p in body.allocations})
     now = datetime.now(ZoneInfo("Europe/Moscow"))
     count = body.count(0)
     stock = body.stock(count, body.best_before, now)
@@ -229,7 +244,12 @@ def portions(group_id: int, meal_id: int, body: PortionChange, session: Session 
     stock = row.consumption.get("portions", {})
     now = datetime.now(ZoneInfo("Europe/Moscow"))
     # Не списывать продукты второй раз: они уже израсходованы при готовке.
-    row.consumption = dict(row.consumption, portions=adjust(stock, body, now, user_id))
+    updated = adjust(stock, body, now, user_id)
+    if body.action == "count":
+        check_serving_members(session, group_id, {p["user_id"] for p in updated["allocations"]})
+    elif body.eat_for is not None:
+        check_serving_members(session, group_id, {body.eat_for})
+    row.consumption = dict(row.consumption, portions=updated)
     row.version += 1
     session.commit()
     return portion_view(row)
@@ -341,6 +361,7 @@ class Usage(ServingPlan):
 @router.post("/{meal_id}/consume")
 def consume(group_id: int, meal_id: int, version: int, body: Usage,
             session: Session = Depends(get_session)):
+    check_serving_members(session, group_id, {p.user_id for p in body.allocations})
     row = locked(session, group_id, meal_id, version)
     ingredients = row.current.get("ingredients", [])
     if len(body.amounts) != len(ingredients):

@@ -1,11 +1,13 @@
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 from fastapi import HTTPException
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 from app.database import Base
-from app.models import SCHEMA, Meal, UserGroupProductConsumption
-from app.routers.meals import portions, leftovers, PortionChange, Usage, prepared, Prepared
+from app.models import SCHEMA, Meal, UserGroupProductConsumption, UserGroupUser
+from app.routers.meals import consume, portions, leftovers, PortionChange, Usage, prepared, Prepared
+from app.services.servings import adjust
 
 
 class Leftovers(unittest.TestCase):
@@ -19,6 +21,9 @@ class Leftovers(unittest.TestCase):
                          version=2, planned_at=datetime.now(), cancelled=False,
                          consumption={"time":datetime.now().isoformat(), "records":[], "amounts":["100"]})
         self.db.add(self.meal)
+        self.db.add_all(UserGroupUser(id_user_group=group, id_user=user)
+                        for group, user in [(1, 7), (1, 8), (2, 9)])
+        self.parts = [dict(user_id=7, daily=1, slot="Обед"), dict(user_id=8, daily=2, slot="Ужин")]
         self.db.commit()
 
     def change(self, version, action, amount, until=None, group=1):
@@ -87,3 +92,124 @@ class Leftovers(unittest.TestCase):
             prepared(3, Prepared(name="Каша", total_g=600, serving_g=200,
                                  best_before="2020-11-17"), self.db)
         self.assertEqual(leftovers(3, self.db), [])
+
+    def test_personal_schedule_shared_weight_and_history(self):
+        data = Prepared(name="Каша", total_g=525, serving_g=200, best_before="2099-01-01",
+                        daily=3, allocations=self.parts)
+        row = prepared(1, data, self.db)
+        self.assertEqual(row["allocations"], self.parts)
+        def take(version, amount, person):
+            body = PortionChange(version=version, action="eat", amount=amount, eat_for=person)
+            return portions(1, row["id"], body, self.db, 7)
+
+        for person in [None, 9]:
+            with self.assertRaises(HTTPException):
+                take(1, 1, person)
+        first = take(1, 2, 8)
+        self.assertEqual((first["remaining"], first["remaining_g"]), (1, 125))
+        self.assertEqual(first["eaten_by_today"], {8: 2})
+        self.assertIn(first, leftovers(1, self.db))
+        for version, amount in [(1, 1), (2, 2)]:
+            with self.assertRaises(HTTPException):
+                take(version, amount, 7)
+        last = take(2, 1, 7)
+        self.assertEqual((last["remaining"], last["remaining_g"], last["eaten_today"]), (0, 0, 3))
+        self.assertEqual(last["eaten_by_today"], {7: 1, 8: 2})
+        events = self.db.get(Meal, row["id"]).consumption["portions"]["changes"]
+        self.assertEqual([(e["user_id"], e["eat_for"], e["grams"]) for e in events],
+                         [(7, 8, 400), (7, 7, 125)])
+        self.assertIsNone(self.db.scalar(select(UserGroupProductConsumption)))
+
+    def test_count_keeps_assignments_until_explicit_reset(self):
+        def update(version, **kwargs):
+            return portions(1, 1, PortionChange(version=version, **kwargs), self.db, 7)
+
+        count = dict(action="count", amount=4, best_before="2099-01-01")
+        update(2, **count, allocations=self.parts, daily=3, slot="Ужин")
+        update(3, action="eat", amount=1, eat_for=8)
+        with self.assertRaises(HTTPException):
+            update(4, **count, daily=1)
+        corrected = update(4, **count)
+        self.assertEqual((corrected["allocations"], corrected["slot"], corrected["daily"]),
+                         (self.parts, "Ужин", 3))
+        self.assertEqual(corrected["eaten_by_today"], {8: 1})
+        single = update(5, **count, allocations=self.parts[:1])
+        self.assertEqual(single["allocations"], self.parts[:1])
+        with self.assertRaises(HTTPException):
+            update(6, action="eat", amount=1, eat_for=8)
+        self.assertEqual(update(6, **count, allocations=[])["allocations"], [])
+        with self.assertRaises(HTTPException):
+            update(7, action="eat", amount=1, eat_for=9)
+        family = update(7, action="eat", amount=1)
+        self.assertEqual(family["eaten_today"], 2)
+        self.assertEqual(family["eaten_by_today"], {8: 1})
+
+    def test_legacy_and_yesterday_not_attributed_to_actor(self):
+        now = datetime.now(ZoneInfo("Europe/Moscow"))
+        old = dict(action="eat", user_id=7, at=now.isoformat(), amount=1)
+        changes = [old, dict(old, eat_for=7, at=(now - timedelta(days=1)).isoformat()),
+                   dict(old, eat_for=8), dict(old, eat_for=8, amount=2), dict(old, action="discard")]
+        self.meal.consumption = dict(self.meal.consumption, portions=dict(remaining=2, changes=changes))
+        self.db.commit()
+        row, = leftovers(1, self.db)
+        self.assertEqual(row["allocations"], [])
+        self.assertEqual(row["eaten_today"], 4)
+        self.assertEqual(row["eaten_by_today"], {8: 3})
+
+    def test_membership_and_allocation_validation(self):
+        part = self.parts[0]
+        for bad in [dict(user_id=True), dict(user_id="7"), dict(daily=0), dict(daily=True),
+                    dict(slot="ночь"), dict(extra=1)]:
+            with self.assertRaises(ValueError):
+                Usage(amounts=[10], best_before="2099-01-01", allocations=[dict(part, **bad)])
+        for parts in [[part, part], self.parts]:
+            with self.assertRaises(ValueError):
+                Usage(amounts=[10], best_before="2099-01-01", daily=2, allocations=parts)
+        for bad in [False, 0, "7"]:
+            with self.assertRaises(ValueError):
+                PortionChange(version=2, action="eat", amount=1, eat_for=bad)
+        for action in ["discard", "count"]:
+            with self.assertRaises(ValueError):
+                PortionChange(version=2, action=action, amount=1, eat_for=7)
+        foreign = dict(allocations=[dict(part, user_id=9)], best_before="2099-01-01")
+        with self.assertRaises(HTTPException):
+            prepared(1, Prepared(name="Рис", total_g=200, serving_g=100, **foreign), self.db)
+        with self.assertRaises(HTTPException):
+            portions(1, 1, PortionChange(version=2, action="count", amount=2, **foreign), self.db, 7)
+        with self.assertRaises(HTTPException) as error:
+            consume(1, 1, 2, Usage(amounts=[10], **foreign), self.db)
+        self.assertEqual(error.exception.status_code, 422)
+        self.assertEqual(self.meal.version, 2)
+        self.assertEqual(len(leftovers(1, self.db)), 1)
+        self.assertNotIn("portions", self.meal.consumption)
+
+    def test_reminder_expiry_snapshot_and_strict_flag(self):
+        now = datetime.fromisoformat("2026-12-31T23:59:59+03:00")
+        def eat(**kwargs):
+            return PortionChange(action="eat", amount=1, version=1, **kwargs)
+
+        for bad in [1, 0, "true", "false", None]:
+            with self.assertRaises(ValueError):
+                eat(saved_by_reminder=bad)
+        for action in ["count", "discard"]:
+            with self.assertRaises(ValueError):
+                PortionChange(action=action, amount=1, version=1, saved_by_reminder=True)
+        marked = eat(saved_by_reminder=True)
+        for expiry in [None, "2026-12-30", "2027-01-02"]:
+            stock = dict(remaining=2, best_before=expiry)
+            with self.assertRaises(HTTPException):
+                adjust(stock, marked, now, 7)
+            self.assertEqual(stock, dict(remaining=2, best_before=expiry))
+        for expiry in ["2026-12-31", "2027-01-01"]:
+            stock = dict(remaining=3, best_before=expiry)
+            with self.assertRaises(HTTPException):
+                adjust(stock, eat(best_before="2027-01-01"), now, 7)
+            stock = adjust(stock, marked, now, 7)
+            stock = adjust(stock, eat(), now, 7)
+            correction = PortionChange(action="count", amount=1, version=3, best_before="2027-01-03")
+            stock = adjust(stock, correction, now, 7)
+            self.assertEqual(stock["best_before"], "2027-01-03")
+            for event, flag in zip(stock["changes"], [True, False]):
+                self.assertIs(event["saved_by_reminder"], flag)
+                self.assertIsNone(event["grams"])
+                self.assertEqual((event["best_before"], event["at"]), (expiry, now.isoformat()))
