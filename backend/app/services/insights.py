@@ -2,7 +2,7 @@
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal, ROUND_HALF_UP, localcontext
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
@@ -12,6 +12,7 @@ from ..models import (
     ProductCategory, StockAction, UnitOfMeasurement, UserGroupProduct as Lot,
     UserGroupProductConsumption, UserGroupProductWaste,
 )
+from .insights_plan import comparison
 from .units import scale
 
 MOSCOW = ZoneInfo("Europe/Moscow")
@@ -20,7 +21,9 @@ METRICS = ("spending", "food", "waste")
 
 
 def rubles(value: Decimal) -> float:
-    return float(value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+    with localcontext() as context:
+        context.prec = max(context.prec, value.adjusted() + 4)
+        return float(value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
 @dataclass
@@ -80,6 +83,8 @@ class Report:
 
     def record(self, day, key, lot, unit, quantity, category=None):
         amount = lot.price
+        if amount is not None and (not amount.is_finite() or amount < 0):
+            amount = None
         if key != "spending":
             amount = (amount * quantity / lot.quantity
                       if amount is not None and lot.quantity > 0 else None)
@@ -158,13 +163,18 @@ def report(session: Session, group_id: int, start: date, end: date) -> dict:
     result = Report(start, end)
     since = datetime.combine(result.since, time.min, MOSCOW).astimezone(timezone.utc)
     until = datetime.combine(end + DAY, time.min, MOSCOW).astimezone(timezone.utc)
+    cycles = {}
     for action, line, lot, unit, category in _receipts(session, group_id, since, until):
         stamp = action.created_at
         if stamp.tzinfo is None:  # SQLite хранит UTC без смещения.
             stamp = stamp.replace(tzinfo=timezone.utc)
         day = stamp.astimezone(MOSCOW).date()
         result.record(day, "spending", lot, unit, lot.quantity, category)
+        if day >= start and action.kind == "purchase" and action.cycle_id is not None:
+            # Для плана берём количество именно при подтверждении, до правок остатка.
+            _, lines = cycles.setdefault(action.cycle_id, (action.created_at, []))
+            lines.append(dict(name=lot.product_name, unit=unit, amount=str(lot.quantity)) | line)
     for key, model in (("food", UserGroupProductConsumption), ("waste", UserGroupProductWaste)):
         for lot, unit, stamp, quantity in _usage(session, group_id, model, since, until):
             result.record(stamp.astimezone(MOSCOW).date(), key, lot, unit, quantity)
-    return result.result()
+    return dict(result.result(), plan=comparison(session, group_id, cycles))

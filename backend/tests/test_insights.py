@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.database import Base
 from app.models import (
-    SCHEMA, ProductCategory, StockAction, UnitOfMeasurement, UserGroupProduct,
+    SCHEMA, ListVersion, ProductCategory, StockAction, UnitOfMeasurement, UserGroupProduct,
     UserGroupProductConsumption, UserGroupProductWaste,
 )
 from app.services.insights import report
@@ -99,3 +99,34 @@ class InsightsTest(unittest.TestCase):
         self.assertEqual(data["waste"], dict(amount=3.33, priced=1, missing=1))
         self.assertEqual(data["wasted"], [dict(name="Рис", unit="кг", quantity=1.125, **data["waste"])])
         self.assertEqual(data["weeks"][0]["food"], data["food"])
+
+    def test_approved_snapshot_partial_purchase_and_unplanned(self):
+        for idx, quantity in enumerate((300, 200, 500), start=1):
+            lot, action = self.add(quantity, 10)
+            action.kind = "purchase"
+            action.cycle_id = 12
+            action.lines = [dict(lot=lot.id, amount=str(quantity), line=idx, unplanned=idx == 3)]
+        for group, minutes, plan in [(1, -30, 999), (1, -15, 600), (2, -1, 888), (1, 10, 300)]:
+            self.db.add(ListVersion(group_id=group, purchase_id=12, author="test",
+                approved_at=action.created_at + timedelta(minutes=minutes),
+                items=[dict(id=1, name="Рис", quantity=str(plan), unit="г"),
+                       dict(id=4, name="Киноа", quantity="1", unit="кг")]))
+        first, omitted, extra = self.read()["plan"]
+        self.assertEqual(first, dict(cycle_id=12, name="Рис", unit="г", planned=600,
+                                     actual=500, unplanned=False, replaced=None))
+        self.assertEqual((omitted["planned"], omitted["actual"]), (1, 0))
+        self.assertTrue(extra["unplanned"])
+        self.assertIsNone(extra["planned"])
+        self.assertEqual(extra["actual"], 500)
+
+    def test_substitution_uses_fact_not_corrected_stock(self):
+        lot, action = self.add(20, 50)
+        action.kind = "purchase"
+        action.cycle_id = 9
+        action.lines = [dict(lot=lot.id, line=10, replaced="Гречка", amount="100")]
+        self.db.add(ListVersion(group_id=1, purchase_id=9, author="test",
+            approved_at=action.created_at - timedelta(minutes=1),
+            items=[dict(id=10, name="Гречка", quantity="120", unit="г")]))
+        row, = self.read()["plan"]
+        self.assertEqual(row, dict(cycle_id=9, name="Рис", unit="г", planned=120,
+                                   actual=100, unplanned=False, replaced="Гречка"))
