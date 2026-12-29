@@ -184,7 +184,7 @@ class InsightsTest(unittest.TestCase):
         meal = self.api("/meals", name="Гарнир", planned_at=f"{self.day}T12:00",
                         base_portions=2, portions=2,
                         ingredients=[dict(name="Рис", unit="г", amount=250)])
-        self.api(f"/meals/{meal['id']}/consume?version={meal['version']}", amounts=[250])
+        self.api(f"/meals/{meal['id']}/consume?version={meal['version']}", amounts=[250], best_before="2099-01-01")
         report = self.api(self.report)
         self.assertEqual(report["spending"], dict(amount=160, priced=2, missing=0))
         self.assertEqual(report["food"], dict(amount=40, priced=1, missing=0))

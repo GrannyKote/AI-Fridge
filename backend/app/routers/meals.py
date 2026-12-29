@@ -19,6 +19,7 @@ from ..models import DishTemplate, DishIngredient, Meal, StockReview, UserGroup,
 from ..services import dish_cost, ledger, pantry, units
 from ..services.nutrition import nutrition
 from ..services import weekly, shopping
+from ..services.servings import ServingPlan, Prepared, PortionChange, adjust
 
 router = APIRouter(prefix="/api/groups/{group_id}/meals", tags=["meals"],
                    dependencies=[Depends(require_group_member)])
@@ -124,6 +125,7 @@ def view(row):
                i["amount"] * data["portions"] / data["base_portions"]
                for i in data.get("ingredients", [])]
     return dict(id=row.id, version=row.version, cancelled=row.cancelled, cooked=bool(row.consumption),
+                prepared_only=bool(row.consumption and row.consumption.get("prepared_only")),
                 original=row.original, amounts=amounts, **data)
 
 
@@ -181,8 +183,15 @@ def cooking_history(group_id: int, start: date, end: date, session: Session = De
 
 def portion_view(row):
     stock = row.consumption.get("portions", {})
+    today = datetime.now(ZoneInfo("Europe/Moscow")).date().isoformat()
+    eaten = sum(e["amount"] for e in stock.get("changes", [])
+                if e["action"] == "eat" and e["at"][:10] == today)
     return dict(id=row.id, name=row.current["name"], version=row.version,
                 cooked_at=row.consumption["time"], planned=row.current["portions"],
+                remaining_g=stock.get("remaining_g"), serving_g=stock.get("serving_g"),
+                daily=stock.get("daily", 1), slot=stock.get("slot", "Любое время"),
+                start_day=stock.get("start_day"), initial=stock.get("initial"),
+                today=today, eaten_today=eaten,
                 remaining=stock.get("remaining"), best_before=stock.get("best_before"))
 
 
@@ -194,12 +203,19 @@ def leftovers(group_id: int, session: Session = Depends(get_session)):
     return sorted([r for r in result if r["remaining"] != 0], key=lambda r: r["cooked_at"], reverse=True)
 
 
-class PortionChange(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    version: int = Field(strict=True, gt=0)
-    action: Literal["count", "eat", "discard"]
-    amount: int = Field(strict=True, ge=0, le=1000)
-    best_before: date | None = None
+@router.post("/prepared", status_code=201)
+def prepared(group_id: int, body: Prepared, session: Session = Depends(get_session)):
+    now = datetime.now(ZoneInfo("Europe/Moscow"))
+    count = body.count(0)
+    stock = body.stock(count, body.best_before, now)
+    planned = now.replace(tzinfo=None)
+    data = Plan(name=body.name, portions=count, planned_at=planned).snapshot()
+    row = Meal(group_id=group_id, planned_at=planned, original=data, current=data, version=1,
+               cancelled=False, consumption=dict(time=now.isoformat(), prepared_only=True,
+               records=[], amounts=[], portions=stock))
+    session.add(row)
+    session.commit()
+    return portion_view(row)
 
 
 @router.post("/{meal_id}/portions")
@@ -211,22 +227,9 @@ def portions(group_id: int, meal_id: int, body: PortionChange, session: Session 
     if row.cancelled or not row.consumption or row.version != body.version:
         raise HTTPException(409, "Учет порций изменился. Обновите список")
     stock = row.consumption.get("portions", {})
-    left = stock.get("remaining")
     now = datetime.now(ZoneInfo("Europe/Moscow"))
-    if body.action == "count":
-        left = body.amount
-        until = body.best_before.isoformat() if body.best_before and left else None
-    else:
-        until = stock.get("best_before")
-        if body.best_before or left is None or not 0 < body.amount <= left:
-            raise HTTPException(422, "Проверьте количество оставшихся порций")
-        if body.action == "eat" and (not until or until < now.date().isoformat()):
-            raise HTTPException(409, "Срок неизвестен или уже прошёл. Проверьте блюдо")
-        left -= body.amount
-    event = dict(action=body.action, amount=body.amount, at=now.isoformat(), user_id=user_id)
     # Не списывать продукты второй раз: они уже израсходованы при готовке.
-    row.consumption = dict(row.consumption, portions=dict(remaining=left, best_before=until,
-        changes=[*stock.get("changes", []),event]))
+    row.consumption = dict(row.consumption, portions=adjust(stock, body, now, user_id))
     row.version += 1
     session.commit()
     return portion_view(row)
@@ -324,8 +327,9 @@ def cancel(group_id: int, meal_id: int, version: int, session: Session = Depends
     return view(row)
 
 
-class Usage(BaseModel):
+class Usage(ServingPlan):
     amounts: list[Decimal] = Field(min_length=1, max_length=150)
+    best_before: date
 
     @model_validator(mode="after")
     def validate_amounts(self):
@@ -347,7 +351,9 @@ def consume(group_id: int, meal_id: int, version: int, body: Usage,
         UserGroupProduct.is_deleted.is_not(True)).order_by(UserGroupProduct.id).with_for_update()).all()
     lots = pantry.list_products(session, group_id)
     available = {lot["id"]: Decimal(lot["remaining"]) for lot in lots}
-    now = datetime.now()
+    local = datetime.now(ZoneInfo("Europe/Moscow"))
+    stock = body.stock(body.count(row.current["portions"]), body.best_before, local)
+    now = local.replace(tzinfo=None)
     def key(s):
         return " ".join(s.lower().split())
     for item, required in zip(ingredients, body.amounts):
@@ -378,7 +384,8 @@ def consume(group_id: int, meal_id: int, version: int, body: Usage,
             session.flush()
             pantry._update_flags(session, lot["id"])
             records.append(dict(id=entry.id, lot=lot["id"], amount=str(amount)))
-    row.consumption = dict(time=now.isoformat(), records=records, **body.model_dump(mode="json"))
+    row.consumption = dict(time=local.isoformat(), records=records, portions=stock,
+                           amounts=[str(n) for n in body.amounts])
     ledger.record(session, group_id, "meal", records, meal_id=meal_id)
     session.commit()
     return view(row)

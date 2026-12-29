@@ -723,17 +723,17 @@ def check_schema():
             return sum(p["remaining"] for p in client.get(path+"/products", headers=headers).json()
                        if p["name"] == "Рис")
         initial = balance()
-        assert client.post(cook, headers=other, json={"amounts":[100]}).status_code == 403
-        assert client.post(cook, headers=headers, json={"amounts":[999999]}).status_code == 409
+        assert client.post(cook, headers=other, json={"best_before":"2099-01-01","amounts":[100]}).status_code == 403
+        assert client.post(cook, headers=headers, json={"best_before":"2099-01-01","amounts":[999999]}).status_code == 409
         assert balance() == initial
-        result = client.post(cook, headers=headers, json={"amounts":[100]})
+        result = client.post(cook, headers=headers, json={"best_before":"2099-01-01","amounts":[100]})
         assert result.status_code == 200 and result.json()["cooked"], result.text
         assert "больше не требуется" in current_check()
-        assert client.post(cook, headers=headers, json={"amounts":[100]}).status_code == 409
+        assert client.post(cook, headers=headers, json={"best_before":"2099-01-01","amounts":[100]}).status_code == 409
         assert balance() == initial - 100
         extra = client.post(url, headers=headers, json=meal).json()["id"]
         assert client.post(url+f"/{extra}/consume?version=1", headers=headers,
-                           json={"amounts":[10,999999]}).status_code == 409
+                           json={"best_before":"2099-01-01","amounts":[10,999999]}).status_code == 409
         assert balance() == initial - 100
         print(schema, "meal consumption / retry / rollback OK", flush=True)
         journal = path+"/stock-actions"
@@ -834,11 +834,11 @@ def check_schema():
         no_date_plan = client.post(url,headers=headers,json=dict(meal,planned_at="2031-04-08T12:00:00",
             ingredients=[dict(name=no_date["name"],amount=50,unit="г")])).json()
         use_lot = url+f"/{no_date_plan['id']}/consume?version=1"
-        assert client.post(use_lot,headers=headers,json={"amounts":[50]}).status_code == 409
+        assert client.post(use_lot,headers=headers,json={"best_before":"2099-01-01","amounts":[50]}).status_code == 409
         response = client.patch(path+f"/products/{item.json()['id']}",headers=headers,
             json=dict(no_date,best_before="2099-01-01"))
         assert response.status_code == 200, response.text
-        assert client.post(use_lot,headers=headers,json={"amounts":[50]}).status_code == 200
+        assert client.post(use_lot,headers=headers,json={"best_before":"2099-01-01","amounts":[50]}).status_code == 200
         print(schema,"unknown expiry / reminders / correction / consumption OK",flush=True)
         schedule = url + f"/recipes/{created.json()['id']}/schedule"
         batch = dict(dates=["2027-02-01","2027-02-03"], at="18:30", portions=4)

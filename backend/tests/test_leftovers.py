@@ -5,7 +5,7 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 from app.database import Base
 from app.models import SCHEMA, Meal, UserGroupProductConsumption
-from app.routers.meals import portions, leftovers, PortionChange
+from app.routers.meals import portions, leftovers, PortionChange, Usage, prepared, Prepared
 
 
 class Leftovers(unittest.TestCase):
@@ -43,12 +43,47 @@ class Leftovers(unittest.TestCase):
         self.assertEqual(leftovers(2,self.db),[])
         with self.assertRaises(HTTPException):
             self.change(2,"count",1,group=2)
-        for v, until in [(2,None),(3,"2002-01-01")]:
-            self.change(v,"count",2,until)
+        for until in [None,"2002-01-01"]:
             with self.assertRaises(HTTPException):
-                self.change(v+1,"eat",1)
+                self.change(2,"count",2,until)
+            self.meal.consumption = dict(self.meal.consumption,
+                                         portions=dict(remaining=2, best_before=until))
+            self.db.commit()
+            with self.assertRaises(HTTPException):
+                self.change(2,"eat",1)
         self.meal.consumption = None
         self.db.commit()
         self.assertEqual(leftovers(1,self.db),[])
         with self.assertRaises(HTTPException):
             self.change(4,"count",5)
+
+    def test_prepared_weighed_partial_and_isolation(self):
+        for weight, last in [(600, 200), (525, 125)]:
+            data = Prepared(name="Каша", total_g=weight, serving_g=200, best_before="2099-01-01",
+                            slot="Завтрак")
+            row = prepared(3, data, self.db)
+            self.assertEqual((row["remaining"], row["remaining_g"]), (3, weight))
+            self.assertEqual(len(leftovers(1, self.db)), 1)
+            def take(version):
+                return portions(3, row["id"], PortionChange(version=version, action="eat", amount=1),
+                                self.db, 8)
+            self.assertEqual(take(1)["remaining_g"], weight-200)
+            with self.assertRaises(HTTPException):
+                take(1)
+            self.assertEqual(take(2)["remaining_g"], last)
+            final = take(3)
+            self.assertEqual((final["remaining_g"], final["eaten_today"]), (0, 3))
+            self.assertEqual(leftovers(3, self.db), [])
+            self.assertIsNone(self.db.scalar(select(UserGroupProductConsumption)))
+
+    def test_mandatory_expiry_valid_weights(self):
+        with self.assertRaises(ValueError):
+            Usage(amounts=[20])
+        for bad in [dict(total_g=100), dict(total_g=3000, serving_g=1), dict(daily=0),
+                    dict(total_g=600, serving_g=True), dict(slot="abc")]:
+            with self.assertRaises(ValueError):
+                Usage(amounts=[20], best_before="2099-01-01", **bad)
+        with self.assertRaises(HTTPException):
+            prepared(3, Prepared(name="Каша", total_g=600, serving_g=200,
+                                 best_before="2020-11-17"), self.db)
+        self.assertEqual(leftovers(3, self.db), [])

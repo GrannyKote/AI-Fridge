@@ -101,8 +101,12 @@ class TwoCycles(unittest.TestCase):
         self.assertEqual([g for _, g in self.stock()], [200, 500])
         for meal, left in zip(meals, [400, 200]):
             result = self.request_json("POST", self.path +
-                f"/meals/{meal['id']}/consume?version={meal['version']}", amounts=meal["amounts"])
+                f"/meals/{meal['id']}/consume?version={meal['version']}", amounts=meal["amounts"],
+                best_before=self.expiry, total_g=600, serving_g=200)
             self.assertTrue(result["cooked"])
+            portions = self.request_json("GET", self.path + "/meals/leftovers")
+            portion = next(row for row in portions if row["id"] == meal["id"])
+            self.assertEqual((portion["remaining"], portion["remaining_g"]), (3, 600))
             (lot, grams), = self.stock()
             self.assertEqual((lot["package"]["size"], grams), (500, left))
 
