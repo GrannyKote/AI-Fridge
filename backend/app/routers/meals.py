@@ -1,4 +1,7 @@
 """Календарное время задаётся в местном времени семьи."""
+import base64
+from io import BytesIO
+from PIL import Image
 from datetime import date, datetime, time, timezone, timedelta
 from zoneinfo import ZoneInfo
 from ..models import StockAction
@@ -76,15 +79,38 @@ class Plan(BaseModel):
     ingredients: list[Ingredient] = Field(default_factory=list, max_length=150)
     base_portions: int | None = Field(default=None, gt=0, le=1000, strict=True)
     save_recipe: bool = False
+    template_id: int | None = Field(default=None, strict=True, gt=0, le=2147483647)
+    instructions: str | None = Field(default=None, max_length=4000)
+    photo: str | None = Field(default=None, max_length=200000)
 
     @model_validator(mode="after")
     def validate_recipe(self):
         if self.save_recipe and not self.ingredients:
             raise ValueError("Для рецепта нужны ингредиенты")
+        if self.photo is not None:
+            prefix = "data:image/jpeg;base64,"
+            try:
+                if not self.photo.startswith(prefix):
+                    raise ValueError
+                raw = base64.b64decode(self.photo[len(prefix):], validate=True)
+                with Image.open(BytesIO(raw), formats=["JPEG"]) as img:
+                    if max(img.size) > 480:
+                        raise ValueError
+                    # Не сохранять метаданные и дополнительные байты загруженного файла.
+                    clean = BytesIO()
+                    img.convert("RGB").save(clean, format="JPEG", quality=74)
+                    self.photo = prefix + base64.b64encode(clean.getvalue()).decode("ascii")
+                    if len(self.photo) > 200000:
+                        raise ValueError
+            except (ValueError, OSError, Image.DecompressionBombError, SyntaxError) as exc:
+                raise ValueError("Нужна миниатюра JPEG до 480 пикселей") from exc
         return self
 
     def snapshot(self):
         data = self.model_dump(mode="json", exclude={"save_recipe"})
+        for field in ("instructions", "photo", "template_id"):
+            if not data[field]:
+                data.pop(field)
         data["base_portions"] = self.base_portions or self.portions
         return data
 

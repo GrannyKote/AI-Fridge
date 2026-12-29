@@ -6,3 +6,4 @@ psycopg[binary]==3.3.4
 pydantic-settings==2.15.0
 pyjwt==2.15.1
 python-multipart==0.0.20
+Pillow==13.0.0

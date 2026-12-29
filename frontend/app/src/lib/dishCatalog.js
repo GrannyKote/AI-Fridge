@@ -15,7 +15,8 @@ export function dishPreview(dish, portions) {
 
 export function dishDraft(dish, portions, day) {
   // Никогда не подставлять id каталога в адрес изменения семейного блюда.
-  return {name:dish.name, portions, base_portions:dish.base_portions,
+  return {name:dish.name, portions, base_portions:dish.base_portions, template_id:dish.id,
+    instructions:dish.steps?.join('\n'),
     planned_at:day+'T'+({'Завтрак':'08:00','Обед':'13:00','Перекус':'16:00'}[dish.category] || '18:00'),
     ingredients:dish.ingredients.map(i => ({...i}))}
 }
