@@ -13,6 +13,21 @@ test('Ручной поиск по началу слова не угадывае
 })
 
 const ctx={rows:[],products:[],places:[],corrections:[],pantry:true,categories:[]}
+test('Смысловые подсказки не отмечают покупку и уступают ручному вводу, плану и памяти',()=>{
+  const input={name:'Басмати',captureMode:'receipt',raw:'Басмати 1 кг',quantity:1,unit:'кг',
+    suggested_name:'Рис басмати',suggested_names:['Рис басмати','Рис']}
+  const line=proposeLine(input,ctx)
+  assert.deepEqual(line.nameChoices,['Рис басмати','Рис'])
+  assert.equal(line.name,input.name)
+  assert.equal(line.checked,false)
+  for (const change of [{manual:true},{captureMode:'product'},{barcode:'123'}])
+    assert.deepEqual(proposeLine({...input,...change},ctx).nameChoices,[])
+  for (const change of [{rows:[{id:3,name:'Басмати',unit:'кг'}]},
+    {corrections:[{key:'name:басмати',name:'Крупа',category:'',placeId:''}]}])
+    assert.deepEqual(proposeLine(input,{...ctx,...change}).nameChoices,[])
+  const body=pantryImport([{...line,checked:true,unknownExpiry:true,category:'Крупы'}],[{id:1,name:'кг'}],'receipt_test')
+  assert.doesNotMatch(JSON.stringify(body),/nameChoices|Рис/)
+})
 const [item]=captureItems({mode:'receipt',items:[{name:'Филе куриное',raw:'Филе куриное 1 кг 300,00',
   suggested_name:'Куриное филе',quantity:1,unit:'кг',price:300}]})
 

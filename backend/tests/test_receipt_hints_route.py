@@ -6,6 +6,18 @@ from app.routers.recognition import router
 
 
 class Hints(unittest.TestCase):
+    def test_receipt_choices_need_consent(self):
+        app = FastAPI()
+        app.include_router(router)
+        app.dependency_overrides[require_group_member] = lambda: True
+        with TestClient(app) as client:
+            for mode in ("receipt", "product"):
+                raw = "Басмати 1 кг" + (" 150,00" if mode == "receipt" else "")
+                item, = client.post("/api/groups/1/recognition/"+mode, data={"text": raw}).json()["items"]
+                self.assertEqual((item["name"], item["raw"]), ("Басмати", raw))
+                self.assertEqual(item.get("suggested_names", []),
+                                 ["Рис басмати", "Рис"] if mode == "receipt" else [])
+
     def test_only_receipt_keeps_both_names(self):
         app = FastAPI()
         app.include_router(router)
@@ -25,6 +37,7 @@ class Hints(unittest.TestCase):
                     self.assertNotIn("Филе куриное", names)
                     self.assertEqual(item["name"], "Филе куриное")
                     self.assertEqual(item["suggested_name"], "Куриное филе")
+                    self.assertNotIn(item["suggested_name"], item.get("suggested_names", []))
                 else:
                     self.assertNotIn("base_names", result.json())
                     self.assertNotIn("suggested_name", item)

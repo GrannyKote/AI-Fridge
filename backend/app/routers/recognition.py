@@ -13,6 +13,7 @@ from ..services.recognition import Unreadable, preview
 from ..services.recognition_image import MAX_BYTES, Unavailable, Unsupported, read_image
 from ..services.receipt_pdf import read_pdf
 from ..services.receipt_dictionary import base_names, suggest_name
+from ..services.receipt_semantics import candidates
 from ..services.receipt_metrics import metrics
 
 
@@ -95,6 +96,9 @@ async def recognize(mode: Literal["qr", "barcode", "receipt", "expiry", "product
             for item in draft["items"]:
                 if suggestion := suggest_name(item["name"]):
                     item["suggested_name"] = suggestion
+                alternatives = [name for name in candidates(item["name"]) if name != suggestion]
+                if alternatives:
+                    item["suggested_names"] = alternatives
         if is_pdf:
             draft["source"] = "pdf"
         elif region:

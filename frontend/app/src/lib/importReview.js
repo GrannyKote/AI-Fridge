@@ -149,6 +149,10 @@ export function proposeLine(item, {rows, products, places, corrections, pantry, 
   const row = matches.length === 1 ? matches[0] : null
   const same = products.filter(p => normalize(p.name) === normalize(row?.name || name))
   const suggestion = receiptCategory(item, {categories, known, row, same, ambiguous:matches.length > 1, pantry})
+  const showHints = item.captureMode === 'receipt' && !item.manual && !item.barcode && !known && !matches.length
+  const choices = showHints ? [...new Set([item.suggested_name,
+    ...(Array.isArray(item.suggested_names) ? item.suggested_names : [])]
+    .filter(n => typeof n === 'string' && n.trim() && n !== name))].slice(0,3) : []
   const place = known?.placeId && places.some(p => String(p.id) === known.placeId)
     ? {placeId:known.placeId, hint:'Запомнено на устройстве'}
     : row?.placeId ? {placeId:row.placeId, hint:'Из списка'} : suggestPlace(name,suggestion.category,places,products)
@@ -158,9 +162,7 @@ export function proposeLine(item, {rows, products, places, corrections, pantry, 
     billing:item.captureMode === 'receipt' && Number.isFinite(item.unit_price) &&
       (Number.isFinite(item.discount) || Number.isFinite(item.discount_percent))
       ? {rate:item.unit_price,discount:item.discount,percent:item.discount_percent} : null,
-    suggestedName:item.captureMode === 'receipt' && !item.manual && !item.barcode &&
-      !known && !matches.length && typeof item.suggested_name === 'string'
-      ? item.suggested_name : '',
+    suggestedName:choices[0] || '', nameChoices:choices,
     remembered:Boolean(known), remember:false, checked:item.manual || (!pantry && Boolean(row)),
     quantity:item.quantity == null ? '' : String(item.quantity),
     unit:measures.includes(item.unit) ? item.unit : '', price:item.price == null ? '' : String(item.price),
