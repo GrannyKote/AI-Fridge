@@ -11,6 +11,42 @@ export function portionsText(count, grams) {
   return grams != null ? grams + ' г' : count + ' порц.'
 }
 
+// Сначала распределяем один остаток, и только потом фильтруем календарь по человеку.
+function splitDay(row, count, grams, firstDay) {
+  const people = [...row.allocations].sort((a,b) =>
+    slots.indexOf(a.slot) - slots.indexOf(b.slot) || a.user_id - b.user_id)
+  const parts = []
+  for (const person of people) {
+    if (!count) break
+    const used = firstDay ? row.eaten_by_today?.[person.user_id] || 0 : 0
+    const take = Math.min(count, Math.max(0, person.daily - used))
+    if (!take) continue
+    const weight = grams == null ? null : Math.min(grams, take * row.serving_g)
+    parts.push({ user_id:person.user_id, slot:person.slot, count:take, grams:weight })
+    count -= take
+    if (grams != null) grams -= weight
+  }
+  return parts
+}
+
+export function dayEntries(items, memberId = null) {
+  const entries = []
+  for (const {row, days} of items) {
+    for (const day of days) {
+      if (day.parts) {
+        for (const part of day.parts) {
+          if (memberId == null || part.user_id === memberId) entries.push({ row, day:day.day, ...part })
+        }
+      } else if (memberId == null) entries.push({row, ...day, user_id:null, slot:row.slot})
+    }
+  }
+  return entries.sort((a,b) => a.day.localeCompare(b.day) || slots.indexOf(a.slot) - slots.indexOf(b.slot))
+}
+
+export function nearDeadline(until, today) {
+  return !!until && (until === today || until === shiftDay(today, 1))
+}
+
 // Неполная порция идёт последней. Не планируем ещё одну порцию сразу после еды.
 export function project(row, today) {
   const { remaining, remaining_g, serving_g, best_before, daily = 1 } = row
@@ -31,7 +67,9 @@ export function project(row, today) {
     const count = Math.min(left, i ? daily : Math.max(0, daily - eaten))
     if (!count) continue
     const weight = grams == null ? null : Math.min(grams, count * serving_g)
-    result.days.push({ day, count, grams: weight })
+    const entry = { day, count, grams: weight }
+    if (row.allocations?.length) entry.parts = splitDay(row, count, weight, !i && row.today === today)
+    result.days.push(entry)
     if (grams != null) grams -= weight
     left -= count
   }
@@ -40,7 +78,7 @@ export function project(row, today) {
     result.priority = 2
     result.warning = 'До ' + toDisplayDate(best_before) + ' по плану не успеете съесть ' +
       portionsText(left, grams) + '. Сверьте остаток и план.'
-  } else if (best_before === today || best_before === shiftDay(today, 1)) {
+  } else if (nearDeadline(best_before, today)) {
     result.priority = 3
     result.warning = best_before === today ? 'Срок истекает сегодня.' : 'Срок истекает завтра.'
   } else if (remaining > Math.max(0, row.initial - elapsed * daily)) {
@@ -58,6 +96,20 @@ export function agenda(rows, today) {
 export function servingInput(values) {
   const fields = { slot: values.get('slot'), best_before: values.get('best_before'),
     daily: Number(values.get('daily')) }
+  if (values.get('mode') === 'people') {
+    const ids = values.getAll('person').map(Number)
+    if (!ids.length || new Set(ids).size !== ids.length)
+      throw new Error('Выберите участников для распределения порций.')
+    const allocations = ids.map(user_id => ({user_id, daily:Number(values.get('daily_' + user_id)),
+      slot:values.get('slot_' + user_id)}))
+    if (!allocations.every(a => Number.isSafeInteger(a.user_id) && a.user_id > 0 &&
+      Number.isInteger(a.daily) && a.daily > 0 && slots.includes(a.slot)))
+      throw new Error('Проверьте порции и время для каждого участника.')
+    fields.allocations = allocations
+    fields.daily = allocations.reduce((total,a) => total + a.daily, 0)
+    if (fields.daily > 1000) throw new Error('Максимум 1 000 порций в день на семью.')
+    fields.slot = allocations.every(a=>a.slot===allocations[0].slot) ? allocations[0].slot : 'Любое время'
+  } else if (values.get('mode') === 'family') fields.allocations = []
   if (values.get('total_g') || values.get('serving_g')) {
     const total = Number(values.get('total_g'))
     const single = Number(values.get('serving_g'))
