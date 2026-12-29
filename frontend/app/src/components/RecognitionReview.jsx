@@ -126,12 +126,16 @@ function BulkChanges({places, categories, apply, pantry}) {
 }
 
 export function RecognitionReview({
-  groupId, places, products, units, categories, initialMode = 'receipt',
+  groupId, places, products, units, categories, initialMode = 'receipt', initialItems,
   pantry = false, rows = [], purchaseId, onApply, onDate, onImported, onBusy, attachedReceipt,
 }) {
   const { user } = useAuth()
   const key = memoryKey(user,groupId)
-  const [lines,setLines] = useState([])
+  const [lines,setLines] = useState(()=>{
+    if (!initialItems) return []
+    const context = {rows,products,places,corrections:readCorrections(key),pantry}
+    return initialItems.map(item=>proposeLine({...item,quantity:item.amount,manual:true},context))
+  })
   const [receipt,setReceipt] = useState(null)
   const [receiptId,setReceiptId] = useState(null)
   const [operation] = useState(newKey)
@@ -216,7 +220,7 @@ export function RecognitionReview({
     }
   }
   return <div className="scan">
-    {!confirm && <RecognitionInput key={initialMode} groupId={groupId} initialMode={initialMode} onResult={capture}
+    {!confirm && !initialItems && <RecognitionInput key={initialMode} groupId={groupId} initialMode={initialMode} onResult={capture}
       attachedReceipt={!!attachedReceipt} hasReceipt={!!(receiptId || attachedReceipt)} />}
     <div ref={heading} tabIndex={-1} className="scan__summary" aria-live="polite">
       {receipt && <strong>QR: {receipt.date} · сумма {receipt.total} ₽</strong>}
