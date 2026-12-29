@@ -1,10 +1,12 @@
+from datetime import date
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from ..database import get_session
 from ..dependencies import current_user_id, require_group_member
 from ..schemas import PlanDateUpdate, PurchaseCheckout, PurchaseCreate, PurchaseFinish, PurchaseHeaderOut, PurchaseOut
-from ..services import catalog, shopping
+from ..services import catalog, plan_check, shopping
 from ..schemas import QuantityEdit
 
 router = APIRouter(prefix="/api", tags=["shopping"], dependencies=[Depends(require_group_member)])
@@ -32,6 +34,13 @@ def _to_item(row) -> PurchaseOut:
 @router.get("/groups/{group_id}/purchases", response_model=list[PurchaseOut])
 def purchases(group_id: int, session: Session = Depends(get_session)) -> list[PurchaseOut]:
     return [_to_item(row) for row in shopping.list_purchases(session, group_id)]
+
+
+@router.get("/groups/{group_id}/purchase/plan-needs")
+def plan_needs(group_id: int, start: date, end: date, session: Session = Depends(get_session)):
+    if not 0 <= (end - start).days <= 365:
+        raise HTTPException(422, "Выберите период от одного до 366 дней")
+    return plan_check.period_needs(session, group_id, start, end)
 
 
 @router.post(

@@ -125,3 +125,25 @@ class PlanCheckout(unittest.TestCase):
         self.db.get(UserGroupProduct, 1).needs_review = True
         self.db.commit()
         self.assertEqual([r["plan_quantity"] for r in self.rows()], [None, None])
+
+    def test_period_uses_same_stock_once_and_excludes_other_households_and_cooked_meals(self):
+        self.line(qty=260)
+        self.line(mid=2, day=2)
+        self.line(mid=3, day=3)
+        first, second = date(2099, 1, 1), date(2099, 1, 2)
+        self.assertEqual(plan_check.period_needs(self.db, 2, first, second), [])
+        def deficit():
+            row, = plan_check.period_needs(self.db, 1, first, second)
+            self.assertEqual((row["name"], row["unit"]), ("рис", "г"))
+            return row["plan_quantity"]
+        self.assertIsNone(deficit())
+        self.review(100)
+        self.assertEqual(deficit(), 620)
+        self.buy(1, quantity=200)
+        self.assertEqual(deficit(), 420)
+        self.db.get(Meal, 1).consumption = {"records": []}
+        self.db.commit()
+        self.assertEqual(deficit(), 60)
+        self.db.get(Meal, 2).cancelled = True
+        self.db.commit()
+        self.assertEqual(plan_check.period_needs(self.db, 1, first, second), [])

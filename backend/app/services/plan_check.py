@@ -1,12 +1,12 @@
 """Пересчёт для связанных блюд без изменения заказа и остатков."""
 import json
-from datetime import date, timezone
+from datetime import date, datetime, time, timezone
 from decimal import Decimal
 from hashlib import sha256
 
 from sqlalchemy import select
 
-from ..models import Meal, StockAction, StockReview, UserGroupPurchaseProduct
+from ..models import Meal, StockAction, StockReview, UserGroupPurchase, UserGroupPurchaseProduct
 from . import pantry, units
 
 
@@ -188,13 +188,7 @@ def _with_completed(session, group_id, purchase_id, pending):
     return active.values()
 
 
-def annotate(session, group_id, rows, purchase_id):
-    if not any(row["meal_source"] for row in rows):
-        return rows
-    active = _with_completed(session, group_id, purchase_id, rows)
-    ids = {int(mid) for row in active for mid in row["meal_source"]["versions"]}
-    meals = {m.id: m for m in session.scalars(select(Meal).where(
-        Meal.group_id == group_id, Meal.id.in_(ids)))}
+def _supply_for(session, group_id, purchase_id):
     reviews = {}
     for r in session.scalars(select(StockReview).where(
             StockReview.group_id == group_id).order_by(StockReview.id.desc())):
@@ -211,8 +205,49 @@ def annotate(session, group_id, rows, purchase_id):
 
     def supply(name, unit):
         return _supply(name, unit, reviews.get((name, unit)), lots.get(name, []), purchased)
+    return supply
 
-    suggestions = _calculate(active, meals, date.today().isoformat(), supply)
+
+def period_needs(session, group_id, start, end):
+    """Одна потребность на ингредиент и размерность, даже для нескольких блюд."""
+    meals = {m.id: m for m in session.scalars(select(Meal).where(
+        Meal.group_id == group_id, Meal.cancelled.is_(False), Meal.consumption.is_(None),
+        Meal.planned_at >= datetime.combine(start, time.min),
+        Meal.planned_at <= datetime.combine(end, time.max)).order_by(Meal.planned_at, Meal.id))}
+    groups = {}
+    dimensions = {}
+    for meal in meals.values():
+        for item in meal.current.get("ingredients", []):
+            name = key(item["name"])
+            scale = units.scale(item["unit"])
+            unit = scale[0] if scale else None
+            dimensions.setdefault(name, set()).add(unit)
+            if unit:
+                groups.setdefault((name, unit), {})[meal.id] = meal.version
+    if not groups:
+        return []
+    rows = [dict(id=rid, meal_source=dict(ingredient=name, unit=unit, versions=versions))
+            for rid, ((name, unit), versions) in enumerate(groups.items())]
+    purchase_id = session.scalar(select(UserGroupPurchase.id).where(
+        UserGroupPurchase.id_user_group == group_id).order_by(UserGroupPurchase.id.desc()).limit(1))
+    suggestions = _calculate(rows, meals, date.today().isoformat(), _supply_for(session, group_id, purchase_id))
+    results = []
+    for rid, (name, unit) in enumerate(groups):
+        _, missing = suggestions[rid]
+        known = missing is not None and len(dimensions[name]) == 1
+        results.append(dict(name=name, unit=unit, plan_quantity=float(round(missing, 9)) if known else None))
+    return results
+
+
+def annotate(session, group_id, rows, purchase_id):
+    if not any(row["meal_source"] for row in rows):
+        return rows
+    active = _with_completed(session, group_id, purchase_id, rows)
+    ids = {int(mid) for row in active for mid in row["meal_source"]["versions"]}
+    meals = {m.id: m for m in session.scalars(select(Meal).where(
+        Meal.group_id == group_id, Meal.id.in_(ids)))}
+
+    suggestions = _calculate(active, meals, date.today().isoformat(), _supply_for(session, group_id, purchase_id))
     annotated = []
     for row in rows:
         source = row["meal_source"]
