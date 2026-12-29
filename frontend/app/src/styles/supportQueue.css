@@ -1,0 +1,87 @@
+.support-line {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.support-filter { flex: 1 1 180px; }
+.support-line:has(.support-filter) { align-items: flex-end; }
+.support-line .btn--link,
+.support-dialog .btn--link { min-height: var(--target); }
+
+.support-summary {
+  display: grid;
+  width: 100%;
+  gap: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.support-summary strong { color: var(--text); }
+.support-unread { color: var(--accent-ink); font-weight: 600; }
+.support-urgent { color: var(--red); font-weight: 600; }
+.admin-feedback__list .admin-feedback__item { overflow-wrap: anywhere; }
+
+dialog.support-dialog {
+  position: fixed;
+  margin: auto auto 0;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  color: var(--text);
+  padding-top: 18px;
+}
+
+dialog.support-dialog::backdrop { background: rgb(7 28 20 / 55%); }
+
+.support-dialog .news__head {
+  position: sticky;
+  top: -18px;
+  z-index: 1;
+  background: var(--surface);
+  padding-block: 6px;
+}
+
+.support-dialog .news__head .icon-btn { flex-shrink: 0; }
+.support-dialog .dialog__title:focus { outline: none; }
+.support-dialog .admin-feedback__photo-btn span {
+  display: block;
+  padding: 10px 4px;
+  font-size: var(--text-sm);
+}
+
+.support-actions {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr));
+}
+.support-actions .btn { padding-inline: 6px; }
+
+.support-history {
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+}
+.support-history h3 { margin: 0 0 12px; font-size: 16px; }
+.support-history li {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.support-history li > span,
+.support-history .support-line,
+.support-dialog .support-line time {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+@media (min-width: 480px) {
+  dialog.support-dialog { width: min(560px, calc(100% - 40px)); max-width: none; margin: auto; }
+}

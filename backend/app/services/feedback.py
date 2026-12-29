@@ -34,7 +34,7 @@ def _extension_for_mime(media_type: str) -> str:
     }.get(media_type, "bin")
 
 
-def _text_preview(text: str | None, limit: int = PREVIEW_LENGTH) -> str:
+def text_preview(text: str | None, limit: int = PREVIEW_LENGTH) -> str:
     message = (text or "").strip()
     if len(message) <= limit:
         return message
@@ -119,7 +119,7 @@ def list_for_admin(session: Session) -> list[dict]:
             "id": feedback.id,
             "login": login,
             "datetime_created": feedback.datetime_created,
-            "text_preview": _text_preview(feedback.feedback_text),
+            "text_preview": text_preview(feedback.feedback_text),
             "is_seen": feedback.is_seen is True,
         }
         for feedback, login in session.execute(statement)
@@ -148,8 +148,8 @@ def get_for_admin(session: Session, feedback_id: int) -> dict | None:
     _mark_seen(session, feedback)
     session.refresh(feedback)
 
-    items = session.scalars(
-        select(FeedbackItem)
+    item_ids = session.scalars(
+        select(FeedbackItem.id)
         .where(FeedbackItem.id_feedback == feedback.id)
         .order_by(FeedbackItem.id)
     ).all()
@@ -161,7 +161,7 @@ def get_for_admin(session: Session, feedback_id: int) -> dict | None:
         "feedback_text": feedback.feedback_text or "",
         "is_seen": feedback.is_seen is True,
         "datetime_seen": feedback.datetime_seen,
-        "items": [{"id": item.id} for item in items],
+        "items": [{"id": item_id} for item_id in item_ids],
     }
 
 

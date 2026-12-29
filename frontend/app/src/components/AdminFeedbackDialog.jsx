@@ -1,285 +1,206 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { adminFeedbackApi } from '../api/client.js'
+import { supportApi, supportTime } from '../lib/supportQueue.js'
+import { ReplyHistory, TicketEditor, TicketSummary } from './SupportTicket.jsx'
 import { FormAlert } from './FormAlert.jsx'
 import { TextField } from './TextField.jsx'
 import { ArrowLeftIcon } from './icons.jsx'
 import '../styles/dialog.css'
+import '../styles/supportQueue.css'
 
-const createdAtFormatter = new Intl.DateTimeFormat('ru-RU', {
-  day: '2-digit',
-  month: '2-digit',
-  year: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
-})
+function Attachment({ feedbackId, itemId, index, pending, onDownload }) {
+  const [url, setUrl] = useState(null)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    let cancelled = false
+    let preview
+    adminFeedbackApi.fetchItem(feedbackId, itemId).then(blob => {
+      if (cancelled) return
+      preview = URL.createObjectURL(blob)
+      setUrl(preview)
+    }).catch(() => {
+      if (!cancelled) setFailed(true)
+    })
+    return () => {
+      cancelled = true
+      if (preview) URL.revokeObjectURL(preview)
+    }
+  }, [feedbackId, itemId])
 
-function formatCreatedAt(value) {
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? value : createdAtFormatter.format(date)
-}
-
-function FeedbackDetailBlock({ detail, previews, downloadingId, onDownload }) {
   return (
-    <div className="admin-feedback__detail">
-      <div className="admin-feedback__detail-head">
-        <span className="admin-feedback__login">{detail.login}</span>
-        <time className="admin-feedback__time" dateTime={detail.datetime_created}>
-          {formatCreatedAt(detail.datetime_created)}
-        </time>
-      </div>
-
-      <p className="admin-feedback__text">{detail.feedback_text}</p>
-
-      {previews.length > 0 && (
-        <ul className="admin-feedback__photos">
-          {previews.map((preview) => (
-            <li key={preview.id}>
-              <button
-                className="admin-feedback__photo-btn"
-                type="button"
-                onClick={() => onDownload(preview.id)}
-                disabled={downloadingId === preview.id}
-                aria-label="Скачать изображение в полном размере"
-              >
-                <img className="admin-feedback__photo" src={preview.url} alt="" loading="lazy" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+    <li>
+      <button className="admin-feedback__photo-btn" type="button" onClick={() => onDownload(itemId)}
+        disabled={pending} aria-label={`Скачать изображение № ${index + 1} в полном размере`}>
+        {url && !failed && <img className="admin-feedback__photo" src={url} alt="" onError={() => setFailed(true)} />}
+        {failed && <span>Предпросмотр недоступен</span>}
+        <span>Скачать № {index + 1}</span>
+      </button>
+    </li>
   )
 }
 
-export function AdminFeedbackDialog({ feedbackId, onClose, onOpened, onReplied }) {
-  const replyBodyId = useId()
+function ReplyForm({ pending, onSend, onCancel }) {
+  const [header, setHeader] = useState('')
+  const [body, setBody] = useState('')
+  const [error, setError] = useState('')
+  return (
+    <form className="form admin-feedback__reply-form" onSubmit={event => {
+      event.preventDefault()
+      if (!header.trim()) return setError('Введите заголовок ответа')
+      if (!pending) onSend({ header: header.trim(), body: body.trim() })
+    }}>
+      <TextField label="Заголовок ответа" value={header} disabled={pending} maxLength={1024} error={error}
+        onChange={value => { setHeader(value); setError('') }} />
+      <label className="field">
+        <span className="field__label">Ответ</span>
+        <textarea className="field__input field__textarea" value={body} disabled={pending}
+          onChange={event => setBody(event.target.value)} rows={6} maxLength={20000} />
+        <span className="field__hint">Ответ придёт пользователю в личные новости. Статус обращения не изменится.</span>
+      </label>
+      <button className="btn btn--primary" type="submit" disabled={pending}>
+        {pending ? 'Отправляем…' : 'Отправить ответ'}
+      </button>
+      <button className="btn btn--ghost" type="button" onClick={onCancel} disabled={pending}>Отмена</button>
+    </form>
+  )
+}
+
+export function AdminFeedbackDialog({ feedbackId, onClose }) {
+  const dialog = useRef(null)
+  const heading = useRef(null)
   const [mode, setMode] = useState('view')
   const [detail, setDetail] = useState(null)
-  const [formError, setFormError] = useState('')
-  const [loading, setLoading] = useState(true)
-  const [previews, setPreviews] = useState([])
-  const [downloadingId, setDownloadingId] = useState(null)
-  const [replyHeader, setReplyHeader] = useState('')
-  const [replyBody, setReplyBody] = useState('')
-  const [replyHeaderError, setReplyHeaderError] = useState('')
-  const [replyPending, setReplyPending] = useState(false)
+  const [notice, setNotice] = useState('')
+  const [error, setError] = useState('')
+  const [pending, setPending] = useState(false)
+  const [conflict, setConflict] = useState(false)
+  const [refresh, setRefresh] = useState(0)
+
+  useLayoutEffect(() => {
+    const element = dialog.current
+    element.showModal()
+    return () => element.close()
+  }, [])
+
+  useLayoutEffect(() => {
+    dialog.current.scrollTop = 0
+    heading.current.focus({ preventScroll: true })
+  }, [mode, error])
 
   useEffect(() => {
-    function handleKeyDown(event) {
-      if (event.key === 'Escape' && !downloadingId && !replyPending) {
-        if (mode === 'reply') {
-          setMode('view')
-          return
-        }
-        onClose()
-      }
-    }
+    const controller = new AbortController()
+    const { signal } = controller
+    supportApi.get(feedbackId, signal).then(data => {
+      if (!signal.aborted) setDetail(data)
+    }).catch(err => {
+      if (!signal.aborted) setError(err.message)
+    })
+    return () => controller.abort()
+  }, [feedbackId, refresh])
 
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [downloadingId, mode, onClose, replyPending])
+  function show(nextMode) {
+    setError('')
+    setNotice('')
+    setMode(nextMode)
+  }
 
-  useEffect(() => {
-    let cancelled = false
-    let objectUrls = []
+  function reload() {
+    setDetail(null)
+    setError('')
+    setConflict(false)
+    setRefresh(n => n + 1)
+    setMode('view')
+  }
 
-    async function load() {
-      setLoading(true)
-      setFormError('')
-      setPreviews([])
-      setMode('view')
-      setReplyHeader('')
-      setReplyBody('')
-      setReplyHeaderError('')
-      try {
-        const nextDetail = await adminFeedbackApi.get(feedbackId)
-        if (cancelled) {
-          return
-        }
-        setDetail(nextDetail)
-        onOpened?.(nextDetail)
+  function back() {
+    if (pending) return
+    if (mode === 'view') onClose()
+    else if (conflict) reload()
+    else show('view')
+  }
 
-        const nextPreviews = await Promise.all(
-          (nextDetail.items ?? []).map(async (item) => {
-            const blob = await adminFeedbackApi.fetchItem(feedbackId, item.id)
-            const url = URL.createObjectURL(blob)
-            return { id: item.id, url }
-          }),
-        )
-        if (cancelled) {
-          for (const preview of nextPreviews) {
-            URL.revokeObjectURL(preview.url)
-          }
-          return
-        }
-        objectUrls = nextPreviews.map((preview) => preview.url)
-        setPreviews(nextPreviews)
-      } catch (loadError) {
-        if (!cancelled) {
-          setFormError(loadError.message)
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false)
-        }
-      }
-    }
-
-    load()
-    return () => {
-      cancelled = true
-      for (const url of objectUrls) {
-        URL.revokeObjectURL(url)
-      }
-    }
-  }, [feedbackId, onOpened])
-
-  async function handleDownload(itemId) {
-    if (downloadingId) {
-      return
-    }
-    setDownloadingId(itemId)
+  async function perform(operation) {
+    if (pending) return
+    setPending(true)
+    setError('')
+    setNotice('')
     try {
-      await adminFeedbackApi.downloadItem(feedbackId, itemId)
-    } catch (downloadError) {
-      setFormError(downloadError.message)
+      await operation()
+    } catch (err) {
+      setError(err.message)
+      if (mode === 'edit' && err.status === 409) setConflict(true)
     } finally {
-      setDownloadingId(null)
+      setPending(false)
     }
   }
 
-  function handleBack() {
-    if (mode === 'reply') {
+  function save(payload) {
+    perform(async () => {
+      const updated = await supportApi.update(feedbackId, payload)
+      setDetail(current => ({ ...current, ...updated }))
       setMode('view')
-      setFormError('')
-      setReplyHeaderError('')
-      return
-    }
-    onClose()
+      setNotice('Изменения сохранены.')
+    })
   }
 
-  async function handleReplySubmit(event) {
-    event.preventDefault()
-    setFormError('')
-    setReplyHeaderError('')
-
-    const nextHeader = replyHeader.trim()
-    if (!nextHeader) {
-      setReplyHeaderError('Введите заголовок ответа')
-      return
-    }
-
-    setReplyPending(true)
-    try {
-      await adminFeedbackApi.reply(feedbackId, {
-        header: nextHeader,
-        body: replyBody.trim(),
-      })
-      onReplied?.()
-      onClose()
-    } catch (replyError) {
-      setFormError(replyError.message)
-    } finally {
-      setReplyPending(false)
-    }
+  function send(payload) {
+    perform(async () => {
+      await adminFeedbackApi.reply(feedbackId, payload)
+      setNotice('Ответ отправлен. Статус обращения не изменён.')
+      reload()
+    })
   }
 
-  const dialogLabel = mode === 'reply' ? 'Ответ на отзыв' : 'Отзыв'
-
+  const title = { view: 'Обращение', edit: 'Изменить обращение', reply: 'Ответ на обращение' }[mode]
   return (
-    <div className="dialog" role="dialog" aria-modal="true" aria-label={dialogLabel}>
-      <button
-        className="dialog__backdrop"
-        type="button"
-        onClick={replyPending ? undefined : onClose}
-        aria-label="Закрыть"
-      />
-
-      <div className="dialog__sheet">
-        <div className="dialog__grabber" aria-hidden="true" />
-
-        <div className="news__head">
-          <button
-            className="icon-btn"
-            type="button"
-            onClick={handleBack}
-            disabled={replyPending}
-            aria-label={mode === 'reply' ? 'Назад к отзыву' : 'Назад к списку'}
-          >
-            <ArrowLeftIcon />
-          </button>
-          <h2 className="dialog__title">{dialogLabel}</h2>
-        </div>
-
-        {loading && <p className="notifications__empty">Загружаем...</p>}
-
-        {!loading && formError && !detail && (
-          <p className="notifications__empty">{formError}</p>
-        )}
-
-        {!loading && detail && mode === 'view' && (
-          <>
-            <FeedbackDetailBlock
-              detail={detail}
-              previews={previews}
-              downloadingId={downloadingId}
-              onDownload={handleDownload}
-            />
-            <FormAlert>{formError}</FormAlert>
-            <button
-              className="btn btn--primary admin-feedback__reply-btn"
-              type="button"
-              onClick={() => setMode('reply')}
-            >
-              Ответить
-            </button>
-          </>
-        )}
-
-        {!loading && detail && mode === 'reply' && (
-          <form className="form admin-feedback__reply-form" onSubmit={handleReplySubmit} noValidate>
-            <FeedbackDetailBlock
-              detail={detail}
-              previews={previews}
-              downloadingId={downloadingId}
-              onDownload={handleDownload}
-            />
-
-            <TextField
-              label="Заголовок ответа"
-              value={replyHeader}
-              onChange={(value) => {
-                setReplyHeader(value)
-                setReplyHeaderError('')
-              }}
-              error={replyHeaderError}
-              maxLength={1024}
-            />
-
-            <div className="field">
-              <label className="field__label" htmlFor={replyBodyId}>
-                Ответ
-              </label>
-              <div className="field__control">
-                <textarea
-                  id={replyBodyId}
-                  className="field__input field__textarea"
-                  value={replyBody}
-                  onChange={(event) => setReplyBody(event.target.value)}
-                  rows={6}
-                  maxLength={20000}
-                />
-              </div>
-            </div>
-
-            <FormAlert>{formError}</FormAlert>
-
-            <button className="btn btn--primary" type="submit" disabled={replyPending}>
-              {replyPending ? 'Добавляем...' : 'Добавить ответ'}
-            </button>
-          </form>
-        )}
+    <dialog className="dialog__sheet support-dialog" ref={dialog} aria-labelledby="support-title"
+      onCancel={event => { event.preventDefault(); back() }}>
+      <div className="news__head">
+        <button type="button" className="icon-btn" onClick={back} disabled={pending}
+          aria-label={mode === 'view' ? 'Назад к списку' : 'Назад к обращению'}>
+          <ArrowLeftIcon />
+        </button>
+        <h2 className="dialog__title" id="support-title" ref={heading} tabIndex={-1}>
+          {title} № {feedbackId}
+        </h2>
       </div>
-    </div>
+      {notice && <p role="status" className="support-unread">{notice}</p>}
+      <FormAlert>{error}</FormAlert>
+      {!detail && !error && <p role="status">Загружаем обращение…</p>}
+      {(conflict || (!detail && error)) && (
+        <button type="button" className="btn btn--ghost" onClick={reload}>Обновить карточку</button>
+      )}
+      {detail && !conflict && (
+        <div className="admin-feedback__detail">
+          <div className="support-line">
+            <strong>{detail.login}</strong>
+            <time dateTime={detail.datetime_created}>{supportTime(detail.datetime_created)}</time>
+          </div>
+          {mode === 'edit' && <TicketEditor detail={detail} pending={pending} onSave={save} onCancel={back} />}
+          {mode === 'reply' && <ReplyForm pending={pending} onSend={send} onCancel={back} />}
+          {mode === 'view' && (
+            <>
+              <TicketSummary item={detail} />
+              <div className="support-actions">
+                <button type="button" className="btn btn--primary" disabled={pending}
+                  onClick={() => show('reply')}>Ответить</button>
+                <button type="button" className="btn btn--ghost" disabled={pending}
+                  onClick={() => show('edit')}>Изменить</button>
+              </div>
+            </>
+          )}
+          <p className="admin-feedback__text">{detail.feedback_text}</p>
+          {detail.items.length > 0 && (
+            <ul className="admin-feedback__photos">
+              {detail.items.map((item, index) => (
+                <Attachment key={item.id} feedbackId={feedbackId} itemId={item.id} index={index}
+                  pending={pending} onDownload={id => perform(() => adminFeedbackApi.downloadItem(feedbackId, id))} />
+              ))}
+            </ul>
+          )}
+          <ReplyHistory replies={detail.replies} />
+        </div>
+      )}
+    </dialog>
   )
 }

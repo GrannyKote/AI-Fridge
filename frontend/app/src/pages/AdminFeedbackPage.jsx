@@ -1,98 +1,92 @@
-import { useCallback, useEffect, useState } from 'react'
-import { adminFeedbackApi } from '../api/client.js'
+import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { AdminFeedbackDialog } from '../components/AdminFeedbackDialog.jsx'
 import { AdminShell } from '../components/AdminShell.jsx'
+import { TicketSummary } from '../components/SupportTicket.jsx'
+import { filters, queueQuery, supportApi, supportTime } from '../lib/supportQueue.js'
 import '../styles/dialog.css'
+import '../styles/supportQueue.css'
 
-const createdAtFormatter = new Intl.DateTimeFormat('ru-RU', {
-  day: '2-digit',
-  month: '2-digit',
-  year: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
-})
-
-function formatCreatedAt(value) {
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? value : createdAtFormatter.format(date)
+export function QueueItem({ item, onOpen }) {
+  return (
+    <li>
+      <button type="button" aria-haspopup="dialog" onClick={() => onOpen(item.id)}
+        className={`admin-feedback__item${item.is_seen ? '' : ' admin-feedback__item--unread'}`}>
+        <span className="support-line">
+          <strong>№ {item.id}</strong>
+          {!item.is_seen && <span className="support-unread">Не прочитано</span>}
+          <time className="admin-feedback__time" dateTime={item.datetime_created}>
+            {supportTime(item.datetime_created)}
+          </time>
+        </span>
+        <strong>{item.login}</strong>
+        <span className="admin-feedback__preview">{item.text_preview}</span>
+        <TicketSummary item={item} />
+      </button>
+    </li>
+  )
 }
 
 export default function AdminFeedbackPage() {
-  const [items, setItems] = useState([])
-  const [state, setState] = useState('loading')
-  const [error, setError] = useState('')
+  const [params, setParams] = useSearchParams()
+  const { filter, page } = queueQuery(params)
+  const [refresh, setRefresh] = useState(0)
+  const [result, setResult] = useState(null)
   const [openId, setOpenId] = useState(null)
-
-  const load = useCallback(async () => {
-    setState('loading')
-    try {
-      setItems(await adminFeedbackApi.list())
-      setError('')
-      setState('ready')
-    } catch (loadError) {
-      setError(loadError.message)
-      setState('error')
-    }
-  }, [])
+  const key = [filter, page, refresh].join(':')
+  const current = result?.key === key ? result : null
 
   useEffect(() => {
-    load()
-  }, [load])
+    const controller = new AbortController()
+    const { signal } = controller
+    supportApi.list(filter, page, signal).then(data => {
+      if (!signal.aborted) setResult({ key, data })
+    }).catch(err => {
+      if (!signal.aborted) setResult({ key, error: err.message })
+    })
+    return () => controller.abort()
+  }, [key, filter, page])
 
-  const handleOpened = useCallback((detail) => {
-    setItems((current) =>
-      current.map((item) =>
-        item.id === detail.id ? { ...item, is_seen: detail.is_seen } : item,
-      ),
-    )
-  }, [])
+  function navigate(nextFilter, nextPage) {
+    setParams({ filter: nextFilter, page: String(nextPage) }, { replace: true })
+    window.scrollTo(0, 0)
+  }
 
   return (
-    <AdminShell title="Обратная связь">
-      {state === 'loading' && <p className="pantry__message">Загружаем отзывы...</p>}
-
-      {state === 'error' && (
-        <div className="pantry__message">
-          <p>{error}</p>
-          <button className="btn btn--ghost" type="button" onClick={load}>
-            Повторить
-          </button>
-        </div>
-      )}
-
-      {state === 'ready' && items.length === 0 && (
-        <p className="pantry__message">Пока нет отзывов</p>
-      )}
-
-      {state === 'ready' && items.length > 0 && (
+    <AdminShell title="Очередь поддержки">
+      <div className="support-line">
+        <label className="field support-filter">
+          <span className="field__label">Обращения</span>
+          <select className="field__input field__select" value={filter}
+            onChange={event => navigate(event.target.value, 1)}>
+            {Object.entries(filters).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+          </select>
+        </label>
+        <button type="button" className="btn btn--link" disabled={!current}
+          onClick={() => setRefresh(n => n + 1)}>{current?.error ? 'Повторить' : 'Обновить'}</button>
+      </div>
+      {!current && <p role="status">Загружаем обращения…</p>}
+      {current?.error && <p role="alert">{current.error}</p>}
+      {current?.data?.items.length === 0 && <p role="status">По этому фильтру обращений нет.</p>}
+      {current?.data?.items.length > 0 && (
         <ul className="news__list admin-feedback__list">
-          {items.map((item) => (
-            <li key={item.id}>
-              <button
-                className={`admin-feedback__item${item.is_seen ? '' : ' admin-feedback__item--unread'}`}
-                type="button"
-                onClick={() => setOpenId(item.id)}
-              >
-                <div className="admin-feedback__head">
-                  <span className="news__dot" aria-hidden="true" />
-                  <span className="admin-feedback__login">{item.login}</span>
-                  <time className="admin-feedback__time" dateTime={item.datetime_created}>
-                    {formatCreatedAt(item.datetime_created)}
-                  </time>
-                </div>
-                <p className="admin-feedback__preview">{item.text_preview}</p>
-              </button>
-            </li>
-          ))}
+          {current.data.items.map(item => <QueueItem key={item.id} item={item} onOpen={setOpenId} />)}
         </ul>
       )}
-
+      {(page > 1 || current?.data?.has_more) && (
+        <nav className="support-line" aria-label="Страницы очереди">
+          <button type="button" className="btn btn--link" disabled={page === 1}
+            onClick={() => navigate(filter, page - 1)}>Назад</button>
+          <span>Страница {page}</span>
+          <button type="button" className="btn btn--link" disabled={!current?.data?.has_more}
+            onClick={() => navigate(filter, page + 1)}>Далее</button>
+        </nav>
+      )}
       {openId != null && (
-        <AdminFeedbackDialog
-          feedbackId={openId}
-          onClose={() => setOpenId(null)}
-          onOpened={handleOpened}
-        />
+        <AdminFeedbackDialog feedbackId={openId} onClose={() => {
+          setOpenId(null)
+          setRefresh(n => n + 1)
+        }} />
       )}
     </AdminShell>
   )
