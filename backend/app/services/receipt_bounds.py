@@ -9,7 +9,8 @@ from PIL import Image
 
 FRAME_SIZE = 224
 FRAME_BYTES = FRAME_SIZE ** 2
-MODEL_SHA256 = "14b940eee975260e87036a5e8dc709ade87f7fb31616b8d358fca345360611a4"
+MODEL_SHA256 = "a002ae4156a02ce4504c0941a0d2a3252fa22dce513c95ff49b5daa67f3f36c8"
+LEGACY_SHA256 = "14b940eee975260e87036a5e8dc709ade87f7fb31616b8d358fca345360611a4"
 MAX_MODEL_BYTES = 6_000_000
 Box = tuple[float, float, float, float]
 
@@ -22,7 +23,7 @@ def local_session():
     try:
         with Path(value).open("rb") as source:
             data = source.read(MAX_MODEL_BYTES + 1)
-        if len(data) > MAX_MODEL_BYTES or sha256(data).hexdigest() != MODEL_SHA256:
+        if len(data) > MAX_MODEL_BYTES or sha256(data).hexdigest() not in (MODEL_SHA256, LEGACY_SHA256):
             return None
         import onnxruntime as ort
 
