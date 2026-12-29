@@ -1,0 +1,10 @@
+.pantry--analytics .segmented.analytics-tabs {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+@media (max-width: 759px) {
+  .pantry--analytics .segmented.analytics-tabs { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .analytics-tabs > :last-child { grid-column: 1 / -1 }
+}
+.meal-progress .insights-range { align-items: center; text-align: center; font-size: var(--text-sm) }
+.meal-progress .insights-picker { grid-template-columns: minmax(0,1fr) }
+.meal-progress .btn { margin-top: var(--space-sm) }

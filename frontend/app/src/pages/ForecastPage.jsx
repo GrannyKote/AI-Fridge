@@ -5,12 +5,13 @@ import { useAuth } from '../auth/useAuth.js'
 import { AppHeader } from '../components/AppHeader.jsx'
 import { ConsumptionView } from '../components/ConsumptionView.jsx'
 import { InsightsView } from '../components/InsightsView.jsx'
+import { MealProgress } from '../components/MealProgress.jsx'
 import { FeedbackProvider } from '../components/PredictionFeedback.jsx'
 import { PredictionsView } from '../components/PredictionsView.jsx'
 import { ForecastCard } from '../components/ForecastCard.jsx'
 import { PantryDock } from '../components/PantryDock.jsx'
 import { PageState } from '../components/PageState.jsx'
-import { BagIcon, BarsIcon, ClockIcon, SparkIcon, WarningIcon } from '../components/icons.jsx'
+import { BagIcon, BarsIcon, ClockIcon, SparkIcon, UtensilsIcon, WarningIcon } from '../components/icons.jsx'
 import { mergeMatchingProducts, statusOf } from '../lib/pantry.js'
 import { usePurchaseChanged } from '../lib/purchaseEvents.js'
 import { useToast } from '../lib/useToast.js'
@@ -22,6 +23,7 @@ const TABS = [
   { key: 'usage', title: 'Потребление', icon: <BarsIcon /> },
   { key: 'predictions', title: 'Прогноз', icon: <SparkIcon /> },
   { key: 'insights', title: 'Расходы', icon: <BagIcon /> },
+  { key: 'meals', title: 'Блюда', icon: <UtensilsIcon /> },
 ]
 
 export default function ForecastPage() {
@@ -92,7 +94,7 @@ export default function ForecastPage() {
         <AppHeader onToast={setToast} />
 
         <main className="content">
-          <div className="segmented" role="group" aria-label="Раздел аналитики">
+          <div className="segmented analytics-tabs" role="group" aria-label="Раздел аналитики">
             {TABS.map((item) => (
               <button
                 key={item.key}
@@ -151,6 +153,7 @@ export default function ForecastPage() {
             </FeedbackProvider>
           )}
           {groupId && tab === 'insights' && <InsightsView groupId={groupId} />}
+          {groupId && tab === 'meals' && <MealProgress key={groupId} groupId={groupId} />}
         </main>
       </div>
 
