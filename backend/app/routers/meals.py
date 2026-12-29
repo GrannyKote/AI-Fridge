@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..database import get_session
-from ..dependencies import require_group_member
+from ..dependencies import current_user_id, require_group_member
 from decimal import Decimal
 from ..models import DishTemplate, DishIngredient, Meal, StockReview, UserGroup, UserGroupProduct, UserGroupProductConsumption
 from ..services import dish_cost, ledger, pantry, units
@@ -81,6 +81,7 @@ class Plan(BaseModel):
     base_portions: int | None = Field(default=None, gt=0, le=1000, strict=True)
     save_recipe: bool = False
     template_id: int | None = Field(default=None, strict=True, gt=0, le=2147483647)
+    cooking_days: int | None = Field(default=None, strict=True, ge=1, le=7)
     instructions: str | None = Field(default=None, max_length=4000)
     photo: str | None = Field(default=None, max_length=200000)
 
@@ -109,7 +110,7 @@ class Plan(BaseModel):
 
     def snapshot(self):
         data = self.model_dump(mode="json", exclude={"save_recipe"})
-        for field in ("instructions", "photo", "template_id"):
+        for field in ("instructions", "photo", "template_id", "cooking_days"):
             if not data[field]:
                 data.pop(field)
         data["base_portions"] = self.base_portions or self.portions
@@ -160,6 +161,59 @@ def cooking_history(group_id: int, start: date, end: date, session: Session = De
                  ingredients=m.current["ingredients"],
                  amounts=[float(q) for q in m.consumption["amounts"]])
             for m, at in session.execute(query) if m.consumption]
+
+
+def portion_view(row):
+    stock = row.consumption.get("portions", {})
+    return dict(id=row.id, name=row.current["name"], version=row.version,
+                cooked_at=row.consumption["time"], planned=row.current["portions"],
+                remaining=stock.get("remaining"), best_before=stock.get("best_before"))
+
+
+@router.get("/leftovers")
+def leftovers(group_id: int, session: Session = Depends(get_session)):
+    rows = session.scalars(select(Meal).where(
+        Meal.group_id == group_id, Meal.consumption.is_not(None), Meal.cancelled.is_(False)))
+    result = [portion_view(row) for row in rows if row.consumption]
+    return sorted([r for r in result if r["remaining"] != 0], key=lambda r: r["cooked_at"], reverse=True)
+
+
+class PortionChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    version: int = Field(strict=True, gt=0)
+    action: Literal["count", "eat", "discard"]
+    amount: int = Field(strict=True, ge=0, le=1000)
+    best_before: date | None = None
+
+
+@router.post("/{meal_id}/portions")
+def portions(group_id: int, meal_id: int, body: PortionChange, session: Session = Depends(get_session),
+             user_id: int = Depends(current_user_id)):
+    row = session.scalar(select(Meal).where(Meal.id == meal_id, Meal.group_id == group_id).with_for_update())
+    if not row:
+        raise HTTPException(404, "Блюдо не найдено")
+    if row.cancelled or not row.consumption or row.version != body.version:
+        raise HTTPException(409, "Учет порций изменился. Обновите список")
+    stock = row.consumption.get("portions", {})
+    left = stock.get("remaining")
+    now = datetime.now(ZoneInfo("Europe/Moscow"))
+    if body.action == "count":
+        left = body.amount
+        until = body.best_before.isoformat() if body.best_before and left else None
+    else:
+        until = stock.get("best_before")
+        if body.best_before or left is None or not 0 < body.amount <= left:
+            raise HTTPException(422, "Проверьте количество оставшихся порций")
+        if body.action == "eat" and (not until or until < now.date().isoformat()):
+            raise HTTPException(409, "Срок неизвестен или уже прошёл. Проверьте блюдо")
+        left -= body.amount
+    event = dict(action=body.action, amount=body.amount, at=now.isoformat(), user_id=user_id)
+    # Не списывать продукты второй раз: они уже израсходованы при готовке.
+    row.consumption = dict(row.consumption, portions=dict(remaining=left, best_before=until,
+        changes=[*stock.get("changes", []),event]))
+    row.version += 1
+    session.commit()
+    return portion_view(row)
 
 
 @router.get("/recipes")
