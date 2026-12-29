@@ -5,6 +5,22 @@ import { join } from 'node:path'
 import { createElement as h } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { createServer } from 'vite'
+import { rates, review } from '../src/lib/pilotReview.js'
+
+test('Доли только для закрытых и согласованных окон основной волны', () => {
+  const row = {wave:'main',started:10,n0:10,n1:8,n2:2,pending_first:0,pending_second:0,
+    unknown_second:0,withdrawn_started:0,missing_start:0}
+  assert.match(rates(row), /80.*25/)
+  for (const key of ['pending_first','pending_second','unknown_second','withdrawn_started','missing_start']) {
+    const broken = {...row,[key]:1}
+    assert.doesNotMatch(rates(broken), /%/)
+    if (!key.startsWith('pending')) assert.equal(review(broken).length, 1)
+  }
+  assert.match(rates({...row,n1:0,n2:0}), /N2 \/ N1: Нет данных/)
+  assert.doesNotMatch(rates({...row,started:0,n0:0,n1:0,n2:0}), /%/)
+  assert.equal(rates({...row,wave:'preliminary'}), null)
+  assert.equal(review({...row,wave:'preliminary'}).length, 2)
+})
 
 test('Воронка отделяет отозвавших, не выводит семьи и не объявляет результат', async () => {
   const vite = await createServer({

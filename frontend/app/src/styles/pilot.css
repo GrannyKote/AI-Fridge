@@ -44,3 +44,21 @@
 .pilot-check input { width: 20px; height: 20px; flex-shrink: 0; margin: 2px 0; accent-color: var(--accent-ink) }
 .pilot-card summary { cursor: pointer; padding: 10px 0 }
 .pilot-card .btn { height: auto; min-height: 44px; white-space: normal }
+.pilot-filters, .overview-columns { display: grid; gap: 16px; grid-template-columns: minmax(0,1fr) }
+.overview-mode { display: flex; gap: 12px; flex-wrap: wrap; justify-content: space-between; align-items: center }
+.overview-mode p, .overview-mode span { margin: 4px 0 0; color: var(--muted); font-size: 14px }
+.overview-mode strong { color: var(--accent-ink) }
+.overview-counts { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px }
+.overview-counts a { display: grid; gap: 4px; min-height: 80px; padding: 10px; border-radius: 12px; background: var(--bg); border: 1px solid var(--border); font-size: 14px; color: var(--text); text-decoration: none }
+.overview-counts a:hover { border-color: var(--accent-ink) }
+.overview-counts strong { font-size: 26px; line-height: 1.2; font-variant-numeric: tabular-nums }
+.overview-counts .is-urgent { color: var(--red) }
+.overview-columns .pilot-card { align-content: start; gap: 16px }
+.overview-columns dd { text-align: right; flex-shrink: 0; max-width: 49% }
+.overview-columns small { color: var(--muted); font-weight: 400 }
+.pantry--admin .pilot-card > a { color: var(--accent-ink); font-weight: 600; text-underline-offset: 3px }
+@media (min-width: 700px) {
+  .overview-columns { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .overview-counts { grid-template-columns: repeat(4,minmax(0,1fr)) }
+  .pilot-filters { grid-template-columns: repeat(3,minmax(0,1fr)) }
+}

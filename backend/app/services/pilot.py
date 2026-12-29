@@ -390,7 +390,7 @@ def cohorts(session):
 
     def cohort(row):
         identity = row.wave, row.build, row.version
-        return totals.setdefault(identity, dict(wave=row.wave, build=row.build, version=row.version,
+        return totals.setdefault(identity, dict(wave=row.wave, build=row.build, version=row.version, missing_start=0,
                                                 **counts(None, [], stamp)))
 
     if not settings.is_demo:
@@ -400,10 +400,14 @@ def cohorts(session):
             .order_by(Enrollment.group_id).with_for_update(read=True, of=Enrollment)).all()
         events = defaultdict(list)
         for fact in session.scalars(select(PilotEvent).where(
-                PilotEvent.group_id.in_([row.group_id for row in rows]), PilotEvent.kind.in_(STAGES))):
+                PilotEvent.group_id.in_([row.group_id for row in rows]),
+                PilotEvent.kind.in_((*STAGES, "research_started")))):
             events[fact.group_id].append(fact)
         for row in rows:
             total = cohort(row)
+            if row.started_at <= stamp and not any(
+                    e.kind == "research_started" and e.at == row.started_at for e in events[row.group_id]):
+                total["missing_start"] += 1
             for name, number in counts(row.started_at, events[row.group_id], stamp).items():
                 total[name] += number
         for row in session.scalars(select(Withdrawals)):

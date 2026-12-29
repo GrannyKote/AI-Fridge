@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { waves, review, rates } from '../lib/pilotReview.js'
 import { request } from '../api/client.js'
 import { useAuth } from '../auth/useAuth.js'
 import { AdminShell } from '../components/AdminShell.jsx'
 import '../styles/pilot.css'
 
-const waves = { dry_run: 'Внутренний прогон', preliminary: 'Предварительная волна', main: 'Основная волна' }
 const stages = [
   ['started', 'Вошли в исследование'],
   ['plan_created', 'Составили план'],
@@ -43,6 +44,12 @@ export function Cohort({ data }) {
       <div key={key}><dt>{title}</dt><dd>{data[key] ?? 'Нет данных'}</dd></div>)}
     </dl>
     <p className="pilot-note">Первое окно длится 168 часов от входа, второе отсчитывается 336 часов от первой закупки. Открытое окно не означает неудачу.</p>
+    {rates(data) && <p><strong>{rates(data)}</strong></p>}
+    {review(data).length > 0 && <div className="pilot-warning">
+      <h3>Ручная сверка</h3>
+      <ul>{review(data).map(task => <li key={task}>{task}</li>)}</ul>
+      <p className="pilot-note">Решение фиксируется в протоколе, не в событиях семьи.</p>
+    </div>}
   </section>
 }
 
@@ -51,7 +58,15 @@ export default function AdminPilotPage() {
   const [cohorts, setCohorts] = useState(null)
   const [error, setError] = useState('')
   const [refresh, setRefresh] = useState(0)
-  const [wave, setWave] = useState('')
+  const [params, setParams] = useSearchParams()
+  const fields = [['wave','Волна'], ['build','Сборка'], ['version','Версия согласия']]
+  const manual = params.get('review') === '1'
+  function select(key, value) {
+    const next = new URLSearchParams(params)
+    if (value) next.set(key, value)
+    else next.delete(key)
+    setParams(next, {replace:true})
+  }
 
   useEffect(() => {
     const controller = new AbortController()
@@ -64,7 +79,8 @@ export default function AdminPilotPage() {
     return () => controller.abort()
   }, [refresh])
 
-  const rows = cohorts?.filter(row => !wave || row.wave === wave)
+  const rows = cohorts?.filter(row => fields.every(([key]) => !params.get(key) || row[key] === params.get(key))
+    && (!manual || review(row).length > 0))
   const loading = !cohorts && !error
   return <AdminShell title="Пилот">
     <div className="pilot-card">
@@ -73,12 +89,16 @@ export default function AdminPilotPage() {
       )}
       <p>Каждая семья учитывается один раз на этапе. Этапы связаны по позиции из меню до покупки. Волны и версии показаны отдельно.</p>
       <p className="pilot-note">Это контроль сбора данных, а не итоговая оценка гипотез.</p>
-      <label>Волна
-        <select value={wave} onChange={e => setWave(e.target.value)}>
-          <option value="">Все волны</option>
-          {Object.entries(waves).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+      <div className="pilot-filters">{fields.map(([key,label]) => <label key={key}>{label}
+        <select className="field__input" value={params.get(key) || ''} onChange={e => select(key,e.target.value)}>
+          <option value="">Все</option>
+          {[...new Set(cohorts?.map(row => row[key]))].map(id =>
+            <option key={id} value={id}>{key === 'wave' ? waves[id] : id}</option>)}
         </select>
-      </label>
+      </label>)}</div>
+      <label className="pilot-check"><input type="checkbox" checked={manual}
+        onChange={e => select('review',e.target.checked ? '1' : '')} />Только группы для ручной сверки</label>
+      {params.size > 0 && <button className="btn btn--link" onClick={() => setParams({})}>Сбросить фильтры</button>}
       <button className="btn btn--ghost" type="button" disabled={loading} onClick={() => {
         setCohorts(null)
         setError('')
@@ -86,7 +106,7 @@ export default function AdminPilotPage() {
       }}>{error ? 'Повторить' : 'Обновить данные'}</button>
       {loading && <p role="status">Загружаем воронку…</p>}
       {error && <p role="alert">{error}</p>}
-      {rows?.length === 0 && <p role="status">Нет данных для выбранной волны.</p>}
+      {rows?.length === 0 && <p role="status">Нет данных по выбранным фильтрам.</p>}
     </div>
     {rows?.map(row => <Cohort key={JSON.stringify([row.wave, row.build, row.version])} data={row} />)}
   </AdminShell>
