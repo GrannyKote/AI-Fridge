@@ -24,6 +24,7 @@ RUN if [ "$ENABLE_APPEARANCE" = "1" ]; then \
         && cp /usr/share/common-licenses/Apache-2.0 /opt/pd-models/LICENSE; \
     fi
 COPY repair_schema.py .
+COPY send_push.py .
 COPY docker-entrypoint.sh .
 COPY docker_healthcheck.py .
 COPY wait_for_db.py .
