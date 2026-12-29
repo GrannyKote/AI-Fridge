@@ -72,6 +72,33 @@ class ProgressTest(unittest.TestCase):
         for key in ("at_risk", "near_expiry", "saved_by_reminder"):
             self.assertEqual(report[key]["portions"], 0)
 
+    def test_expired_portions_from_plan_do_not_consume_ingredients_twice(self):
+        self.buy("Рис", 500, 80)
+        meal = self.api("/meals", name="Рисовая каша", planned_at=f"{self.day}T08:00",
+                        portions=2, ingredients=[dict(name="Рис", unit="г", amount=100)])
+        path = f"/meals/{meal['id']}"
+        cooked = self.api(f"{path}/consume?version={meal['version']}", amounts=[100],
+                          total_g=325, serving_g=200, best_before=str(self.day), slot="Завтрак")
+        self.assertFalse(cooked["prepared_only"])
+        self.assertEqual(float(self.api("/products")[0]["remaining"]), 400)
+        # Срок уточнили после готовки, не меняя часы сервера.
+        yesterday = str(self.day - timedelta(days=1))
+        portions = path + "/portions"
+        self.api(portions, action="count", version=cooked["version"], amount=2,
+                 total_g=325, serving_g=200, best_before=yesterday, slot="Завтрак", daily=1)
+        row, = self.api("/meals/leftovers?include_today=true")
+        self.assertEqual((row["id"], row["remaining_g"]), (meal["id"], 325))
+        eaten = self.api(portions, action="eat", amount=1, version=row["version"])
+        self.assertEqual((eaten["remaining_g"], eaten["best_before"]), (125, yesterday))
+        self.api(portions, action="discard", amount=1, version=eaten["version"])
+        final, = self.api("/meals/leftovers?include_today=true")
+        self.assertEqual((final["remaining"], final["eaten_today"], final["discarded_today"]), (0, 1, 1))
+        self.assertEqual(float(self.api("/products")[0]["remaining"]), 400)
+        report = self.api(self.endpoint)
+        self.assertEqual((report["week"]["planned"], report["week"]["completed"]), (1, 1))
+        self.assertEqual((report["eaten"]["grams"], report["discarded"]["grams"]), (200, 125))
+        self.assertEqual(report["saved_by_reminder"]["portions"], 0)
+
     def test_prepared_and_partial(self):
         row = self.api("/meals/prepared", name="Суп", total_g=650, serving_g=300,
                        best_before=str(self.day + timedelta(days=1)))
