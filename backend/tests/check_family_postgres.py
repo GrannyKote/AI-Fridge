@@ -28,7 +28,8 @@ def check():
     cfg = Config("alembic.ini")
     command.upgrade(cfg, "0041")
     command.downgrade(cfg, "0040")
-    command.upgrade(cfg, "0041")
+    # Повторно применяем 0041 и доводим схему до версии текущих моделей.
+    command.upgrade(cfg, "head")
 
     def sql(query):
         with engine.begin() as conn:

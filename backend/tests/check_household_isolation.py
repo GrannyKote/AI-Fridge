@@ -324,6 +324,7 @@ def check_admin(client, user, admin):
 def check_schema():
     from alembic import command
     from alembic.config import Config
+    from alembic.script import ScriptDirectory
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
     from sqlalchemy import text
@@ -591,7 +592,8 @@ def check_schema():
             assert "непустой журнал" in str(exc)
         else:
             raise AssertionError("Откат уничтожил бы журнал")
-        assert sql("SELECT version_num FROM alembic_version").scalar() == "0043"
+        head = ScriptDirectory.from_config(cfg).get_current_head()
+        assert sql("SELECT version_num FROM alembic_version").scalar_one() == head
         url = f"/api/groups/{group}/meals"
         library = client.get(url+"/catalog", headers=headers).json()
         from app.routers.meals import Plan
