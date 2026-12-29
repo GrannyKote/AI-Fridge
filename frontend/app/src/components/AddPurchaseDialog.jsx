@@ -25,7 +25,8 @@ export function AddPurchaseDialog(props) {
   return <PurchaseEditor key={scope} {...props} storageKey={props.initial ? null : scope} />
 }
 
-function PurchaseEditor({ groupId, purchaseId, categories, onClose, onCreated, initial, draftOnly, storageKey }) {
+function PurchaseEditor({ groupId, purchaseId, categories, onClose, onCreated, initial, draftOnly,
+  storageKey, cachedUnits, submitManual, queueOnly }) {
   const [saved, setSaved] = useState(() => readDraft(storageKey))
   const [dirty, setDirty] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -45,8 +46,8 @@ function PurchaseEditor({ groupId, purchaseId, categories, onClose, onCreated, i
   useEffect(() => {
     let cancelled = false
 
-    pantryApi
-      .units()
+    const unitsRequest = cachedUnits?.length ? Promise.resolve(cachedUnits) : pantryApi.units()
+    unitsRequest
       .then((list) => {
         if (cancelled) {
           return
@@ -63,7 +64,7 @@ function PurchaseEditor({ groupId, purchaseId, categories, onClose, onCreated, i
     return () => {
       cancelled = true
     }
-  }, [initial])
+  }, [initial, cachedUnits])
 
   useEffect(() => {
     function handleKeyDown(event) {
@@ -157,7 +158,7 @@ function PurchaseEditor({ groupId, purchaseId, categories, onClose, onCreated, i
         writeDraft(storageKey, null)
         return
       }
-      const created = await shoppingApi.add(groupId, payload)
+      const created = submitManual ? await submitManual(payload) : await shoppingApi.add(groupId, payload)
       writeDraft(storageKey, null)
       onCreated(created)
     } catch (error) {
@@ -293,7 +294,7 @@ function PurchaseEditor({ groupId, purchaseId, categories, onClose, onCreated, i
           {dirty && storageKey && !failed && <small>Черновик сохранён на этом устройстве</small>}
 
           <button className="btn btn--primary" type="submit" disabled={pending}>
-            {pending ? 'Добавляем...' : 'Добавить'}
+            {pending ? 'Добавляем...' : queueOnly ? 'Сохранить в очередь' : 'Добавить'}
           </button>
         </form>}
       </div>

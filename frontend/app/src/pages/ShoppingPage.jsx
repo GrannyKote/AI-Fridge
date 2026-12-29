@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { pantryApi, shoppingApi } from '../api/client.js'
+import { shoppingApi } from '../api/client.js'
 import { useAuth } from '../auth/useAuth.js'
 import { AddPurchaseDialog } from '../components/AddPurchaseDialog.jsx'
 import { AppHeader } from '../components/AppHeader.jsx'
@@ -9,7 +9,11 @@ import { PantryDock } from '../components/PantryDock.jsx'
 import { PlanPurchaseDialog } from '../components/PlanPurchaseDialog.jsx'
 import { BagIcon, CalendarIcon, PencilIcon, ShareIcon, TrashIcon } from '../components/icons.jsx'
 import { displayProductName, formatAmount } from '../lib/pantry.js'
-import { notifyPurchaseChanged, usePurchaseChanged } from '../lib/purchaseEvents.js'
+import { notifyPurchaseChanged } from '../lib/purchaseEvents.js'
+import { useListSync } from '../lib/useListSync.js'
+import { listScope } from '../lib/listSync.js'
+import { ListSyncPanel, ChangeLog } from '../components/ListSyncPanel.jsx'
+import { PurchaseAssignee } from '../components/PurchaseAssignee.jsx'
 import { useToast } from '../lib/useToast.js'
 import { sellerDraft } from '../lib/delivery.js'
 import { checkoutDraftKey } from '../lib/checkoutDraft.js'
@@ -27,10 +31,16 @@ const statusLabels = {
 export default function ShoppingPage() {
   const { user } = useAuth()
   const groupId = user.groups?.[0]?.id
+  if (!groupId) return <p role="alert">Нет семьи для списка покупок.</p>
+  return <FamilyList key={listScope(user, groupId)} user={user} groupId={groupId} />
+}
 
-  const [items, setItems] = useState([])
-  const [purchase, setPurchase] = useState(null)
-  const [versions, setVersions] = useState([])
+function FamilyList({user, groupId}) {
+  const sync = useListSync(user, groupId)
+  const {data, error, load, sending, offline, pending} = sync
+  const {items = [], purchase, versions, categories = []} = data || {}
+  const state = data ? 'ready' : error ? 'error' : 'loading'
+  const blocked = offline || sending || pending.length > 0
   const [saving, setSaving] = useState(false)
   const [confirmation, setConfirmation] = useState(null)
   const [closing, setClosing] = useState(false)
@@ -40,57 +50,14 @@ export default function ShoppingPage() {
   const [topUp, setTopUp] = useState(null)
   const active = purchase?.status === 'planned' || purchase?.status === 'partial'
   const planDate = active && purchase.plan_date
-  const [categories, setCategories] = useState([])
-  const [state, setState] = useState('loading')
-  const [error, setError] = useState('')
   const [addOpen, setAddOpen] = useState(false)
   const [planOpen, setPlanOpen] = useState(false)
-  const [deletingId, setDeletingId] = useState(null)
   const [toast, setToast] = useToast()
 
-  const load = useCallback(
-    async (silent = false) => {
-      if (!groupId) {
-        setState('error')
-        setError('У пользователя нет группы, список покупок показать не получится')
-        return
-      }
-
-      if (silent !== true) {
-        setState('loading')
-      }
-
-      try {
-        const [purchaseList, categoryList, current, history] = await Promise.all([
-          shoppingApi.list(groupId),
-          pantryApi.categories(),
-          shoppingApi.status(groupId),
-          shoppingApi.versions(groupId).catch(() => null),
-        ])
-        setPurchase(current)
-        setVersions(history)
-        setItems(purchaseList)
-        setCategories(categoryList)
-        setState('ready')
-      } catch (loadError) {
-        setError(loadError.message)
-        setState('error')
-      }
-    },
-    [groupId],
-  )
-
-  useEffect(() => {
-    load()
-  }, [load])
-
-  usePurchaseChanged(useCallback(() => load(true), [load]))
-
-  function handleCreated(item) {
-    setAddOpen(false)
-    setItems((current) => [...current, item])
-    setToast(`«${displayProductName(item.name)}» добавлен в список`)
-    notifyPurchaseChanged()
+  async function submitManual({name, category, unit_id, quantity, product_id}) {
+    const unit = data.units.find(u => u.id === unit_id)?.name
+    await sync.change(addOpen.purchase, 'add', {product:{name, category, unit_id, quantity, product_id}},
+      name + ' · ' + quantity + ' ' + unit)
   }
 
   async function revise(item) {
@@ -99,11 +66,10 @@ export default function ShoppingPage() {
     const quantity = Number(raw.trim().replace(',', '.'))
     if (!(quantity > 0 && quantity <= 1e9)) return setToast('Проверьте количество')
     try {
-      await shoppingApi.revise(groupId,item.id,quantity)
-      notifyPurchaseChanged()
+      if (quantity !== item.quantity) await sync.change(purchase, 'revise', {item_id:item.id, quantity},
+        item.name + ' · ' + item.quantity + ' → ' + quantity + ' ' + item.unit, item)
     } catch (e) {
       setToast(e.message)
-      await load(true)
     }
   }
 
@@ -137,10 +103,8 @@ export default function ShoppingPage() {
     setClosing(true)
     try {
       const action = startingNew ? shoppingApi.next : finishing ? shoppingApi.finish : shoppingApi.cancel
-      const result = await action(groupId, purchase.id, confirmation.items?.map((item) => item.id))
+      await action(groupId, purchase.id, confirmation.items?.map((item) => item.id))
       writeDraft(checkoutDraftKey(user, groupId, purchase.id), null)
-      setPurchase(result)
-      setItems([])
       setToast(startingNew ? 'Создана новая закупка' : finishing ? 'Закупка завершена' : 'Закупка отменена')
     } catch (err) {
       setToast(err.message)
@@ -152,20 +116,10 @@ export default function ShoppingPage() {
   }
 
   async function handleDelete(item) {
-    if (deletingId) {
-      return
-    }
-
-    setDeletingId(item.id)
     try {
-      await shoppingApi.remove(groupId, item.id)
-      setItems((current) => current.filter((entry) => entry.id !== item.id))
-      setToast(`«${displayProductName(item.name)}» удалён из списка`)
-      notifyPurchaseChanged()
+      await sync.change(purchase, 'remove', {item_id:item.id}, item.name + ' · ' + formatAmount(item), item)
     } catch (deleteError) {
       setToast(deleteError.message)
-    } finally {
-      setDeletingId(null)
     }
   }
 
@@ -183,7 +137,7 @@ export default function ShoppingPage() {
                   {purchase && <small>{statusLabels[purchase.status]}</small>}
                 </div>
                 <Link className="btn btn--ghost" to="/menu">План блюд</Link>
-                <button className="btn btn--ghost" type="button" onClick={() => setPlanOpen(true)}
+                <button className="btn btn--ghost" type="button" disabled={blocked} onClick={() => setPlanOpen(true)}
                   title={planDate ? 'Изменить дату покупки' : 'Запланировать день покупок'}>
                   <CalendarIcon />
                   {planDate
@@ -192,25 +146,29 @@ export default function ShoppingPage() {
                     : 'Назначить дату'}
                 </button>
               </div>
+              <ListSyncPanel sync={sync} />
               {!confirming && (
                 <div className="shop__actions">
                   <button className={`btn ${items.length ? 'btn--ghost' : 'btn--primary'}`}
-                    type="button" onClick={() => setAddOpen(true)}>
+                    type="button" disabled={sending} onClick={() => setAddOpen({purchase})}>
                     Добавить в список
                   </button>
                   {active && items.length > 0 && (
-                    <button type="button" className="btn btn--primary" disabled={!!deletingId}
-                      onClick={() => setTopUp(items)}>Начать покупки</button>
+                    <button type="button" className="btn btn--primary" disabled={blocked}
+                      onClick={() => setTopUp({items, id:purchase.id})}>Начать покупки</button>
                   )}
                 </div>
               )}
+              {active && !offline && <PurchaseAssignee key={purchase.id} groupId={groupId}
+                purchaseId={purchase.id} revision={data.savedAt} />}
               {purchase && !confirming && (
                 <details className="shop__more">
                   <summary>Ещё</summary>
+                  <ChangeLog events={data.changes} />
                   <small>{active ? 'Текущая закупка' : 'Последняя закупка'} №{purchase.id}</small>
                   {active && items.length > 0 && (
                     <div className="shop__status-row">
-                      <button className="btn btn--ghost" type="button" disabled={saving}
+                      <button className="btn btn--ghost" type="button" disabled={saving || blocked}
                         onClick={() => versionAction(null)}>Согласовать список</button>
                       <button className="btn btn--ghost" type="button" onClick={exportList}>
                         <ShareIcon /> Скачать список для продавца
@@ -232,7 +190,7 @@ export default function ShoppingPage() {
                       {v.items.map(r => <p key={r.id}>{r.name}: {formatAmount(r)}
                         {r.source && ' · по плану: '+r.source.ingredient}
                         {r.plan_check && <span className="shop__meta"> · При согласовании: {r.plan_check}</span>}</p>)}
-                      {!items.length && purchase.status !== 'partial' && <button type="button" disabled={saving}
+                      {!items.length && purchase.status !== 'partial' && <button type="button" disabled={saving || blocked}
                         onClick={() => versionAction(v)}>Использовать снова</button>}
                     </article>)}
                   </details>}
@@ -240,17 +198,17 @@ export default function ShoppingPage() {
                     <div className="shop__status-row">
                       {purchase.status === 'partial' && (
                         <>
-                          <button type="button" className="btn btn--ghost" disabled={!!deletingId}
+                          <button type="button" className="btn btn--ghost" disabled={blocked}
                             onClick={() => setConfirmation({ action: 'next', id: purchase.id, items })}>
                             Новая закупка
                           </button>
-                          <button type="button" className="btn btn--ghost" disabled={!!deletingId}
+                          <button type="button" className="btn btn--ghost" disabled={blocked}
                             onClick={() => setConfirmation({ action: 'finish', id: purchase.id, items })}>
                             Завершить закупку
                           </button>
                         </>
                       )}
-                      <button type="button" className="btn btn--ghost shop__cancel" disabled={!!deletingId}
+                      <button type="button" className="btn btn--ghost shop__cancel" disabled={blocked}
                         onClick={() => setConfirmation({ action: 'cancel', id: purchase.id })}>
                         Отменить закупку
                       </button>
@@ -282,7 +240,7 @@ export default function ShoppingPage() {
                   <div className="shop__status-row">
                     <button type="button" className="btn btn--ghost" disabled={closing}
                       onClick={() => setConfirmation(null)}>Оставить список</button>
-                    <button type="button" className="btn btn--ghost" disabled={closing}
+                    <button type="button" className="btn btn--ghost" disabled={closing || blocked}
                       onClick={handleClose}>{startingNew ? 'Начать новую' : finishing ? 'Да, завершить' : 'Да, отменить'}</button>
                   </div>
                 </>
@@ -324,7 +282,8 @@ export default function ShoppingPage() {
                     {purchase?.status === 'partial' && item.meal_source?.meals?.length > 0 &&
                       <span className="shop__meta">Для блюд: {item.meal_source.meals.map(meal => meal.name).join(', ')}</span>}
                   </div>
-                  <button type="button" className="icon-btn" disabled={confirming || !!deletingId}
+                  <button type="button" className="icon-btn"
+                    disabled={confirming || sending || pending.some(p => p.body.item_id === item.id)}
                     title="Изменить количество" aria-label={`Изменить количество «${displayProductName(item.name)}»`}
                     onClick={() => revise(item)}>
                     <PencilIcon />
@@ -333,7 +292,7 @@ export default function ShoppingPage() {
                     className="icon-btn icon-btn--danger"
                     type="button"
                     onClick={() => handleDelete(item)}
-                    disabled={deletingId === item.id}
+                    disabled={confirming || sending || pending.some(p => p.body.item_id === item.id)}
                     aria-label={`Удалить «${displayProductName(item.name)}»`}
                   >
                     <TrashIcon />
@@ -360,11 +319,11 @@ export default function ShoppingPage() {
 
       <PantryDock />
 
-      {topUp && (
+      {data && topUp && (
         <CheckoutDialog
-          purchaseId={purchase?.id}
+          purchaseId={topUp.id}
           groupId={groupId}
-          items={topUp}
+          items={topUp.items}
           onClose={() => setTopUp(null)}
           onDone={() => {
             setTopUp(null)
@@ -374,18 +333,19 @@ export default function ShoppingPage() {
         />
       )}
 
-      {addOpen && (
+      {data && addOpen && (
         <AddPurchaseDialog
-          initial={addOpen === true ? null : addOpen}
+          cachedUnits={data.units}
+          submitManual={submitManual}
+          queueOnly={offline || pending.length > 0}
           groupId={groupId}
-          purchaseId={active ? purchase.id : undefined}
           categories={categories}
           onClose={() => setAddOpen(false)}
-          onCreated={handleCreated}
+          onCreated={() => setAddOpen(false)}
         />
       )}
 
-      {planOpen && (
+      {data && planOpen && (
         <PlanPurchaseDialog
           groupId={groupId}
           onClose={() => setPlanOpen(false)}
