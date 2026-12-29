@@ -17,7 +17,7 @@ export function searchDishes(rows, query, category, {minutes,difficulty,favourit
     if (minutes && !(d.minutes <= Number(minutes))) return false
     if (difficulty && d.difficulty !== difficulty) return false
     if (favourites && !favourites.includes(d.id)) return false
-    if (photos && !photos(d.id)) return false
+    if (photos && !d.has_photo && (d.version > 1 || !photos(d.id))) return false
     if (avoid.length && (!Array.isArray(d.nutrition?.allergens) || d.nutrition.missing?.length ||
         avoid.some(tag => d.nutrition.allergens.includes(tag)))) return false
     if (excluded.length && d.ingredients.some(i => excluded.some(token => normalize(i.name).includes(token)))) return false

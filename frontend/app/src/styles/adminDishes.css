@@ -1,0 +1,57 @@
+.dish-admin, .dish-admin fieldset, .dish-admin article, .dish-admin label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: 12px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.dish-admin fieldset { margin: 0; padding: 0; border: 0; }
+.dish-admin article {
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.dish-admin legend, .dish-admin h2, .dish-admin h3 {
+  font-size: 1rem;
+  font-weight: 700;
+  margin: 0;
+}
+.dish-admin legend { padding: 0 0 10px; }
+.dish-admin :is(ol, ul) { padding-left: 22px; margin: 0; }
+.dish-admin li { margin-bottom: 5px; }
+.dish-admin label { gap: 5px; font-size: var(--text-sm); }
+.dish-admin small { color: var(--muted); line-height: 1.5; }
+.dish-admin :is(input, select, button, textarea) {
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 9px;
+  min-height: 44px;
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+}
+.dish-admin :is(input, select, textarea) { font-size: 16px; }
+.dish-admin button { cursor: pointer; }
+.dish-admin button:disabled { opacity: .55; cursor: default; }
+.dish-admin .dish-admin-primary { background: var(--green-soft); color: var(--accent-ink); font-weight: 700; }
+.dish-admin .dish-admin-entry { display: grid; gap: 4px; text-align: left; padding: 12px; }
+.dish-admin .dish-admin-check { grid-template-columns: 22px 1fr; align-items: center; min-height: 40px; }
+.dish-admin input[type="checkbox"] { min-height: 18px; width: 18px; accent-color: var(--accent-ink); }
+.dish-admin img { max-width: 100%; max-height: 240px; object-fit: contain; border-radius: 10px; }
+.dish-admin-pair, .dish-admin-item {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 8px;
+}
+.dish-admin-item { grid-template-columns: minmax(0, 1fr) 78px 62px 44px; gap: 5px; }
+.dish-admin [role="alert"] { color: var(--danger, #ab3232); }
+@media (max-width: 375px) {
+  .dish-admin-item { grid-template-columns: minmax(0, 1fr) 70px 44px; }
+  .dish-admin-item > :first-child { grid-column: 1 / -1; }
+}

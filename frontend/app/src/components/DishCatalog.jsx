@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { mealsApi } from '../api/client.js'
+import { mealsApi, request } from '../api/client.js'
 import { dishPreview, dishDraft, searchDishes, savedFavourites } from '../lib/dishCatalog.js'
 import { dishPhoto } from '../lib/dishPhotos.js'
 import { draftKey } from '../lib/formDraft.js'
@@ -8,10 +8,29 @@ import '../styles/dishCards.css'
 
 const rubles = new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB'})
 
-function DishDetails({dish,portions,photo}) {
+function PublishedPhoto({groupId, dish}) {
+  const [photo, setPhoto] = useState(null)
+  useEffect(() => {
+    const controller = new AbortController()
+    request('/groups/'+groupId+'/meals/catalog/'+dish.id+'/'+dish.version+'/photo',
+      {signal:controller.signal}).then(data => {
+        if (!controller.signal.aborted)
+          setPhoto(data.photo?.startsWith('data:image/jpeg;base64,') ? data.photo : '')
+      }).catch(() => {if (!controller.signal.aborted) setPhoto('')})
+    return () => controller.abort()
+  }, [groupId,dish.id,dish.version])
+  return photo ? <figure><img src={photo} alt={dish.name} /></figure> :
+    <small>{photo === null ? 'Загружаем фото…' : 'Фото сейчас недоступно'}</small>
+}
+
+function DishDetails({dish,portions,photo,groupId}) {
   const {cost,nutrition:n} = dish
   const p = n?.per_portion
   return <>
+    {dish.has_photo && <PublishedPhoto groupId={groupId} dish={dish} />}
+    {dish.yield_g && <p>Примерный выход на выбранные порции: {
+      (dish.yield_g * portions / dish.base_portions).toLocaleString('ru-RU',{maximumFractionDigits:1})
+    } г.</p>}
     {photo && <figure>
       <img loading="lazy" src={photo.src} alt={'Иллюстрация: '+dish.name} />
       <figcaption>Иллюстрация, подача и состав могут отличаться. <a href={photo.source}
@@ -32,7 +51,8 @@ function DishDetails({dish,portions,photo}) {
       <p>Возможные аллергены: {n.allergens.join(', ') || 'нет отметок в справочнике'}.</p>
       <small>{n.warning}</small>
       <details><summary>Как получена оценка</summary>
-        <small><a href="https://fdc.nal.usda.gov/download-datasets/" target="_blank" rel="noreferrer">{n.attribution}</a></small>
+        <small>{n.manual ? n.attribution :
+          <a href="https://fdc.nal.usda.gov/download-datasets/" target="_blank" rel="noreferrer">{n.attribution}</a>}</small>
         {n.assumptions.map(a => <p key={a}>{a}</p>)}
         <p>Для исходного состава без замен. Дополнительное масло, вода, соль и приправы могут не учитываться.</p>
       </details>
@@ -130,7 +150,7 @@ export function DishCatalog({groupId, day, onChoose, onClose, sectionRef}) {
       {matches.slice(0,limit).map(d => {
         const open = selected === d.id
         const list = dishPreview(d,portions)
-        const photo = dishPhoto(d.id)
+        const photo = !d.has_photo && !(d.version > 1) && dishPhoto(d.id)
         const favourite = saved.includes(d.id)
         return <article key={d.id}>
           <div className="dish-heading">
@@ -138,6 +158,7 @@ export function DishCatalog({groupId, day, onChoose, onClose, sectionRef}) {
             onClick={() => setSelected(open ? null : d.id)}>
             {photo && !open && <img src={photo.src} alt="" loading="lazy" />}
             <span>{d.name}<small>{d.category} · ~{d.minutes} мин · {d.difficulty}</small>
+            {d.has_photo && !open && <small>Фото в рецепте</small>}
             <small>{open ? 'Свернуть рецепт' : 'Показать состав'}</small></span>
           </button>
           <button type="button" className="dish-star" aria-label={'В избранное: '+d.name}
@@ -150,7 +171,7 @@ export function DishCatalog({groupId, day, onChoose, onClose, sectionRef}) {
             {list.some(i => i.unit === 'шт' && !Number.isInteger(i.amount)) &&
               <p>Есть доля штуки. При покупке проверьте, сколько целых штук нужно.</p>}
             <p>Примерный состав без воды и приправ по вкусу. Можно изменить до сохранения.</p>
-            <DishDetails dish={d} portions={portions} photo={photo} />
+            <DishDetails groupId={groupId} dish={d} portions={portions} photo={photo} />
             <button type="button" className="dish-choose"
               onClick={() => onChoose(dishDraft(d,portions,day))}>Выбрать для плана</button>
           </>}

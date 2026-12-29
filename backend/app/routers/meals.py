@@ -1,8 +1,5 @@
 """Календарное время задаётся в местном времени семьи."""
-import base64
 from hashlib import sha256
-from io import BytesIO
-from PIL import Image
 from datetime import date, datetime, time, timezone, timedelta
 from zoneinfo import ZoneInfo
 from ..models import StockAction
@@ -17,9 +14,11 @@ from ..database import get_session
 from ..dependencies import current_user_id, require_group_member
 from ..family_models import member_ids
 from decimal import Decimal
-from ..models import DishTemplate, DishIngredient, Meal, StockReview, UserGroup, UserGroupProduct, UserGroupProductConsumption
+from ..models import Meal, StockReview, UserGroup, UserGroupProduct, UserGroupProductConsumption
 from ..services import dish_cost, ledger, pantry, units
-from ..services.nutrition import nutrition
+from ..dish_models import DishVersion
+from ..services.dish_photo import clean_photo
+from ..services.dish_versions import dish_nutrition, published
 from ..services.meal_progress import cooking_cost
 from ..services import weekly, shopping
 from ..services.servings import ServingPlan, Prepared, PortionChange, adjust
@@ -95,22 +94,7 @@ class Plan(BaseModel):
         if self.save_recipe and not self.ingredients:
             raise ValueError("Для рецепта нужны ингредиенты")
         if self.photo is not None:
-            prefix = "data:image/jpeg;base64,"
-            try:
-                if not self.photo.startswith(prefix):
-                    raise ValueError
-                raw = base64.b64decode(self.photo[len(prefix):], validate=True)
-                with Image.open(BytesIO(raw), formats=["JPEG"]) as img:
-                    if max(img.size) > 480:
-                        raise ValueError
-                    # Не сохранять метаданные и дополнительные байты загруженного файла.
-                    clean = BytesIO()
-                    img.convert("RGB").save(clean, format="JPEG", quality=74)
-                    self.photo = prefix + base64.b64encode(clean.getvalue()).decode("ascii")
-                    if len(self.photo) > 200000:
-                        raise ValueError
-            except (ValueError, OSError, Image.DecompressionBombError, SyntaxError) as exc:
-                raise ValueError("Нужна миниатюра JPEG до 480 пикселей") from exc
+            self.photo = clean_photo(self.photo)
         return self
 
     def snapshot(self):
@@ -150,19 +134,24 @@ def week(group_id: int, body: weekly.Week, request: Request, session: Session = 
 @router.get("/catalog")
 def catalog(group_id: int, session: Session = Depends(get_session)):
     """Общие рецепты и оценка по ценам только текущей семьи."""
-    dishes = {}
+    dishes = []
     prices = dish_cost.price_index(session, group_id)
-    for d, item in session.execute(select(DishTemplate, DishIngredient)
-            .join(DishIngredient, DishIngredient.dish_id == DishTemplate.id)
-            .order_by(DishTemplate.id, DishIngredient.position)):
-        row = dishes.setdefault(d.id, dict(id=d.id, name=d.name, category=d.category,
-                                          minutes=d.minutes, difficulty=d.difficulty, steps=d.steps,
-                                          base_portions=d.base_portions, ingredients=[]))
-        row["ingredients"].append(dict(name=item.name, amount=float(item.amount), unit=item.unit))
-    for row in dishes.values():
-        row["nutrition"] = nutrition(row["ingredients"], row["base_portions"])
+    for dish_id, version, data, has_photo in session.execute(published()):
+        row = {key: data[key] for key in ("name", "category", "minutes", "difficulty", "steps",
+                                          "base_portions", "yield_g", "ingredients")}
+        row.update(id=dish_id, version=version, has_photo=has_photo, nutrition=dish_nutrition(data))
         row["cost"] = dish_cost.estimate(prices, row["ingredients"], row["base_portions"])
-    return list(dishes.values())
+        dishes.append(row)
+    return dishes
+
+
+@router.get("/catalog/{dish_id}/{version}/photo")
+def catalog_photo(group_id: int, dish_id: int, version: int, session: Session = Depends(get_session)):
+    photo = session.scalar(select(DishVersion.photo).where(
+        DishVersion.dish_id == dish_id, DishVersion.version == version, DishVersion.stage == "published"))
+    if not photo:
+        raise HTTPException(404, "Фото не найдено")
+    return {"photo": photo}
 
 
 @router.get("/history")

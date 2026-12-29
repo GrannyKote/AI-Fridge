@@ -9,11 +9,12 @@ from pydantic import BaseModel, ConfigDict, Field, NaiveDatetime, PositiveInt
 from sqlalchemy import select
 
 from ..family_models import family_members
-from ..models import (DishIngredient, DishTemplate, Meal, Product, ProductCategory, PurchaseEvent,
+from ..dish_models import DishVersion
+from ..models import (Meal, Product, ProductCategory, PurchaseEvent,
                       StockReview, UnitOfMeasurement, UserGroupProduct)
 from ..schemas import PurchaseCreate
 from . import pantry, plan_check as checks, shopping, units
-from .nutrition import nutrition
+from .dish_versions import dish_nutrition, published
 
 
 class Entry(BaseModel):
@@ -42,13 +43,12 @@ def _drafts(db, group, body, members):
     avoid = {a for m in people for a in m["allergens"]}
     excluded = {checks.key(x).replace("ё", "е") for m in people for x in m["exclusions"]}
     templates = {}
-    query = (select(DishTemplate, DishIngredient).join(DishIngredient)
-             .where(DishTemplate.id.in_([e.template_id for e in body.entries]))
-             .order_by(DishTemplate.id, DishIngredient.position))
-    for d, i in db.execute(query):
-        data = templates.setdefault(d.id, dict(template_id=d.id, name=d.name,
-            instructions="\n".join(d.steps), base_portions=d.base_portions, ingredients=[]))
-        data["ingredients"].append(dict(name=i.name, amount=float(i.amount), unit=i.unit))
+    query = published().where(DishVersion.dish_id.in_([e.template_id for e in body.entries]))
+    for dish_id, version, content, _ in db.execute(query):
+        templates[dish_id] = dict(template_id=dish_id, template_version=version, name=content["name"],
+                                  instructions="\n".join(content["steps"]),
+                                  base_portions=content["base_portions"],
+                                  ingredients=content["ingredients"]), dish_nutrition(content)
     drafts = {}
     occupied = set()
     for n, e in enumerate(body.entries, 1):
@@ -57,11 +57,10 @@ def _drafts(db, group, body, members):
         if offset < 0 or offset + e.days > 7 or days & occupied:
             raise ValueError("Проверьте даты и пересечение дней готовки")
         occupied.update(days)
-        template = templates.get(e.template_id)
-        if not template:
+        if e.template_id not in templates:
             raise ValueError("Блюдо отсутствует в каталоге")
+        template, info = templates[e.template_id]
         items = template["ingredients"]
-        info = nutrition(items, template["base_portions"])
         if (avoid and (info["missing"] or avoid.intersection(info["allergens"]))) or any(
                 token in checks.key(i["name"]).replace("ё", "е") for i in items for token in excluded):
             raise shopping.OperationConflict("Проверьте ограничения участников: " + template["name"])
