@@ -4,7 +4,9 @@ import secrets
 import sys
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, time, timedelta
+from threading import Barrier
 from zoneinfo import ZoneInfo
 
 import pgserver
@@ -243,6 +245,40 @@ class InsightsTest(unittest.TestCase):
         self.api("/purchases", name="Рис", quantity=400, unit_id=self.units["г"],
                  category="Крупы и макароны", product_id=product["product_id"])
         self.assertEqual(self.api("/predictions")["recommendations"], [])
+
+    def test_suggestion_concurrent_and_stale(self):
+        lot = self.buy("Рис", 1000, 200)
+        for offset in (6, 3, 0):
+            self.move_action(self.use(lot, 250), offset)
+        self.api("/purchases", name="Гречка", quantity=100, unit_id=self.units["г"],
+                 category="Крупы и макароны")
+        state = self.api("/purchase/sync")
+        item, = self.api("/predictions")["recommendations"]
+        product = dict(product_id=item["product_id"], name=item["name"], category=item["category"],
+                       unit_id=self.units[item["unit"]], quantity=item["quantity"])
+        body = dict(operation_id=secrets.token_hex(16), actor_id=state["actor_id"], action="add",
+                    prediction_day=str(self.day), purchase_id=state["purchase"]["id"], product=product)
+
+        def send(data):
+            return self.client.post(self.path + "/purchase/manual", headers=self.auth, json=data)
+
+        self.assertEqual(send(dict(body, prediction_day=str(self.day - timedelta(days=1)))).status_code, 409)
+        self.use(lot, 20, waste=True)
+        self.assertEqual(send(body).status_code, 409)
+        self.assertEqual(len(self.api("/purchases")), 1)
+        product["quantity"] = self.api("/predictions")["recommendations"][0]["quantity"]
+        barrier = Barrier(2)
+
+        def race(data):
+            barrier.wait(timeout=10)
+            return send(data).status_code
+
+        requests = [body, dict(body, operation_id=secrets.token_hex(16))]
+        with ThreadPoolExecutor(2) as pool:
+            results = list(pool.map(race, requests))
+        self.assertCountEqual(results, [200, 409])
+        self.assertTrue(send(requests[results.index(200)]).json()["replay"])
+        self.assertCountEqual([row["name"] for row in self.api("/purchases")], ["Рис", "Гречка"])
 
     def test_regular_purchase_prediction(self):
         for offset in (13, 7, 1):

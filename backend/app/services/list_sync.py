@@ -1,5 +1,5 @@
 """Ручные изменения списка с повторяемой доставкой, без изменения кладовой."""
-from datetime import datetime
+from datetime import date, datetime
 from hashlib import sha256
 from typing import Literal
 
@@ -21,9 +21,14 @@ class ManualChange(BaseModel):
     item_id: int | None = Field(default=None, gt=0)
     quantity: float | None = Field(default=None, gt=0, le=1e9, allow_inf_nan=False)
     product: PurchaseCreate | None = None
+    prediction_day: date | None = None
 
     @model_validator(mode="after")
     def validate_action(self):
+        if self.prediction_day is not None and (self.action != "add" or not self.product
+                or not self.product.product_id or not 0 < self.product.product_id < 2**31
+                or not 0 < self.product.unit_id < 2**31):
+            raise ValueError("Для прогноза укажите продукт и единицу измерения")
         if self.action == "add":
             if (not self.product or self.product.meal_source or self.product.purchase_id
                     or self.item_id or self.quantity or not self.product.name.strip()
@@ -70,7 +75,9 @@ def apply_change(session, group_id, user_id, change):
         raise shopping.OperationConflict("Аккаунт изменился. Вернитесь в исходную учётную запись.")
     shopping._lock_group(session, group_id)
     operation = f"{user_id}:{change.operation_id}"
-    digest = sha256(change.model_dump_json().encode()).hexdigest()
+    # Старые офлайн-операции должны сохранять прежний отпечаток при повторе.
+    exclude = {"prediction_day"} if change.prediction_day is None else set()
+    digest = sha256(change.model_dump_json(exclude=exclude).encode()).hexdigest()
     prior = session.scalar(select(PurchaseEvent).where(
         PurchaseEvent.household_id == group_id, PurchaseEvent.kind == "list_manual",
         PurchaseEvent.operation_id == operation))
@@ -95,6 +102,9 @@ def apply_change(session, group_id, user_id, change):
     receipt = operation, digest
     if change.action == "add":
         product = change.product.model_copy(update={"purchase_id": pid})
+        if change.prediction_day is not None:
+            from .predictions import verify_suggestion
+            verify_suggestion(session, group_id, change.prediction_day, product)
         shopping.create_purchase(session, group_id, product, user_id, manual=receipt)
     elif change.action == "revise":
         shopping.revise_quantity(session, group_id, change.item_id, user_id, change.quantity, manual=receipt)

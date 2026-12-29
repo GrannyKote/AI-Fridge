@@ -81,6 +81,7 @@ test('Чтение ничего не записывает, только явно
   assert.equal(writes[0][0],'/api/groups/7/purchase/manual')
   const body = writes[0][1]
   assert.equal(body.action,'add')
+  assert.equal(body.prediction_day,data.as_of)
   assert.equal(body.actor_id,3)
   assert.equal(body.purchase_id,6)
   assert.equal(body.opening,false)

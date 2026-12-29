@@ -12,6 +12,33 @@ from .insights import MOSCOW
 from .predictions_baseline import PURCHASE_WINDOW, USAGE_WINDOW, forecast
 
 
+def verify_suggestion(session, group_id, day, product):
+    """Вызывается после блокировки семьи и текущего заголовка, до записи строки."""
+    conflict = shopping.OperationConflict("Предложение изменилось. Обновите прогноз и сверьте список.")
+    if day != datetime.now(MOSCOW).date():
+        raise conflict
+    lot = UserGroupProduct
+    session.scalars(select(lot.id).where(
+        lot.id_user_group == group_id, lot.id_product == product.product_id,
+        lot.is_deleted.is_not(True)
+    ).order_by(lot.id).with_for_update()).all()
+    item = UserGroupPurchaseProduct
+    names = session.scalars(select(item.product_name).where(
+        item.id_user_group == group_id, item.id_user_group_purchase == product.purchase_id,
+        item.is_deleted.is_not(True), item.is_purchased.is_not(True),
+    ))
+    if any(" ".join(name.casefold().split()) == " ".join(product.name.casefold().split()) for name in names):
+        raise conflict
+    unit = session.get(UnitOfMeasurement, product.unit_id)
+    suggestions = predictions(session, group_id, day)["recommendations"]
+    if not unit or not any(
+        row["product_id"] == product.product_id and row["unit"] == unit.name
+        and row["quantity"] == product.quantity and row["name"] == product.name
+        and row["category"] == product.category for row in suggestions
+    ):
+        raise conflict
+
+
 def predictions(session: Session, group_id: int, today: date):
     # As in insights._usage, these naive columns contain the server's local
     # wall time. Convert window boundaries before the query and dates after it.

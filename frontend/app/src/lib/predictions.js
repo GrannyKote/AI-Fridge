@@ -68,7 +68,7 @@ export async function confirmPrediction(user, data, item, signal) {
   assertCurrent(user, groupId)
   signal.throwIfAborted()
   const product = predictionProduct(data, item, fresh, snapshot, units, user.id)
-  const {body} = manualEntry(user.id, snapshot.purchase, 'add', {product}, item.name)
+  const {body} = manualEntry(user.id, snapshot.purchase, 'add', {product, prediction_day:data.as_of}, item.name)
   // Не ставим прогноз в офлайн-очередь: позже остаток уже может быть другим.
   const result = await request(base + 'manual', {method:'POST', body, signal})
   if (!result?.purchase_id) throw new Error('Нет подтверждения сервера. Сверьте список покупок.')
