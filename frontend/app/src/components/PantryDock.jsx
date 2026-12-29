@@ -1,18 +1,16 @@
-import { useLocation, useNavigate } from 'react-router-dom'
+import { NavLink } from 'react-router-dom'
 import { APP_VERSION } from '../lib/appVersion.js'
-import { CartIcon, ChartIcon, FridgeIcon, PlusIcon, UserIcon } from './icons.jsx'
+import { CartIcon, ChartIcon, FridgeIcon, HouseIcon, LogoMark, PlusIcon, UtensilsIcon } from './icons.jsx'
 
 const TABS = [
-  { key: 'pantry', title: 'Кладовая', icon: <FridgeIcon />, path: '/' },
-  { key: 'forecast', title: 'Прогнозы', icon: <ChartIcon />, path: '/forecast' },
+  { key: 'today', title: 'Сегодня', icon: <HouseIcon />, path: '/' },
+  { key: 'pantry', title: 'Кладовая', icon: <FridgeIcon />, path: '/pantry' },
+  { key: 'menu', title: 'Меню', icon: <UtensilsIcon />, path: '/menu' },
   { key: 'shopping', title: 'Покупки', icon: <CartIcon />, path: '/shopping' },
-  { key: 'settings', title: 'Настройки', icon: <UserIcon />, path: '/settings' },
+  { key: 'forecast', title: 'Аналитика', icon: <ChartIcon />, path: '/forecast' },
 ]
 
 export function PantryDock({ onAdd, tabs = TABS, addLabel = 'Добавить продукт' }) {
-  const navigate = useNavigate()
-  const { pathname } = useLocation()
-
   return (
     <div className="dock">
       <div className="dock__inner">
@@ -25,30 +23,22 @@ export function PantryDock({ onAdd, tabs = TABS, addLabel = 'Добавить п
         )}
 
         <div className="dock__panel">
+          {tabs === TABS && <div className="dock__brand"><LogoMark />ПродуктыДома</div>}
           <nav
             className="tabbar"
             style={{ '--tabbar-cols': tabs.length }}
             aria-label="Основная навигация"
           >
-            {tabs.map((tab) => {
-              const active = tab.path === pathname
-
-              return (
-                <button
-                  key={tab.key}
-                  className={`tab${active ? ' is-active' : ''}`}
-                  type="button"
-                  onClick={() => !active && navigate(tab.path)}
-                  aria-current={active ? 'page' : undefined}
-                >
-                  {tab.icon}
-                  <span>{tab.title}</span>
-                </button>
-              )
-            })}
+            {tabs.map((tab) => (
+              <NavLink key={tab.key} to={tab.path} end
+                className={({ isActive }) => `tab${isActive ? ' is-active' : ''}`}>
+                {tab.icon}
+                <span>{tab.title}</span>
+              </NavLink>
+            ))}
           </nav>
 
-          <p className="dock__version">{APP_VERSION}</p>
+          {tabs !== TABS && <p className="dock__version">{APP_VERSION}</p>}
         </div>
       </div>
     </div>

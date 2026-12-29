@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { newsApi, pantryApi, shoppingApi } from '../api/client.js'
 import { useAuth } from '../auth/useAuth.js'
 import { mergeMatchingProducts } from '../lib/pantry.js'
@@ -11,15 +11,25 @@ import { NewsDialog } from './NewsDialog.jsx'
 import { NotificationsDialog } from './NotificationsDialog.jsx'
 import { PlanPurchaseDialog } from './PlanPurchaseDialog.jsx'
 import { PlannedPurchaseBanner } from './PlannedPurchaseBanner.jsx'
-import { BellIcon, FeedbackIcon, NewsIcon } from './icons.jsx'
+import { BellIcon, FeedbackIcon, NewsIcon, UserIcon } from './icons.jsx'
+
+const titles = {
+  '/': 'Сегодня',
+  '/pantry': 'Кладовая',
+  '/menu': 'Меню',
+  '/shopping': 'Покупки',
+  '/forecast': 'Аналитика',
+  '/settings': 'Настройки',
+}
 
 export function AppHeader({ onToast }) {
   const { user } = useAuth()
   const { pathname } = useLocation()
-  const title = pathname === '/shopping' ? 'Покупки' : pathname === '/' ? 'Кладовая' : user.login
+  const title = titles[pathname]
   const navigate = useNavigate()
   const groupId = user.groups?.[0]?.id
-  const showPlan = pathname !== '/settings'
+  const showPlan = pathname === '/pantry' || pathname === '/forecast'
+  const showReminder = pathname === '/' || pathname === '/shopping'
   const key = reminderKey(user)
   const [repeat, setRepeat] = useState(null)
 
@@ -37,7 +47,7 @@ export function AppHeader({ onToast }) {
   const [feedbackOpen, setFeedbackOpen] = useState(false)
 
   useEffect(() => {
-    if (!showPlan || !key || !readReminder(key).days) return
+    if (!showReminder || !groupId || !key || !readReminder(key).days) return
     let active = true
     function refresh() {
       if (!readReminder(key).days) { setRepeat(null); return }
@@ -53,7 +63,7 @@ export function AppHeader({ onToast }) {
       window.removeEventListener('storage',refresh)
       window.removeEventListener('focus',refresh)
     }
-  }, [key, groupId, showPlan, items])
+  }, [key, groupId, showReminder, items])
 
   const loadNews = useCallback(async () => {
     const news = await newsApi.list().catch(() => [])
@@ -69,8 +79,9 @@ export function AppHeader({ onToast }) {
     }
 
     const [header, purchaseList, reminders] = await Promise.all([
-      shoppingApi.header(groupId).catch(() => null),
-      shoppingApi.list(groupId).catch(() => []),
+      showPlan ? shoppingApi.header(groupId).catch(() => null) : null,
+      showPlan || (showReminder && key && readReminder(key).days)
+        ? shoppingApi.list(groupId).catch(() => []) : [],
       pantryApi.reminders(groupId).catch(() => []),
     ])
 
@@ -78,7 +89,7 @@ export function AppHeader({ onToast }) {
     setPurchaseId(header?.id ?? null)
     setItems(purchaseList)
     setAttention(mergeMatchingProducts(reminders))
-  }, [groupId])
+  }, [groupId, showPlan, showReminder, key])
 
   useEffect(() => {
     load()
@@ -141,7 +152,11 @@ export function AppHeader({ onToast }) {
               {unreadNews > 0 && <span className="icon-btn__badge">{unreadNews}</span>}
             </button>
 
-            <button
+            {pathname !== '/settings' ? (
+              <Link className="icon-btn icon-btn--round" to="/settings" aria-label="Настройки" title="Настройки">
+                <UserIcon />
+              </Link>
+            ) : <button
               className="icon-btn icon-btn--round"
               type="button"
               onClick={() => setFeedbackOpen(true)}
@@ -149,11 +164,11 @@ export function AppHeader({ onToast }) {
               aria-expanded={feedbackOpen}
             >
               <FeedbackIcon />
-            </button>
+            </button>}
           </div>
         </div>
 
-        {showPlan && pathname !== '/shopping' && planDate && (
+        {showPlan && planDate && (
           <div className="app-header__plan">
             <PlannedPurchaseBanner
               planDate={planDate}
@@ -169,7 +184,7 @@ export function AppHeader({ onToast }) {
             />
           </div>
         )}
-        {showPlan && repeat && !items.length && dueReminder(readReminder(key),repeat) &&
+        {showReminder && repeat && !items.length && dueReminder(readReminder(key),repeat) &&
           <div className="app-header__plan" role="status">
             <p>Запланировать следующую закупку?</p>
             <button type="button" onClick={() => {
@@ -197,7 +212,7 @@ export function AppHeader({ onToast }) {
           onViewed={markRemindersSeen}
           onGo={() => {
             setNotificationsOpen(false)
-            navigate('/')
+            navigate('/pantry')
           }}
         />
       )}

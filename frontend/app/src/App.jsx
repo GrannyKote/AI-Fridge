@@ -8,10 +8,12 @@ import AdminNewsPage from './pages/AdminNewsPage.jsx'
 import AdminUsersPage from './pages/AdminUsersPage.jsx'
 import ForecastPage from './pages/ForecastPage.jsx'
 import LoginPage from './pages/LoginPage.jsx'
+import MealMenuPage from './pages/MealMenuPage.jsx'
 import PantryPage from './pages/PantryPage.jsx'
 import RegisterPage from './pages/RegisterPage.jsx'
 import SettingsPage from './pages/SettingsPage.jsx'
 import ShoppingPage from './pages/ShoppingPage.jsx'
+import TodayPage from './pages/TodayPage.jsx'
 
 function homePath(isAdmin) {
   return isAdmin ? '/admin/news' : '/'
@@ -57,8 +59,11 @@ export default function App() {
         <BrowserRouter>
           <Routes>
             <Route path="/start" element={<RequireGuest><EntryPage /></RequireGuest>} />
+            <Route path="/" element={<RequireUser><TodayPage /></RequireUser>} />
+            <Route path="/menu" element={<RequireUser><MealMenuPage /></RequireUser>} />
+            <Route path="/analytics" element={<Navigate to="/forecast" replace />} />
             <Route
-              path="/"
+              path="/pantry"
               element={
                 <RequireUser>
                   <PantryPage />

@@ -61,6 +61,7 @@ export default function ForecastPage() {
       expired: [],
       soon: [],
       fresh: [],
+      unknown: [],
     }
 
     for (const product of products) {
@@ -70,12 +71,13 @@ export default function ForecastPage() {
     return [
       { key: 'expired', title: 'Просрочено', icon: <WarningIcon />, items: groups.expired },
       { key: 'soon', title: 'Скоро испортится', icon: <ClockIcon />, items: groups.soon },
+      { key: 'unknown', title: 'Уточнить срок', icon: <ClockIcon />, items: groups.unknown },
       { key: 'fresh', title: 'Позже', icon: <ClockIcon />, items: groups.fresh },
     ]
   }, [products])
 
   return (
-    <div className="pantry">
+    <div className="pantry pantry--list pantry--analytics">
       <div className="pantry__app">
         <AppHeader onToast={setToast} />
 

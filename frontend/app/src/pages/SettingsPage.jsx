@@ -23,13 +23,11 @@ export default function SettingsPage() {
   const [interval, setIntervalDays] = useState(() => readReminder(key).days)
 
   return (
-    <div className="pantry pantry--settings">
+    <div className="pantry pantry--list pantry--settings">
       <div className="pantry__app">
         <AppHeader onToast={setToast} />
 
         <main className="content">
-          <h1 className="settings__title">Настройки</h1>
-
           <section className="settings-profile" aria-label="Профиль">
             <div className="settings-profile__avatar" aria-hidden="true">
               {letter}
@@ -80,7 +78,7 @@ export default function SettingsPage() {
           <details className="meals">
             <summary>Как пользоваться приложением</summary>
             <article><strong>Покупки и блюда</strong>
-              <p>Откройте «План блюд». Выберите дни, добавьте блюдо, укажите порции и состав. Для повторного использования отметьте «Сохранить как новый рецепт».</p>
+              <p>Откройте <Link to="/menu">«Меню»</Link>. Выберите дни, добавьте блюдо, укажите порции и состав. Для повторного использования отметьте «Сохранить как новый рецепт».</p>
               <p>Нажмите «Сверить». Ноль означает, что продукта нет. Если не уверены, выберите «Не знаю». Перенесите недостающее кнопкой «В список покупок», проверьте категорию и количество.</p>
               <p>Назначьте день закупки. Чтобы сохранить список для семьи, откройте «Ещё» и выберите «Согласовать список».</p>
               <p>Нажмите «Начать покупки», оставьте отмеченным только купленное и проверьте количество. Нажмите «Зачислить в кладовую». Чтобы докупить оставшееся, снова выберите «Начать покупки». После готовки проверьте расход в карточке блюда.</p>
@@ -90,8 +88,8 @@ export default function SettingsPage() {
               <p>Нажмите название для правки, значок слева для выбора нескольких продуктов. Нажатие места хранения при выделении переносит выбранные продукты. Для обычной фильтрации сначала снимите выбор.</p>
               <p>«Сбросить поиск и фильтры» возвращает все товары. Через значок приборов укажите расход или фактический остаток. Ошибочную операцию отмените в «Истории кладовой».</p>
             </article>
-            <article><strong>Прогнозы и помощь</strong>
-              <p>В «Прогнозах» выберите тип и период. Прогноз не списывает продукты. Для обращения нажмите «Обратная связь» в шапке. Ответ ищите в «Новостях».</p>
+            <article><strong>Аналитика и помощь</strong>
+              <p>В «Аналитике» выберите тип и период. Прогноз не списывает продукты. Для обращения нажмите «Обратная связь» в шапке настроек. Ответ ищите в «Новостях».</p>
             </article>
           </details>
           <div className="settings-footer">
@@ -100,7 +98,7 @@ export default function SettingsPage() {
                 <span className="settings-about__icon" aria-hidden="true">
                   <ClipboardListIcon />
                 </span>
-                <h2 className="settings-about__title">AI-Fridge</h2>
+                <h2 className="settings-about__title">ПродуктыДома</h2>
                 <span className="settings-about__badge">{APP_VERSION}</span>
               </div>
               <p className="settings-about__text">

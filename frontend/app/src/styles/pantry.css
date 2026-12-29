@@ -16,6 +16,8 @@
 
 /* Строки прокручиваются между краями своей области, а не под кнопками навигации. */
 .pantry--list {
+  --app-max: 1024px;
+  --version-h: 0px;
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
   grid-template-columns: minmax(0, 1fr);
@@ -36,6 +38,121 @@
 .pantry--list .topbar__name {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.pantry--list .topbar {
+  flex-wrap: wrap;
+}
+
+.pantry--list .topbar__actions {
+  gap: 4px;
+}
+
+.pantry--list .topbar .icon-btn {
+  width: 44px;
+  height: 44px;
+}
+
+.pantry--menu .meals {
+  margin: 0;
+}
+
+.pantry--menu .content {
+  max-width: 860px;
+  margin-inline: auto;
+}
+
+.pantry--list .tabbar {
+  grid-template-columns: repeat(var(--tabbar-cols), minmax(0, 1fr));
+  min-height: var(--tabbar-h);
+  height: auto;
+}
+
+.pantry--list .tab {
+  padding: 6px 1px;
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.pantry--list .tab.is-active {
+  background: var(--green-soft);
+  color: var(--accent-ink, var(--green));
+}
+
+.dock__brand {
+  display: none;
+}
+
+@media (min-width: 760px) {
+  .pantry--list {
+    --gutter: 24px;
+  }
+
+  .pantry--list .group__list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pantry--list .topbar {
+    padding-block: calc(22px + env(safe-area-inset-top)) 20px;
+  }
+
+  .pantry--list .topbar__name {
+    font-size: 1.875rem;
+  }
+
+  .pantry--settings .pantry__app {
+    max-width: 740px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .pantry--list {
+    grid-template-columns: 216px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .pantry--list .dock {
+    grid-area: 1 / 1;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    overflow: auto;
+    pointer-events: auto;
+  }
+
+  .pantry--list .dock__panel {
+    padding: 16px 12px;
+    border: 0;
+    background: none;
+  }
+
+  .dock__brand {
+    display: flex;
+    align-items: center;
+    font-weight: 700;
+    font-size: 1.0625rem;
+    margin-bottom: 24px;
+  }
+
+  .dock__brand svg {
+    width: 44px;
+    height: 44px;
+  }
+
+  .pantry--list .tabbar {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  .pantry--list .tab {
+    flex-direction: row;
+    gap: 12px;
+    justify-content: flex-start;
+    border-radius: var(--radius-sm);
+    min-height: 48px;
+    font-size: 1rem;
+    padding-inline: 16px;
+  }
 }
 
 /* ---------- Шапка ---------- */
@@ -632,6 +749,7 @@
 }
 
 .tab {
+  text-decoration: none;
   display: flex;
   flex-direction: column;
   align-items: center;

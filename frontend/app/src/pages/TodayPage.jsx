@@ -1,0 +1,130 @@
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { mealsApi, pantryApi, shoppingApi } from '../api/client.js'
+import { useAuth } from '../auth/useAuth.js'
+import { AppHeader } from '../components/AppHeader.jsx'
+import { PantryDock } from '../components/PantryDock.jsx'
+import { ArrowRightIcon, CartIcon, FridgeIcon, PlusIcon, UtensilsIcon } from '../components/icons.jsx'
+import { badgeTextOf, dateAfterDays, displayProductName, formatAmount, formatShortDate, toIsoDate } from '../lib/pantry.js'
+import { usePurchaseChanged } from '../lib/purchaseEvents.js'
+import { dailyMeals, pantrySummary } from '../lib/today.js'
+import { useToast } from '../lib/useToast.js'
+import '../styles/pantry.css'
+import '../styles/today.css'
+
+const loaders = {
+  async menu(groupId, date) {
+    return dailyMeals(await mealsApi.list(groupId, date, date), date)
+  },
+  async stock(groupId) {
+    return pantrySummary(await pantryApi.products(groupId))
+  },
+  async shopping(groupId) {
+    const [items, header] = await Promise.all([shoppingApi.list(groupId), shoppingApi.status(groupId)])
+    const active = ['planned', 'partial'].includes(header?.status)
+    return { items, date: active ? header.plan_date : null, partial: header?.status === 'partial' }
+  },
+}
+
+// Каждый раздел обновляется независимо: сбой списка не должен скрывать сроки.
+function TodaySection({ section, groupId, date, icon, title, path, children }) {
+  const [revision, setRevision] = useState(0)
+  const [data, setData] = useState(null)
+  const [failed, setFailed] = useState(false)
+  const reload = () => setRevision(n => n + 1)
+  usePurchaseChanged(reload)
+
+  useEffect(() => {
+    let active = true
+    setFailed(false)
+    setData(null)
+    loaders[section](groupId, date).then(value => {
+      if (active) setData(value)
+    }).catch(() => { if (active) setFailed(true) })
+    return () => { active = false }
+  }, [section, groupId, date, revision])
+
+  return (
+    <section className={`today-block today-block--${section}`} aria-label={title}>
+      <h2><Link to={path}>{icon}{title}<ArrowRightIcon /></Link></h2>
+      {failed ? <div role="alert">
+        <p>Не удалось загрузить данные.</p>
+        <button className="btn btn--ghost" type="button" onClick={reload}>Повторить</button>
+      </div> : data === null ? <p role="status">Загрузка…</p> : children(data)}
+    </section>
+  )
+}
+
+function stockWarning(row) {
+  const deadline = toIsoDate(row.best_before) ? badgeTextOf(row) : 'Уточнить срок'
+  return row.needs_review ? deadline + ' · Сверить остаток' : deadline
+}
+
+export default function TodayPage() {
+  const { user } = useAuth()
+  const groupId = user.groups?.[0]?.id
+  const [toast, setToast] = useToast()
+  const [date, setDate] = useState(() => dateAfterDays())
+
+  useEffect(() => {
+    const tick = () => setDate(dateAfterDays())
+    const timer = window.setInterval(tick, 60_000)
+    window.addEventListener('focus', tick)
+    return () => { window.clearInterval(timer); window.removeEventListener('focus', tick) }
+  }, [])
+
+  return (
+    <div className="pantry pantry--list">
+      <div className="pantry__app">
+        <AppHeader onToast={setToast} />
+        <main className="content">
+          <time className="today-date" dateTime={date}>
+            {new Date(date + 'T00:00:00').toLocaleDateString('ru-RU',
+              { weekday: 'long', day: 'numeric', month: 'long' })}
+          </time>
+          {!groupId ? <p role="alert">Для работы с продуктами нужна семейная группа.</p> :
+            <div className="today-grid" key={groupId}>
+              <TodaySection section="menu" title="Меню на сегодня" path="/menu"
+                groupId={groupId} date={date} icon={<UtensilsIcon />}>
+                {rows => <>
+                  {rows.length ? <ul>{rows.map(row => <li key={row.id}>
+                    <time dateTime={row.planned_at}>{row.planned_at.slice(11, 16)}</time>
+                    <strong>{row.name}</strong>
+                    <span>{row.cooked ? 'Приготовлено' : 'Порций: ' + row.portions}</span>
+                  </li>)}</ul> : <p>На сегодня блюд пока нет. Выберите блюдо, чтобы сверить ингредиенты с запасами.</p>}
+                  <Link className="btn btn--primary" to="/menu?catalog=1"><PlusIcon />Выбрать блюдо</Link>
+                </>}
+              </TodaySection>
+              <TodaySection section="stock" title="Кладовая" path="/pantry"
+                groupId={groupId} date={date} icon={<FridgeIcon />}>
+                {({ total, alerts }) => <>
+                  {!total ? <p>Добавьте продукты, чтобы следить за сроками и остатками.</p> :
+                    <p>Позиций: {total} · Требуют внимания: {alerts.length}</p>}
+                  {alerts.length > 0 && <ul>{alerts.slice(0, 3).map(row => <li key={row.id}>
+                    <strong>{displayProductName(row.name)}</strong>
+                    <span>{stockWarning(row)}</span>
+                  </li>)}</ul>}
+                  <Link className="btn btn--ghost" to={alerts.length ? '/pantry' : '/pantry?add=1'}>
+                    {alerts.length ? 'Проверить запасы' : 'Добавить продукт'}
+                  </Link>
+                </>}
+              </TodaySection>
+              <TodaySection section="shopping" title="Покупки" path="/shopping"
+                groupId={groupId} date={date} icon={<CartIcon />}>
+                {({ items, date: planned, partial }) => <>
+                  <p>{planned && `На ${formatShortDate(planned)} · `}
+                    {items.length ? `${partial ? 'Осталось купить' : 'Позиций'}: ${items.length}` : 'Список пуст'}</p>
+                  {!!items.length && <ul>{items.slice(0, 3).map(row => <li key={row.id}>
+                    <strong>{displayProductName(row.name)}</strong><span>{formatAmount(row)}</span>
+                  </li>)}</ul>}
+                  <Link className="btn btn--ghost" to="/shopping">{items.length ? 'Открыть список' : 'Составить список'}</Link>
+                </>}
+              </TodaySection>
+            </div>}
+        </main>
+      </div>
+      <PantryDock />
+      <div className={`toast${toast ? ' is-visible' : ''}`} role="status">{toast}</div>
+    </div>
+  )
+}

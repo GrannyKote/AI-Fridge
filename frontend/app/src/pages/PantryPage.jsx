@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { pantryApi } from '../api/client.js'
 import { StockHistory } from '../components/StockHistory.jsx'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { clearFilters, filteredProducts } from '../lib/pantryFilters.js'
 import { useAuth } from '../auth/useAuth.js'
 import { AddProductDialog } from '../components/AddProductDialog.jsx'
@@ -30,12 +30,14 @@ import '../styles/pantry.css'
 const GROUPS = [
   { key: 'expired', title: 'Просрочено', icon: <WarningIcon /> },
   { key: 'soon', title: 'Скоро испортится', icon: <ClockIcon /> },
+  { key: 'unknown', title: 'Уточнить срок', icon: <ClockIcon /> },
   { key: 'fresh', title: 'Свежие', icon: <CheckIcon /> },
 ]
 
 export default function PantryPage() {
   const { user } = useAuth()
   const groupId = user.groups?.[0]?.id
+  const [search, setSearch] = useSearchParams()
 
   const [categories, setCategories] = useState([])
   const [places, setPlaces] = useState([])
@@ -108,7 +110,7 @@ export default function PantryPage() {
   usePurchaseChanged(useCallback(() => load(true), [load]))
 
   const stats = useMemo(() => {
-    const counters = { total: products.length, soon: 0, expired: 0 }
+    const counters = { total: products.length, soon: 0, expired: 0, unknown: 0 }
 
     for (const product of products) {
       const status = statusOf(product)
@@ -132,8 +134,13 @@ export default function PantryPage() {
     }
   }
 
-  async function handleCreated(item) {
+  function closeAdd() {
     setAddOpen(false)
+    if (search.has('add')) setSearch({}, { replace: true })
+  }
+
+  async function handleCreated(item) {
+    closeAdd()
     setProducts((current) => addPantryItem(current, item))
     setToast(`«${displayProductName(item.name)}» добавлен`)
     notifyPurchaseChanged()
@@ -382,7 +389,7 @@ export default function PantryPage() {
           </form>
 
           {state === 'ready' && !products.length &&
-            <Link className="btn btn--ghost" to="/shopping">Начать со списка по блюдам</Link>}
+            <Link className="btn btn--ghost" to="/menu">Начать с меню</Link>}
           {groupId && <StockHistory groupId={groupId} key={groupId} products={products} />}
           <div className="filters">
             {(query || activeCategory !== 'all' || activePlace !== 'all') &&
@@ -520,14 +527,14 @@ export default function PantryPage() {
 
       <PantryDock />
 
-      {addOpen && (
+      {(addOpen || search.get('add') === '1') && state === 'ready' && (
         <AddProductDialog
           groupId={groupId}
           categories={categories}
           products={products}
           units={units}
           places={places}
-          onClose={() => setAddOpen(false)}
+          onClose={closeAdd}
           onCreated={handleCreated}
         />
       )}
