@@ -161,7 +161,7 @@ export function FoodVoice({groupId,day,userId,onToast}) {
         <button type="button" className="btn btn--primary" disabled={busy} onClick={()=>{setError('');setOpen(true)}}>
           <MicIcon />Голосом или текстом</button>
         <button type="button" className="btn btn--ghost" disabled={busy} onClick={openReceipt}>
-          <CameraIcon />{busy ? 'Открываем…' : 'Фото чека'}</button>
+          <CameraIcon />{busy ? 'Открываем…' : 'Фото чека или PDF'}</button>
         {error && <p role="alert">{error}</p>}
       </div> : !draft ? <>
         <label className="food-note__input">Что произошло сегодня?
@@ -192,7 +192,7 @@ export function FoodVoice({groupId,day,userId,onToast}) {
         </div>
         {text.length>1500 && <p role="alert">Сократите фразу до 1500 знаков.</p>}
       </> : <>
-        {draft.intent==='receipt' ? <h2 ref={heading} tabIndex={-1}>Товары с фото чека</h2> :
+        {draft.intent==='receipt' ? <h2 ref={heading} tabIndex={-1}>Товары из чека</h2> :
           <p ref={heading} tabIndex={-1}>Ваша фраза: «{text}»</p>}
         {draft.intent==='receipt' ? <>
           <ScanPanel pantry receiptOnly groupId={groupId} {...draft.options}

@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { request } from '../api/client.js'
-import { captureForm, validatePhoto } from '../lib/importReview.js'
+import { captureForm, isReceiptPdf, validatePhoto } from '../lib/importReview.js'
 import { startVoice, voiceNotice, voiceSupported } from '../lib/voiceInput.js'
 import { voiceProducts } from '../lib/voiceProducts.js'
 import { FormAlert } from './FormAlert.jsx'
 
 const methods = {
-  receipt:['Фото чека', 'Рис 0,3 кг 42,00\nМолоко 900 мл 89,90'],
+  receipt:['Фото чека или PDF', 'Рис 0,3 кг 42,00\nМолоко 900 мл 89,90'],
   qr:['QR чека', 't=…&s=…&fn=…&i=…&fp=…&n=1'],
   barcode:['Штрихкод', '4601234567893'],
   product:['Фото этикетки', 'Молоко 900 мл'],
@@ -18,14 +18,14 @@ const methods = {
 function ReceiptPhoto({file,onFile}) {
   const [preview,setPreview] = useState('')
   useEffect(()=>{
-    if (!file) return
+    if (!file || isReceiptPdf(file)) return
     const url = URL.createObjectURL(file)
     setPreview(url)
     return ()=>URL.revokeObjectURL(url)
   },[file])
   return <>
-    <p>Снимите строки с названиями, количеством и ценами. QR-код не нужен. Закройте личные данные.</p>
-    {file ? <>
+    <p>Снимите товары с ценами или выберите один чек в PDF. QR-код не нужен. Закройте личные данные.</p>
+    {isReceiptPdf(file) ? <p role="status">PDF выбран. Проверьте, что в нём один чек, не более 10 страниц.</p> : file ? <>
       {preview && <img className="scan__preview" src={preview} alt="Выбранный чек перед отправкой" />}
       <small>Убедитесь, что видны все строки и нет бликов.</small>
     </> : <div className="scan__modes">
@@ -34,6 +34,9 @@ function ReceiptPhoto({file,onFile}) {
       </label>
       <label className="btn btn--ghost scan__pick">Выбрать фото
         <input type="file" accept="image/jpeg,image/png,image/webp" onChange={onFile} />
+      </label>
+      <label className="btn btn--ghost scan__pick scan__pdf">Выбрать PDF
+        <input type="file" accept="application/pdf,.pdf" onChange={onFile} />
       </label>
     </div>}
   </>
@@ -68,7 +71,7 @@ export function RecognitionInput({groupId, initialMode, onResult, hasReceipt, at
   function selectFile(e) {
     const next = e.target.files?.[0]
     if (!next) return
-    try { validatePhoto(next); setFile(next); setError('') }
+    try { validatePhoto(next,mode); setFile(next); setError('') }
     catch (err) { setError(err.message); setFile(null); e.target.value = '' }
   }
 
@@ -111,7 +114,7 @@ export function RecognitionInput({groupId, initialMode, onResult, hasReceipt, at
     } finally { setBusy(false) }
   }
   return <fieldset disabled={busy} className="scan__input">
-    <legend>{receiptOnly ? 'Бумажный кассовый чек' : 'Получить данные'}</legend>
+    <legend>{receiptOnly ? 'Кассовый чек' : 'Получить данные'}</legend>
     {!receiptOnly && <div className="scan__modes">
       {Object.entries(methods).filter(([id]) => id !== 'appearance' || appearance).map(([id,[label]]) => (
         <button key={id} type="button" className="btn btn--ghost" aria-pressed={mode === id}
@@ -138,12 +141,12 @@ export function RecognitionInput({groupId, initialMode, onResult, hasReceipt, at
         <input key={mode + Boolean(file)} type="file" accept="image/jpeg,image/png,image/webp"
           onChange={selectFile} />
       </label>}
-      <small>JPEG, PNG или WebP до 8 МиБ. {mode === 'appearance'
+      <small>{mode === 'receipt' ? 'JPEG, PNG, WebP или PDF до 8 МиБ. ' : 'JPEG, PNG или WebP до 8 МиБ. '}{mode === 'appearance'
         ? 'Фото отправится на сервер после нажатия «Разобрать фото».'
-        : mode === 'receipt' ? 'На сервер отправится только фото или текст после нажатия кнопки разбора.'
+        : mode === 'receipt' ? 'Файл или текст отправится на сервер только по вашему нажатию.'
         : 'На сервер отправится только выбранное фото или текст после нажатия «Разобрать». Закройте личные данные.'}</small>
       {file && <button type="button" className="btn btn--ghost" onClick={() => setFile(null)}>
-        Убрать фото · {file.name}
+        {isReceiptPdf(file) ? 'Убрать PDF' : 'Убрать фото'} · {file.name}
       </button>}
     </>}
     {!receiptOnly && !file && mode !== 'appearance' && <label className="field">
@@ -153,7 +156,7 @@ export function RecognitionInput({groupId, initialMode, onResult, hasReceipt, at
     </label>}
     <FormAlert>{error}</FormAlert>
     <button type="button" className={receiptOnly ? 'btn btn--primary' : 'btn btn--ghost'} onClick={parse} disabled={speaking || (!file && !text.trim())}>
-      {busy ? 'Проверяем…' : receiptOnly ? 'Распознать товары' : mode === 'voice' ? 'Разобрать заметку' : file || mode === 'appearance' ? 'Разобрать фото' : 'Разобрать текст'}
+      {busy ? 'Проверяем…' : receiptOnly ? 'Распознать товары' : mode === 'voice' ? 'Разобрать заметку' : isReceiptPdf(file) ? 'Разобрать PDF' : file || mode === 'appearance' ? 'Разобрать фото' : 'Разобрать текст'}
     </button>
   </fieldset>
 }

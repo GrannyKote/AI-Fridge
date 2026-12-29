@@ -7,6 +7,7 @@ pydantic-settings==2.15.0
 pyjwt==2.15.1
 python-multipart==0.0.20
 Pillow==13.0.0
+pypdfium2==5.15.2
 zxing-cpp==3.2.3
 pywebpush==2.5.0
 cryptography==51.0.1

@@ -90,6 +90,7 @@
   cursor:pointer;
 }
 .scan__pick:focus-within { outline:2px solid var(--accent-ink); outline-offset:2px }
+.scan__pdf { grid-column:1/-1 }
 .scan__preview {
   width:100%;
   max-height:40vh;

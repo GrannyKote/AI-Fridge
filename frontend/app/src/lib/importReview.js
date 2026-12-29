@@ -36,7 +36,15 @@ export function forgetCorrection(key, id) {
   return writeDraft(key, readCorrections(key).filter(entry => entry.key !== id))
 }
 
-export function validatePhoto(file) {
+export function isReceiptPdf(file) {
+  return file?.type === 'application/pdf' || (!file?.type && /\.pdf$/i.test(file?.name || ''))
+}
+
+export function validatePhoto(file, mode) {
+  if (mode === 'receipt' && isReceiptPdf(file)) {
+    if (!file.size || file.size > 8 * 1024 * 1024) throw new Error('Выберите непустой PDF до 8 МиБ.')
+    return
+  }
   if (!['image/jpeg','image/png','image/webp'].includes(file.type))
     throw new Error('Выберите JPEG, PNG или WebP.')
   if (!file.size || file.size > 8 * 1024 * 1024) throw new Error('Выберите непустое фото до 8 МиБ.')
@@ -45,8 +53,8 @@ export function validatePhoto(file) {
 export function captureForm(mode, file, text) {
   const form = new FormData()
   if (file) {
-    validatePhoto(file)
-    form.append('file',file)
+    validatePhoto(file,mode)
+    form.append('file',file,isReceiptPdf(file) ? 'receipt.pdf' : 'image')
   } else {
     if (mode === 'appearance') throw new Error('Для распознавания по виду выберите фото.')
     if (!text.trim()) throw new Error('Введите текст или выберите фото.')
