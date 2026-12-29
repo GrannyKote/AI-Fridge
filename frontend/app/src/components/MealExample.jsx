@@ -55,7 +55,7 @@ function Cook({ state, dispatch }) {
         <span>{item.name}</span><b>{item.needed} из {item.available} {item.unit}</b>
       </div>)}
     </section>
-    <p>Получилось {totalGrams} г каши. Разделим на 3 порции по {servingGrams} г.</p>
+    <p>{totalGrams} г каши: 3 порции по {servingGrams} г</p>
     <label className="field">Годен до
       <input ref={input} className="field__input" type="date" required min={end} value={state.bestBefore}
         aria-invalid={Boolean(state.error)} aria-describedby="example-expiry"
@@ -65,7 +65,7 @@ function Cook({ state, dispatch }) {
     <button type="button" className="btn btn--ghost" onClick={() => dispatch({ type:'expiry', date:end })}>
       Учебная дата: {shortDate(end)}
     </button>
-    <p className="meal-example__note" id="example-expiry">Дата обязательна. В примере она условная, не используйте её как срок хранения домашней еды.</p>
+    <p className="meal-example__note" id="example-expiry">Дата обязательна. Не используйте учебную дату для домашней еды.</p>
     <button className="btn btn--primary" type="submit">Приготовить</button>
   </form>
 }
@@ -119,7 +119,7 @@ function ExampleDialog({ onExit, guest }) {
     heading.current.focus({ preventScroll: true })
     modal.current.scrollTop = 0
   }, [stage, eaten])
-  return <dialog className="meal-example" ref={modal} aria-labelledby="example-title" aria-describedby="example-note"
+  return <dialog className="meal-example" data-stage={stage} ref={modal} aria-labelledby="example-title" aria-describedby="example-note"
     onCancel={event => { event.preventDefault(); onExit() }}>
     <div className="meal-example__stack">
       <div className="meal-example__row">

@@ -85,3 +85,16 @@ dialog.meal-example {
   .meal-example__stack { gap: var(--space-sm) }
   .meal-example__recipe { padding: 12px }
 }
+@media (max-height: 630px) {
+  .meal-example[data-stage="cook"] .meal-example__stack { gap: 6px }
+  .meal-example[data-stage="cook"] .meal-example__recipe { padding: 8px 10px; gap: 4px }
+  .meal-example[data-stage="cook"] .meal-example__head svg.meal-buddy { width: 40px }
+  .meal-example[data-stage="cook"] .field {
+    flex-flow: row wrap;
+    align-items: center;
+  }
+  .meal-example[data-stage="cook"] .field__input {
+    flex: 1 1 10.5rem;
+    padding-inline: 8px;
+  }
+}
