@@ -132,6 +132,22 @@ _TAX_TAIL = re.compile(
 )
 _TILL_TAIL = re.compile(r"(?<=\d[.,]\d\d)\s+(?:[абвabc]|\*{1,3})$", re.I)
 _DETACHED = re.compile(rf"=\s*\d{{1,9}}[.,]\d{{2}}\s*{_RUB}?", re.I)
+_GROUPED = re.compile(
+    rf"(?P<gap>\s*=\s*|\s+)(?P<amount>[1-9]\d{{0,2}}(?:[ \u00a0\u202f]\d{{3}}){{1,2}}[.,]\d{{2}})"
+    rf"(?P<end>\s*{_RUB}?\s*)$", re.I,
+)
+
+
+def _group_price(raw, *, total=None):
+    """Do not mistake a bare count followed by a price for a thousands group."""
+    match = _GROUPED.search(raw)
+    if not match:
+        return raw
+    digits = "".join(match["amount"].split())
+    if ("=" in match["gap"] or re.search("[\u00a0\u202f]", match["amount"])
+            or total is not None and _price(digits) == Decimal(str(total))):
+        return raw[:match.start("amount")] + digits + match["end"]
+    return raw
 
 
 def _untag(text):
@@ -209,7 +225,9 @@ def _has_open_formula(text):
     return bool(formula and not formula[2])
 
 
-def _item(raw, label):
+def _item(raw, label, *, total_hint=None):
+    if not label:
+        raw = _group_price(raw, total=total_hint)
     text = re.sub(r"^\d{1,3}[.)]\s+", "", " ".join(raw.split()))
     if not label:
         text = _untag(text)
@@ -271,14 +289,17 @@ def _item(raw, label):
         if formula or reverse:
             # Printed totals take precedence over recomputing a discounted line.
             total = reverse[3] if reverse else formula[2]
-            price = _price(total) if total else _line_total(quantity, (reverse or formula)[1])
-        if not label and unit == "шт" and "\n" in raw:
-            # The till bills the number of packs, not the volume or mass inside.
-            # Only accept a size printed at the end of the product line itself.
-            header = re.sub(r"^\d{1,3}[.)]\s+", "", " ".join(raw.split("\n", 1)[0].split()))
+            if total:
+                price = _price(total)
+            elif unit not in ("г", "мл"):
+                # Without a printed total a price may be per kg/l, not per g/ml.
+                price = _line_total(quantity, (reverse or formula)[1])
+        if not label and unit == "шт":
+            # One line or two: the price still applies to packs, not contents.
+            header = re.sub(r"\s*[xх×*]$", "", name).strip()
             product, pack = parse_line(header)
-            if pack and pack["base_unit"] in ("г", "мл") and alias_key(header) == name:
-                if quantity == quantity.to_integral_value() and amount["count"] == 1:
+            if pack and pack["base_unit"] in ("г", "мл") and product:
+                if quantity == quantity.to_integral_value() and amount["count"] == pack["count"] == 1:
                     name = product
                     unit, size = _measure(pack)
                     quantity *= size
@@ -294,7 +315,7 @@ def _item(raw, label):
                 unit=unit, price=float(price) if price is not None else None)
 
 
-def _items(text, label, originals=None):
+def _items(text, label, originals=None, total_hint=None):
     lines = []
     display = {}
     service = _SERVICE if label else _RECEIPT_SERVICE
@@ -348,6 +369,13 @@ def _items(text, label, originals=None):
             items.append(item)
     if not items:
         raise Unreadable("Не удалось прочитать позиции. Укажите название и количество вручную.")
+    if not label and len(items) == 1 and total_hint is not None:
+        raw = items[0]["raw"]
+        if _group_price(raw, total=total_hint) != raw and _group_price(raw) == raw:
+            revised = _item(raw, False, total_hint=total_hint)
+            if revised and revised["price"] == total_hint:
+                revised["raw"] = raw
+                items[0] = revised
     return items
 
 
@@ -383,7 +411,8 @@ def preview(mode, text, *, photo=None):
             result["operation_id"] = "receipt_" + sha256(photo).hexdigest()[:32]
         originals = {}
         rebuilt = rebuild_tables(text, originals=originals)
-        result.update(items=_items(rebuilt, False, originals), receipt_total=_receipt_total(lines),
+        total = _receipt_total(lines)
+        result.update(items=_items(rebuilt, False, originals, total), receipt_total=total,
                       warning="Проверьте все строки, количество и стоимость. Возможны пропуски и ошибки.")
     else:
         raise Unreadable("Неизвестный режим распознавания.")
