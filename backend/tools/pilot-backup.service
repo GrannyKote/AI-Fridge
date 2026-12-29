@@ -1,0 +1,18 @@
+[Unit]
+Description=AI-Fridge pilot PostgreSQL backup
+RequiresMountsFor=/srv/pilot-backups
+AssertPathIsMountPoint=/srv/pilot-backups
+
+[Service]
+Type=oneshot
+User=pilot-backup
+Group=pilot-backup
+UMask=0077
+EnvironmentFile=/etc/ai-fridge/backup.conf
+ExecStart=/usr/bin/python3 /opt/ai-fridge/backend/tools/pilot_backup.py /srv/pilot-backups
+TimeoutStartSec=125min
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/srv/pilot-backups
