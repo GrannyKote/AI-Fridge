@@ -1,6 +1,7 @@
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -178,6 +179,39 @@ def add_product(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(error)) from error
 
     return _to_item(created)
+
+
+class ImportItem(PantryItemCreate):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+    unit_id: int = Field(gt=0)
+    quantity: float = Field(gt=0)
+
+
+class PantryImportRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    operation_id: str = Field(pattern=r"^[a-zA-Z0-9_-]{16,80}$")
+    items: list[ImportItem] = Field(min_length=1, max_length=100)
+
+
+class PantryImportResult(BaseModel):
+    added: int
+    replayed: bool
+
+
+@group_router.post("/groups/{group_id}/products/import")
+def import_products(
+    group_id: int,
+    payload: PantryImportRequest,
+    session: Session = Depends(get_session),
+    user_id: int = Depends(current_user_id),
+) -> PantryImportResult:
+    try:
+        replayed = pantry.import_products(session, group_id, payload.operation_id, payload.items, user_id)
+    except pantry.ImportConflict as error:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(error)) from error
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
+    return PantryImportResult(added=len(payload.items), replayed=replayed)
 
 
 @group_router.patch("/groups/{group_id}/products/{item_id}", response_model=PantryItemOut)

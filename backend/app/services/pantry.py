@@ -1,12 +1,16 @@
+import hashlib
+import json
 from collections.abc import Sequence
 from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import func, or_, select, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from ..models import (
     Brand,
+    PantryImport,
     ProductPackage,
     Product,
     ProductAlias,
@@ -303,8 +307,8 @@ def resolve_unit_and_quantity(
 
 
 def create_pantry_item(
-    session: Session, group_id: int, payload: PantryItemCreate, user_id: int
-) -> dict:
+    session: Session, group_id: int, payload: PantryItemCreate, user_id: int, *, commit: bool = True
+) -> dict | None:
     """Кладёт продукт в кладовую, заводя справочники, если их ещё нет."""
     name = catalog.capitalized_name(payload.name)
     product, category = catalog.ensure_product(
@@ -345,9 +349,39 @@ def create_pantry_item(
     session.add(item)
     session.flush()
     ledger.record(session, group_id, "manual", [dict(lot=item.id, amount=str(quantity))])
+    if not commit:
+        return None
     session.commit()
 
     return get_product(session, group_id, item.id)
+
+
+class ImportConflict(Exception):
+    pass
+
+
+def import_products(session: Session, group_id: int, operation_id: str,
+                    items: Sequence[PantryItemCreate], user_id: int) -> bool:
+    """True при повторе. Ключ, справочники, партии и журнал фиксируются вместе."""
+    data = [item.model_dump(mode="json", exclude_unset=True) for item in items]
+    fingerprint = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+    # При гонке INSERT ждёт COMMIT конкурента или сам занимает ключ после ROLLBACK.
+    claimed = session.scalar(insert(PantryImport).values(
+        group_id=group_id, operation_id=operation_id, fingerprint=fingerprint,
+    ).on_conflict_do_nothing().returning(PantryImport.operation_id))
+    if claimed is None:
+        previous = session.get(PantryImport, (group_id, operation_id))
+        if previous.fingerprint != fingerprint:
+            raise ImportConflict("С этим ключом уже импортированы другие данные")
+        return True
+
+    # ensure_product блокирует категории до конца транзакции. Берём их в одном порядке.
+    for item in sorted(items, key=lambda row: catalog.name_key(row.category)):
+        if item.storage_place_id is not None and session.get(StoragePlace, item.storage_place_id) is None:
+            raise ValueError("Место хранения не найдено")
+        create_pantry_item(session, group_id, item, user_id, commit=False)
+    session.commit()
+    return False
 
 
 def _names_differ(old: str, new: str) -> bool:

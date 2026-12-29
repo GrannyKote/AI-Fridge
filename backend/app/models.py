@@ -237,6 +237,15 @@ class ProductPackage(Base):
     unit: Mapped[str] = mapped_column(String(4))
 
 
+class PantryImport(Base):
+    __tablename__ = "pantry_import"
+    __table_args__ = {"schema": SCHEMA}
+
+    group_id: Mapped[int] = mapped_column(ForeignKey(f"{SCHEMA}.user_group.id"), primary_key=True)
+    operation_id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    fingerprint: Mapped[str] = mapped_column(String(64))
+
+
 class UserGroupProduct(Base):
     __tablename__ = "user_group_product"
     needs_review: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
