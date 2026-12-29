@@ -16,7 +16,8 @@ from ..database import get_session
 from ..dependencies import require_group_member
 from decimal import Decimal
 from ..models import DishTemplate, DishIngredient, Meal, StockReview, UserGroup, UserGroupProduct, UserGroupProductConsumption
-from ..services import ledger, pantry, units
+from ..services import dish_cost, ledger, pantry, units
+from ..services.nutrition import nutrition
 
 router = APIRouter(prefix="/api/groups/{group_id}/meals", tags=["meals"],
                    dependencies=[Depends(require_group_member)])
@@ -126,14 +127,19 @@ def view(row):
 
 @router.get("/catalog")
 def catalog(group_id: int, session: Session = Depends(get_session)):
-    """Только общие шаблоны; персональные рецепты здесь никогда не выдаются."""
+    """Общие рецепты и оценка по ценам только текущей семьи."""
     dishes = {}
+    prices = dish_cost.price_index(session, group_id)
     for d, item in session.execute(select(DishTemplate, DishIngredient)
             .join(DishIngredient, DishIngredient.dish_id == DishTemplate.id)
             .order_by(DishTemplate.id, DishIngredient.position)):
         row = dishes.setdefault(d.id, dict(id=d.id, name=d.name, category=d.category,
+                                          minutes=d.minutes, difficulty=d.difficulty, steps=d.steps,
                                           base_portions=d.base_portions, ingredients=[]))
         row["ingredients"].append(dict(name=item.name, amount=float(item.amount), unit=item.unit))
+    for row in dishes.values():
+        row["nutrition"] = nutrition(row["ingredients"], row["base_portions"])
+        row["cost"] = dish_cost.estimate(prices, row["ingredients"], row["base_portions"])
     return list(dishes.values())
 
 

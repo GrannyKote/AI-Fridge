@@ -306,11 +306,14 @@ class StockReview(Base):
 
 class DishTemplate(Base):
     __tablename__ = "dish_template"
-    __table_args__ = (CheckConstraint("base_portions > 0"), {"schema": SCHEMA})
+    __table_args__ = (CheckConstraint("base_portions > 0"), CheckConstraint("minutes > 0", name="ck_dish_minutes"), {"schema": SCHEMA})
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
     name: Mapped[str] = mapped_column(String(120), unique=True)
     category: Mapped[str] = mapped_column(String(32))
     base_portions: Mapped[int]
+    minutes: Mapped[int]
+    difficulty: Mapped[str] = mapped_column(String(30))
+    steps: Mapped[list[str]] = mapped_column(JSON)
 
 
 class DishIngredient(Base):
