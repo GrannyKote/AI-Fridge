@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+import runpy
 import unittest
 
 
@@ -11,10 +12,15 @@ def read(name):
 
 
 class DishVariantsTest(unittest.TestCase):
+    def test_snapshots_match_editorial_data(self):
+        catalog = runpy.run_path(str(DATA.parents[1] / "tools" / "build_dishes_0039.py"))
+        self.assertEqual(catalog["new"], read("dishes_0039.json"))
+        self.assertEqual(catalog["guides"], read("preparation_0039.json"))
+
     def test_dishes_and_guides(self):
         rows = read("dishes_0038.json") + read("dishes_0039.json")
         guides = read("preparation_0039.json")
-        self.assertEqual([d["id"] for d in rows], list(range(1, 201)))
+        self.assertEqual([d["id"] for d in rows], list(range(1, 501)))
         self.assertEqual(set(guides), {str(d["id"]) for d in rows})
         names, compositions, units, methods = set(), set(), {}, set()
         for row in rows:
