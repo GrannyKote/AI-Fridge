@@ -67,7 +67,7 @@ export function captureItems(result) {
   if (result.mode === 'qr' || result.mode === 'expiry') return []
   if (result.mode === 'barcode' && result.code)
     return [{name:'', barcode:result.code, raw:'Штрихкод ' + result.code}]
-  return result.items || []
+  return (result.items || []).map(item => ({ ...item, captureMode: result.mode }))
 }
 
 const placeByCategory = {
@@ -85,13 +85,50 @@ export function suggestPlace(name, category, places, products) {
   return place ? {placeId:String(place.id), hint:'По категории'} : {placeId:'', hint:''}
 }
 
+// Only for suggestions against the purchase plan. Never use this key to store
+// corrections, identify stock or bypass the final exact-target validation.
+const receiptAbbreviations = new Map([
+  ['кеф', 'кефир'], ['твор', 'творог'], ['смет', 'сметана'],
+  ['картоф', 'картофель'], ['огур', 'огурцы'], ['греч', 'гречка'],
+])
+
+function planName(name) {
+  const key = normalize(name).normalize('NFC')
+    .replace(/[«»“”„]/g, '"')
+    .replace(/[‐‑]/g, '-')
+    .replace(/(\d) %/g, '$1%')
+    .replace(/(\d)\.(\d{1,2})%/g, '$1,$2%')
+  const short = /^([а-яё]+)\.?( \d{1,2}(?:,\d{1,2})?%)?$/.exec(key)
+  if (short && receiptAbbreviations.has(short[1]))
+    return receiptAbbreviations.get(short[1]) + (short[2] || '')
+  // «мол.» on its own may also mean «молотый». Require milk-specific context.
+  return key.replace(/^мол\.? (?=\d{1,2}(?:,\d{1,2})?%$|(?:ультра)?паст\.?(?: |$))/, 'молоко ')
+    .replace(/^молоко паст\.?(?= |$)/, 'молоко пастеризованное')
+    .replace(/^молоко ультрапаст\.?(?= |$)/, 'молоко ультрапастеризованное')
+}
+
+function planMatches(rows, name, item, exactOnly) {
+  if (!name.trim()) return []
+  const candidates = rows.filter(row => !row.replacement)
+  const exact = normalize(name)
+  if (exactOnly) return candidates.filter(row => normalize(row.name) === exact)
+  const key = planName(name)
+  const matches = candidates.filter(row => planName(row.name) === key)
+  // Never break a tie using units, available stock, ordering or a closer spelling.
+  if (matches.length !== 1 || normalize(matches[0].name) === exact) return matches
+  const row = matches[0]
+  return measures.includes(item.unit) && measures.includes(row.unit) && quantityIn(item, row.unit)
+    ? matches : []
+}
+
 export function proposeLine(item, {rows, products, places, corrections, pantry}) {
   const memoryId = item.barcode ? 'barcode:' + item.barcode : item.name?.trim() ? 'name:' + normalize(item.name) : ''
   const known = corrections.find(entry => entry.key === memoryId)
   const name = known?.name || item.name?.trim() || ''
-  const matches = rows.filter(row => !row.replacement && normalize(row.name) === normalize(name))
+  const otherMode = item.captureMode && item.captureMode !== 'receipt'
+  const matches = planMatches(rows, name, item, pantry || known || item.manual || item.barcode || otherMode)
   const row = matches.length === 1 ? matches[0] : null
-  const same = products.filter(p => normalize(p.name) === normalize(name))
+  const same = products.filter(p => normalize(p.name) === normalize(row?.name || name))
   const categories = new Set(same.map(p => p.category).filter(Boolean))
   const category = row?.category || known?.category || (categories.size === 1 ? [...categories][0] : '')
   const place = known?.placeId && places.some(p => String(p.id) === known.placeId)
