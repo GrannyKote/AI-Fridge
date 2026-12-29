@@ -126,7 +126,7 @@ function BulkChanges({places, categories, apply, pantry}) {
 }
 
 export function RecognitionReview({
-  groupId, places, products, units, categories, initialMode = 'receipt', initialItems,
+  groupId, places, products, units, categories, initialMode = 'receipt', initialItems, receiptOnly = false,
   pantry = false, rows = [], purchaseId, onApply, onDate, onImported, onBusy, attachedReceipt,
 }) {
   const { user } = useAuth()
@@ -220,12 +220,14 @@ export function RecognitionReview({
     }
   }
   return <div className="scan">
-    {!confirm && !initialItems && <RecognitionInput key={initialMode} groupId={groupId} initialMode={initialMode} onResult={capture}
+    {!confirm && !initialItems && !(receiptOnly && receiptId) && <RecognitionInput key={initialMode} groupId={groupId} initialMode={initialMode} onResult={capture}
+      receiptOnly={receiptOnly}
       attachedReceipt={!!attachedReceipt} hasReceipt={!!(receiptId || attachedReceipt)} />}
     <div ref={heading} tabIndex={-1} className="scan__summary" aria-live="polite">
       {receipt && <strong>QR: {receipt.date} · сумма {receipt.total} ₽</strong>}
       {confirm && total && <p>{total}</p>}
       {warning && <p>{warning}</p>}
+      {receiptOnly && receiptId && !confirm && <strong>Строк в черновике: {lines.length}. Выберите товары для кладовой.</strong>}
       {confirm && <strong>Проверьте партии перед зачислением</strong>}
     </div>
     {!confirm && expiry && <div className="scan__line">

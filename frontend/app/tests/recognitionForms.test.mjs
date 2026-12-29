@@ -33,5 +33,13 @@ test('Импорт: оба входа и предварительная форм
     const voice = render(RecognitionReview,{initialMode:'voice'})
     assert.match(voice,/Введите товары текстом/)
     assert.match(voice,/Разобрать заметку/)
+    const photo = render(RecognitionReview,{pantry:true,receiptOnly:true})
+    assert.match(photo,/Снять чек/)
+    assert.match(photo,/Выбрать фото/)
+    assert.match(photo,/QR-код не нужен/)
+    assert.equal((photo.match(/type="file"/g)||[]).length,2)
+    assert.equal((photo.match(/capture="environment"/g)||[]).length,1)
+    assert.match(photo,/disabled="">Распознать товары/)
+    assert.doesNotMatch(photo,/QR чека|Штрихкод|textarea|Зачислить в кладовую/)
   } finally { await vite.close() }
 })

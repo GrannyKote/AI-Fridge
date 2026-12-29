@@ -15,7 +15,31 @@ const methods = {
   voice:['Голос или текст', 'Два литра молока и полкило риса'],
 }
 
-export function RecognitionInput({groupId, initialMode, onResult, hasReceipt, attachedReceipt}) {
+function ReceiptPhoto({file,onFile}) {
+  const [preview,setPreview] = useState('')
+  useEffect(()=>{
+    if (!file) return
+    const url = URL.createObjectURL(file)
+    setPreview(url)
+    return ()=>URL.revokeObjectURL(url)
+  },[file])
+  return <>
+    <p>Снимите строки с названиями, количеством и ценами. QR-код не нужен. Закройте личные данные.</p>
+    {file ? <>
+      {preview && <img className="scan__preview" src={preview} alt="Выбранный чек перед отправкой" />}
+      <small>Убедитесь, что видны все строки и нет бликов.</small>
+    </> : <div className="scan__modes">
+      <label className="btn btn--ghost scan__pick">Снять чек
+        <input type="file" capture="environment" accept="image/jpeg,image/png,image/webp" onChange={onFile} />
+      </label>
+      <label className="btn btn--ghost scan__pick">Выбрать фото
+        <input type="file" accept="image/jpeg,image/png,image/webp" onChange={onFile} />
+      </label>
+    </div>}
+  </>
+}
+
+export function RecognitionInput({groupId, initialMode, onResult, hasReceipt, attachedReceipt, receiptOnly = false}) {
   const [mode,setMode] = useState(attachedReceipt ? 'product' : initialMode)
   const [text,setText] = useState('')
   const [file,setFile] = useState(null)
@@ -33,12 +57,20 @@ export function RecognitionInput({groupId, initialMode, onResult, hasReceipt, at
     }
   }, [])
   useEffect(() => {
+    if (receiptOnly) return
     let current = true
     request('/groups/' + groupId + '/recognition/status').then(status => {
       if (current) setAppearance(status?.appearance === true)
     }).catch(() => { if (current) setAppearance(false) })
     return () => { current = false }
-  },[groupId])
+  },[groupId,receiptOnly])
+
+  function selectFile(e) {
+    const next = e.target.files?.[0]
+    if (!next) return
+    try { validatePhoto(next); setFile(next); setError('') }
+    catch (err) { setError(err.message); setFile(null); e.target.value = '' }
+  }
 
   function changeMode(next) {
     stop.current?.()
@@ -79,14 +111,14 @@ export function RecognitionInput({groupId, initialMode, onResult, hasReceipt, at
     } finally { setBusy(false) }
   }
   return <fieldset disabled={busy} className="scan__input">
-    <legend>Получить данные</legend>
-    <div className="scan__modes">
+    <legend>{receiptOnly ? 'Бумажный кассовый чек' : 'Получить данные'}</legend>
+    {!receiptOnly && <div className="scan__modes">
       {Object.entries(methods).filter(([id]) => id !== 'appearance' || appearance).map(([id,[label]]) => (
         <button key={id} type="button" className="btn btn--ghost" aria-pressed={mode === id}
           disabled={(hasReceipt && id === 'qr') || (attachedReceipt && id === 'receipt')}
           onClick={() => { if (mode !== id) changeMode(id) }}>{label}</button>
       ))}
-    </div>
+    </div>}
     {attachedReceipt && <small>Чек уже привязан. Для другого чека завершите текущую проверку или вернитесь к списку без импорта.</small>}
     {mode === 'voice' ? <>
       <small>{voiceSupported() ? voiceNotice : 'Здесь нет распознавания речи. Введите товары текстом.'}</small>
@@ -101,31 +133,27 @@ export function RecognitionInput({groupId, initialMode, onResult, hasReceipt, at
       {mode === 'appearance' && <small>Снимите один продукт крупным планом. Проверьте предложенное название, количество и единицу укажите сами.</small>}
       {mode === 'barcode' && <small>EAN-8, EAN-13 или UPC-A. Для незнакомого кода укажите товар самостоятельно.</small>}
       {mode === 'expiry' && <small>Нужна пометка «Годен до» или EXP. Дату изготовления не используем.</small>}
-      <label className="field">
+      {mode === 'receipt' ? <ReceiptPhoto file={file} onFile={selectFile} /> : <label className="field">
         <span>Снять или выбрать фото</span>
         <input key={mode + Boolean(file)} type="file" accept="image/jpeg,image/png,image/webp"
-          onChange={e => {
-            const next = e.target.files?.[0]
-            if (!next) return
-            try { validatePhoto(next); setFile(next); setError('') }
-            catch (err) { setError(err.message); setFile(null); e.target.value = '' }
-          }} />
-      </label>
+          onChange={selectFile} />
+      </label>}
       <small>JPEG, PNG или WebP до 8 МиБ. {mode === 'appearance'
         ? 'Фото отправится на сервер после нажатия «Разобрать фото».'
-        : 'На сервер отправится только выбранное фото или текст после нажатия «Разобрать».'} Закройте личные данные.</small>
+        : mode === 'receipt' ? 'На сервер отправится только фото или текст после нажатия кнопки разбора.'
+        : 'На сервер отправится только выбранное фото или текст после нажатия «Разобрать». Закройте личные данные.'}</small>
       {file && <button type="button" className="btn btn--ghost" onClick={() => setFile(null)}>
         Убрать фото · {file.name}
       </button>}
     </>}
-    {!file && mode !== 'appearance' && <label className="field">
+    {!receiptOnly && !file && mode !== 'appearance' && <label className="field">
       <span>{mode === 'voice' ? 'Товары и количество' : 'Или введите текст'}</span>
       <textarea rows={3} className="field__input" value={text} maxLength={32000}
         disabled={speaking} placeholder={methods[mode][1]} onChange={e => setText(e.target.value)} />
     </label>}
     <FormAlert>{error}</FormAlert>
-    <button type="button" className="btn btn--ghost" onClick={parse} disabled={speaking || (!file && !text.trim())}>
-      {busy ? 'Проверяем…' : mode === 'voice' ? 'Разобрать заметку' : file || mode === 'appearance' ? 'Разобрать фото' : 'Разобрать текст'}
+    <button type="button" className={receiptOnly ? 'btn btn--primary' : 'btn btn--ghost'} onClick={parse} disabled={speaking || (!file && !text.trim())}>
+      {busy ? 'Проверяем…' : receiptOnly ? 'Распознать товары' : mode === 'voice' ? 'Разобрать заметку' : file || mode === 'appearance' ? 'Разобрать фото' : 'Разобрать текст'}
     </button>
   </fieldset>
 }

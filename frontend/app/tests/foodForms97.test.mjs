@@ -27,6 +27,7 @@ test('Сегодня: проверка фразы не сохраняет еду
       {value:{user:{id:7,groups:[{id:1}]}}},h(component,{groupId:1,userId:7,day,...props})))
     const home=render(FoodVoice)
     assert.match(home,/Голосом или текстом/)
+    assert.match(home,/Фото чека/)
     assert.doesNotMatch(home,/Слушаю|Съели ·|textarea/)
     const review=(phrase,meals=[meal])=>render(FoodReview,{draft:{
       ...parseFoodVoice(phrase),sources:foodSources(products,meals),day}})

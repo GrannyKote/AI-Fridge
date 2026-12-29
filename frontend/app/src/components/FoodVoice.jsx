@@ -7,7 +7,7 @@ import { foodSources } from '../lib/foodEntry.js'
 import { readyVoiceDraft } from '../lib/readyVoiceDraft.js'
 import { slots } from '../lib/servings.js'
 import { voiceNotice, voiceSupported, startVoice } from '../lib/voiceInput.js'
-import { MicIcon } from './icons.jsx'
+import { CameraIcon, MicIcon } from './icons.jsx'
 import { ReadyForm } from './Leftovers.jsx'
 import { ScanPanel } from './ScanPanel.jsx'
 import { FoodReview } from './FoodReview.jsx'
@@ -21,14 +21,16 @@ const examples = [
   'Выбросил 100 г сыра',
 ]
 
+async function purchaseOptions(groupId) {
+  const [products,places,units,categories] = await Promise.all([pantryApi.products(groupId),
+    pantryApi.places(),pantryApi.units(),pantryApi.categories()])
+  return {products,places,units,categories}
+}
+
 async function loadDraft(text,groupId,day) {
   const parsed = parseFoodVoice(text)
   if (parsed.intent === 'prepare') return {...parsed,initial:readyVoiceDraft(parsed.text)}
-  if (parsed.intent === 'buy') {
-    const [products,places,units,categories] = await Promise.all([pantryApi.products(groupId),
-      pantryApi.places(),pantryApi.units(),pantryApi.categories()])
-    return {...parsed,options:{products,places,units,categories}}
-  }
+  if (parsed.intent === 'buy') return {...parsed,options:await purchaseOptions(groupId)}
   const [products,meals] = await Promise.all([pantryApi.products(groupId),request('/groups/'+groupId+'/meals/leftovers')])
   const sources = foodSources(products,meals)
   if (!sources.length) throw Error('Пока нечего списать. Сначала добавьте продукты или готовое блюдо.')
@@ -126,6 +128,16 @@ export function FoodVoice({groupId,day,userId,onToast}) {
     catch(err) { setError(err.message) }
     finally { setBusy(false) }
   }
+  async function openReceipt() {
+    setBusy(true)
+    setError('')
+    try {
+      const options = await purchaseOptions(groupId)
+      setDraft({intent:'receipt',options})
+      setOpen(true)
+    } catch(err) { setError(err.message) }
+    finally { setBusy(false) }
+  }
   function close() {
     cancel.current?.()
     returnFocus.current = true
@@ -143,8 +155,11 @@ export function FoodVoice({groupId,day,userId,onToast}) {
     <section ref={panel} tabIndex={-1} className="today-block food-note" aria-label="Быстрая запись">
       {!open ? <div className="food-note__actions">
         <div><h2>Быстрая запись</h2><p>Что съели, купили, приготовили или выбросили?</p></div>
-        <button type="button" className="btn btn--primary" onClick={()=>setOpen(true)}>
+        <button type="button" className="btn btn--primary" disabled={busy} onClick={()=>{setError('');setOpen(true)}}>
           <MicIcon />Голосом или текстом</button>
+        <button type="button" className="btn btn--ghost" disabled={busy} onClick={openReceipt}>
+          <CameraIcon />{busy ? 'Открываем…' : 'Фото чека'}</button>
+        {error && <p role="alert">{error}</p>}
       </div> : !draft ? <>
         <label className="food-note__input">Что произошло сегодня?
           <textarea rows={3} maxLength={1500} ref={input} placeholder={examples[0]} value={text}
@@ -166,8 +181,13 @@ export function FoodVoice({groupId,day,userId,onToast}) {
           <button type="button" className="btn btn--ghost" onClick={close} disabled={busy}>Отмена</button>
         </div>
       </> : <>
-        <p ref={heading} tabIndex={-1}>Ваша фраза: «{text}»</p>
-        {draft.intent==='buy' ? <>
+        {draft.intent==='receipt' ? <h2 ref={heading} tabIndex={-1}>Товары с фото чека</h2> :
+          <p ref={heading} tabIndex={-1}>Ваша фраза: «{text}»</p>}
+        {draft.intent==='receipt' ? <>
+          <ScanPanel pantry receiptOnly groupId={groupId} {...draft.options}
+            onBusy={setBusy} onImported={()=>done('Товары из чека добавлены в кладовую.')} />
+          <button type="button" className="btn btn--ghost" disabled={busy} onClick={close}>Закрыть</button>
+        </> : draft.intent==='buy' ? <>
           <h3>Покупка в кладовую</h3>
           <p>План закупки не изменится. Для сверки с планом используйте «Покупки».</p>
           <ScanPanel pantry groupId={groupId} {...draft.options} initialItems={draft.items}
