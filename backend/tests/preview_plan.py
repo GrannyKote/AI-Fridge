@@ -67,6 +67,8 @@ if __name__ == "__main__":
                 seed(client, os.environ.pop("PREVIEW_PASSWORD"))
             if os.environ.get("PREVIEW_SERVE") == "1":
                 app.mount("/", StaticFiles(directory="../frontend/app/dist", html=True))
-                uvicorn.run(app, host="127.0.0.1", port=18437)
+                # Отдельный origin для проверки первого запуска без сброса
+                # настроек существующей вкладки, кэша или service worker.
+                uvicorn.run(app, host="127.0.0.1", port=int(os.environ.get("PREVIEW_PORT", "18437")))
         finally:
             cluster.cleanup()
