@@ -1,0 +1,108 @@
+"""Из backend: PYTHONPATH=. python -B tests/check_receipt_photo_postgres.py.
+
+Нужны pgserver, Pillow, DejaVu Sans Mono и локальный Tesseract с rus + eng.
+Фото создаётся в памяти, без QR, метаданных и подстановки текста вместо OCR.
+"""
+import secrets
+import unittest
+from io import BytesIO
+
+from fastapi.testclient import TestClient
+from PIL import Image, ImageDraw, ImageFont
+from sqlalchemy import func, select
+
+from check_planning_postgres import temporary_app
+
+
+def receipt_jpeg():
+    paper = Image.new("RGB", (920, 440), "#fffef8")
+    draw = ImageDraw.Draw(paper)
+    font = ImageFont.truetype("DejaVuSansMono.ttf", 44)
+    lines = ("КАССОВЫЙ ЧЕК", "Молоко 900 мл", "2 шт  х 89,90 = 179,80",
+             "Рис 0,3 кг 42,00", "ИТОГО 221,80")
+    for index, line in enumerate(lines):
+        draw.text((60, 36 + 72 * index), line, font=font, fill="#242424")
+    stream = BytesIO()
+    paper.save(stream, format="JPEG", quality=90)
+    return stream.getvalue()
+
+
+@unittest.skipUnless(__name__ == "__main__", "Только отдельный процесс с временным PostgreSQL")
+class ReceiptPhotoTest(unittest.TestCase):
+    def get(self, path):
+        result = self.client.get(path, headers=self.headers)
+        result.raise_for_status()
+        return result.json()
+
+    def recognize(self, photo):
+        result = self.client.post(self.group + "/recognition/receipt", headers=self.headers,
+                                  files={"file": ("photo.jpg", photo, "image/jpeg")})
+        self.assertEqual(result.status_code, 200, result.text[:500])
+        self.assertIn("no-store", result.headers["cache-control"])
+        draft = result.json()
+        self.assertEqual((draft["mode"], draft["source"]), ("receipt", "photo"))
+        self.assertIsNone(draft["code"])
+        self.assertIsNone(draft["receipt"])
+        self.assertRegex(draft["operation_id"], r"^receipt_[a-f0-9]{32}$")
+        self.assertCountEqual([(r["name"], r["quantity"], r["unit"], r["price"]) for r in draft["items"]],
+                              [("Молоко", 1800, "мл", 179.80), ("Рис", 0.3, "кг", 42)], draft["items"])
+        return draft
+
+    def test_photo_preview_confirm_and_repeat(self):
+        from app.database import SessionLocal
+        from app.models import PantryImport, UserGroupProduct
+
+        response = self.client.post("/api/auth/register", json={
+            "login": "photo" + secrets.token_hex(5), "password": secrets.token_urlsafe(18)})
+        response.raise_for_status()
+        user = response.json()
+        self.headers = {"Authorization": "Bearer " + user["token"]}
+        group_id = user["groups"][0]["id"]
+        self.group = f"/api/groups/{group_id}"
+        products = self.group + "/products"
+        actions = self.group + "/stock-actions"
+        units = {row["name"]: row["id"] for row in self.get("/api/units")}
+        categories = {"Молоко": "Молочные", "Рис": "Крупы и макароны"}
+
+        def counts():
+            with SessionLocal() as db:
+                return (db.scalar(select(func.count()).select_from(PantryImport).where(
+                            PantryImport.group_id == group_id)),
+                        db.scalar(select(func.count()).select_from(UserGroupProduct).where(
+                            UserGroupProduct.id_user_group == group_id)))
+
+        def confirm(preview, replayed):
+            items = [dict(name=r["name"], category=categories[r["name"]], quantity=r["quantity"],
+                          unit_id=units[r["unit"]], price=r["price"], best_before=None)
+                     for r in preview["items"]]
+            result = self.client.post(products + "/import", headers=self.headers, json={
+                "operation_id": preview["operation_id"], "items": items})
+            self.assertEqual(result.status_code, 200, result.text[:500])
+            self.assertEqual(result.json(), dict(added=2, replayed=replayed))
+
+        photo = receipt_jpeg()
+        draft = self.recognize(photo)
+        self.assertEqual(counts(), (0, 0))
+        self.assertEqual(self.get(products), [])
+        self.assertEqual(self.get(actions), [])
+
+        confirm(draft, False)
+        saved = self.get(products)
+        movements = self.get(actions)
+        self.assertEqual(counts(), (1, 2))
+        self.assertEqual(len(movements), 2)
+        self.assertCountEqual([(r["name"], r["remaining"], r["unit"], r["price"]) for r in saved],
+                              [("Молоко", 1800, "мл", 179.80), ("Рис", 0.3, "кг", 42)])
+
+        repeated = self.recognize(photo)
+        self.assertEqual(repeated["operation_id"], draft["operation_id"])
+        confirm(repeated, True)
+        self.assertEqual(counts(), (1, 2))
+        self.assertEqual(self.get(products), saved)
+        self.assertEqual(self.get(actions), movements)
+
+
+if __name__ == "__main__":
+    with temporary_app() as app, TestClient(app) as client:
+        ReceiptPhotoTest.client = client
+        unittest.main(verbosity=2)
