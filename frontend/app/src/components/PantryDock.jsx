@@ -25,6 +25,8 @@ export function PantryDock({ onAdd, tabs = TABS, addLabel = 'Добавить п
         <div className="dock__panel">
           {tabs === TABS && <div className="dock__brand"><LogoMark />ПродуктыДома</div>}
           <nav
+            id="app-navigation"
+            tabIndex={-1}
             className="tabbar"
             style={{ '--tabbar-cols': tabs.length }}
             aria-label="Основная навигация"

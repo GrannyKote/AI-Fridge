@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { newsApi, pantryApi, shoppingApi } from '../api/client.js'
 import { useAuth } from '../auth/useAuth.js'
 import { mergeMatchingProducts } from '../lib/pantry.js'
+import { usePageFocus } from '../lib/usePageFocus.js'
 import { dueReminder, readReminder, reminderKey, writeReminder } from '../lib/repeatReminder.js'
 import { notifyPurchaseChanged, usePurchaseChanged } from '../lib/purchaseEvents.js'
 import { CheckoutDialog } from './CheckoutDialog.jsx'
@@ -24,8 +25,9 @@ const titles = {
 
 export function AppHeader({ onToast }) {
   const { user } = useAuth()
-  const { pathname } = useLocation()
+  const pathname = useLocation().pathname.replace(/\/+$/, '') || '/'
   const title = titles[pathname]
+  const heading = usePageFocus(title)
   const navigate = useNavigate()
   const groupId = user.groups?.[0]?.id
   const showPlan = pathname === '/pantry' || pathname === '/forecast'
@@ -118,7 +120,8 @@ export function AppHeader({ onToast }) {
     <>
       <header className="app-header">
         <div className="topbar">
-          <h1 className="topbar__name">{title}</h1>
+          <h1 className="topbar__name" ref={heading} tabIndex={-1}>{title}</h1>
+          <a className="skip-nav" href="#app-navigation">К основной навигации</a>
 
           <div className="topbar__actions">
             <button

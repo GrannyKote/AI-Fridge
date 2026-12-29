@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { pantryApi } from '../api/client.js'
 import { useAuth } from '../auth/useAuth.js'
 import { AppHeader } from '../components/AppHeader.jsx'
 import { ConsumptionView } from '../components/ConsumptionView.jsx'
 import { ForecastCard } from '../components/ForecastCard.jsx'
 import { PantryDock } from '../components/PantryDock.jsx'
+import { PageState } from '../components/PageState.jsx'
 import { BarsIcon, ClockIcon, WarningIcon } from '../components/icons.jsx'
 import { mergeMatchingProducts, statusOf } from '../lib/pantry.js'
 import { usePurchaseChanged } from '../lib/purchaseEvents.js'
@@ -82,14 +84,13 @@ export default function ForecastPage() {
         <AppHeader onToast={setToast} />
 
         <main className="content">
-          <div className="segmented" role="tablist" aria-label="Тип прогноза">
+          <div className="segmented" role="group" aria-label="Раздел аналитики">
             {TABS.map((item) => (
               <button
                 key={item.key}
                 className={`segmented__item${tab === item.key ? ' is-active' : ''}`}
                 type="button"
-                role="tab"
-                aria-selected={tab === item.key}
+                aria-pressed={tab === item.key}
                 onClick={() => setTab(item.key)}
               >
                 {item.icon}
@@ -99,16 +100,11 @@ export default function ForecastPage() {
           </div>
 
           {tab === 'dates' && state === 'loading' && (
-            <p className="pantry__message">Считаем сроки...</p>
+            <PageState loading title="Считаем сроки…" />
           )}
 
           {tab === 'dates' && state === 'error' && (
-            <div className="pantry__message">
-              <p>{error}</p>
-              <button className="btn btn--ghost" type="button" onClick={() => load()}>
-                Повторить
-              </button>
-            </div>
+            <PageState title="Не удалось получить сроки" detail={error} onRetry={() => load()} />
           )}
 
           {state === 'ready' && tab === 'dates' && (
@@ -132,9 +128,9 @@ export default function ForecastPage() {
               </div>
 
               {products.length === 0 && (
-                <p className="pantry__message">
-                  Кладовая пуста — прогнозировать пока нечего.
-                </p>
+                <PageState title="Пока нет продуктов" detail="Добавьте первую партию, чтобы увидеть сроки хранения.">
+                  <Link className="btn btn--primary" to="/pantry?add=1">Добавить продукт</Link>
+                </PageState>
               )}
             </>
           )}

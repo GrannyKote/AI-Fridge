@@ -1,4 +1,4 @@
-import { TrashIcon, UtensilsIcon } from './icons.jsx'
+import { CheckIcon, TrashIcon, UtensilsIcon } from './icons.jsx'
 import { packageLabel } from '../lib/packages.js'
 import {
   badgeTextOf,
@@ -20,11 +20,14 @@ export function ProductCard({
   const status = statusOf(product)
   const name = displayProductName(product.name)
   const { emoji, tone } = categoryView(product.category, product.category_id ?? 0)
-  const subtitle = [product.storage_place, formatPrice(product.price)].filter(Boolean).join(' · ')
+  const subtitle = [product.storage_place, product.brand, packageLabel(product.package), formatPrice(product.price)]
+    .filter(Boolean).join(' · ')
+  const amount = product.needs_review ? 'Нужно сверить' : formatAmount(product)
 
   return (
     <article
-      className={`card${status === 'expired' ? ' card--expired' : ''}${selected ? ' card--selected' : ''}`}
+      className={`card card--${status}${selected ? ' card--selected' : ''}`}
+      aria-label={name}
     >
       <button
         className={`card__thumb card__thumb--${tone}${selected ? ' is-selected' : ''}`}
@@ -33,7 +36,7 @@ export function ProductCard({
         aria-label={selected ? `Снять выбор «${name}»` : `Выбрать «${name}»`}
         aria-pressed={selected}
       >
-        {emoji}
+        {selected ? <CheckIcon /> : emoji}
       </button>
 
       <div className="card__body">
@@ -43,19 +46,15 @@ export function ProductCard({
           disabled={actionsDisabled || !onEdit}
           onClick={() => onEdit?.(product)}
           aria-label={`Редактировать «${name}»`}
+          aria-describedby={`stock-${product.id}`}
         >
-          {name}
+          <span>{name}</span>
+          <span className="card__amount">{amount}</span>
         </button>
-        {(product.brand || product.package) && (
-          <p className="card__place">{[product.brand, packageLabel(product.package)].filter(Boolean).join(' · ')}</p>
-        )}
-        {subtitle && <p className="card__place">{subtitle}</p>}
-        <p className="card__meta">
-          <span>{product.needs_review ? 'Нужно сверить' : formatAmount(product)}</span>
-          <span className="card__dot" aria-hidden="true">
-            ·
-          </span>
+        <p className="card__meta" id={`stock-${product.id}`}>
+          <span className="sr-only">{amount}</span>
           <span className={`card__badge card__badge--${status}`}>{badgeTextOf(product)}</span>
+          {subtitle && <span className="card__place">{subtitle}</span>}
         </p>
       </div>
 
@@ -66,6 +65,7 @@ export function ProductCard({
           disabled={actionsDisabled}
           onClick={() => onAction(product, 'use')}
           aria-label={`Использовать «${name}»`}
+          title="Использовать"
         >
           <UtensilsIcon />
         </button>
@@ -75,6 +75,7 @@ export function ProductCard({
           disabled={actionsDisabled}
           onClick={() => onAction(product, 'delete')}
           aria-label={`Удалить «${name}»`}
+          title="Списать или удалить"
         >
           <TrashIcon />
         </button>

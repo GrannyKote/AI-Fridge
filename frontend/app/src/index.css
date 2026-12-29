@@ -108,6 +108,26 @@ svg {
   outline-offset: 2px;
 }
 
+.sr-only,
+.skip-nav:not(:focus) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.skip-nav:focus {
+  display: inline-flex;
+  align-items: center;
+  padding-inline: var(--space-lg);
+  min-height: var(--target);
+  outline-offset: -3px;
+}
+
 /* ---------- Поля формы ---------- */
 
 .form {

@@ -3,6 +3,7 @@ import { pantryApi } from '../api/client.js'
 import { categoryView, displayProductName, formatNumber } from '../lib/pantry.js'
 import { useHorizontalScroll } from '../lib/useHorizontalScroll.js'
 import { SparkIcon } from './icons.jsx'
+import { PageState } from './PageState.jsx'
 
 const PERIODS = [
   { key: 'day', title: 'День', accusative: 'день' },
@@ -49,6 +50,7 @@ function Chips({ items, value, onSelect, label }) {
             item.key === value ? ' is-active' : ''
           }`}
           type="button"
+          aria-pressed={value === item.key}
           onClick={() => onSelect(item.key)}
         >
           {item.title}
@@ -166,21 +168,15 @@ export function ConsumptionView({ groupId, refreshKey }) {
         <Chips items={KINDS} value={kind} onSelect={setKind} label="Тип списания" />
       </div>
 
-      {state === 'loading' && <p className="pantry__message">Считаем расход...</p>}
+      {state === 'loading' && <PageState loading title="Считаем расход…" />}
 
       {state === 'error' && (
-        <div className="pantry__message">
-          <p>{error}</p>
-          <button className="btn btn--ghost" type="button" onClick={load}>
-            Повторить
-          </button>
-        </div>
+        <PageState title="Не удалось загрузить расход" detail={error} onRetry={load} />
       )}
 
       {state === 'ready' && products.length === 0 && (
-        <p className="pantry__message">
-          За выбранный период записей нет — отмечайте съеденные и испорченные продукты в кладовой.
-        </p>
+        <PageState title="За выбранный период записей нет"
+          detail="Выберите другой период или отметьте расход продуктов в кладовой." />
       )}
 
       {state === 'ready' && products.length > 0 && (
@@ -204,11 +200,13 @@ export function ConsumptionView({ groupId, refreshKey }) {
                   <span className="usage__values">
                     {category.consumed > 0 && (
                       <span className="usage__value">
+                        <span className="sr-only">Употреблено: </span>
                         {amount(category.consumed, category.unit)}
                       </span>
                     )}
                     {category.wasted > 0 && (
                       <span className="usage__value usage__value--waste">
+                        <span className="sr-only">Списано: </span>
                         {amount(category.wasted, category.unit)}
                       </span>
                     )}

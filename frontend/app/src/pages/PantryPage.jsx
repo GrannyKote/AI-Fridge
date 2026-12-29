@@ -9,6 +9,7 @@ import { AppHeader } from '../components/AppHeader.jsx'
 import { BulkConsumeDialog } from '../components/BulkConsumeDialog.jsx'
 import { ConsumeDialog } from '../components/ConsumeDialog.jsx'
 import { PantryDock } from '../components/PantryDock.jsx'
+import { PageState } from '../components/PageState.jsx'
 import { ProductCard } from '../components/ProductCard.jsx'
 import { BulkWasteDialog } from '../components/BulkWasteDialog.jsx'
 import { WasteDialog } from '../components/WasteDialog.jsx'
@@ -125,6 +126,14 @@ export default function PantryPage() {
   const visible = useMemo(() => filteredProducts(products, {
     query, category:activeCategory, place:activePlace,
   }), [products, query, activeCategory, activePlace])
+
+  function resetFilters() {
+    setQuery(clearFilters.query)
+    setActiveCategory(clearFilters.category)
+    setActivePlace(clearFilters.place)
+    categoryChipsRef.current?.scrollTo({ left: 0 })
+    placeChipsRef.current?.scrollTo({ left: 0 })
+  }
 
   async function refreshCategories() {
     try {
@@ -351,137 +360,131 @@ export default function PantryPage() {
   }
 
   return (
-    <div className="pantry pantry--list">
+    <div className="pantry pantry--list pantry--stock">
       <div className="pantry__app">
         <AppHeader onToast={setToast} />
 
         <main className="content">
-          <section className="stats" aria-label="Сводка по кладовой">
-            <article className="stat">
-              <p className="stat__value">{stats.total}</p>
-              <p className="stat__label">Продуктов</p>
-            </article>
-            <article className="stat">
-              <p className="stat__value stat__value--warning">{stats.soon}</p>
-              <p className="stat__label">Истекает</p>
-            </article>
-            <article className="stat">
-              <p className="stat__value stat__value--danger">{stats.expired}</p>
-              <p className="stat__label">Просрочено</p>
-            </article>
-          </section>
+          {state === 'ready' && products.length > 0 && <>
+            <section className="stats" aria-label="Сводка по кладовой">
+              <article className="stat">
+                <p className="stat__value">{stats.total}</p>
+                <p className="stat__label">Позиций</p>
+              </article>
+              <article className="stat">
+                <p className="stat__value stat__value--warning">{stats.soon}</p>
+                <p className="stat__label">Истекает</p>
+              </article>
+              <article className="stat">
+                <p className="stat__value stat__value--danger">{stats.expired}</p>
+                <p className="stat__label">Просрочено</p>
+              </article>
+            </section>
 
-          <form className="search" role="search" onSubmit={(event) => event.preventDefault()}>
-            <SearchIcon className="search__icon" />
-            <input
-              className="search__input"
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Поиск продукта..."
-              autoComplete="off"
-              aria-label="Поиск продукта"
-            />
-            <button className="btn btn--primary search__add" type="button"
-              aria-label="Добавить продукт" onClick={() => setAddOpen(true)}>
-              <PlusIcon />
-            </button>
-          </form>
-
-          {state === 'ready' && !products.length &&
-            <Link className="btn btn--ghost" to="/menu">Начать с меню</Link>}
-          {groupId && <StockHistory groupId={groupId} key={groupId} products={products} />}
-          <div className="filters">
-            {(query || activeCategory !== 'all' || activePlace !== 'all') &&
-              <button type="button" className="chip" onClick={() => {
-                setQuery(clearFilters.query)
-                setActiveCategory(clearFilters.category)
-                setActivePlace(clearFilters.place)
-                categoryChipsRef.current?.scrollTo({left:0})
-                placeChipsRef.current?.scrollTo({left:0})
-              }}>Сбросить поиск и фильтры</button>}
-            <nav className="chips" aria-label="Категории" ref={categoryChipsRef}>
-              <button
-                className={`chip${activeCategory === 'all' ? ' is-active' : ''}`}
-                type="button"
-                onClick={() => setActiveCategory('all')}
-              >
-                Все
+            <form className="search" role="search" onSubmit={(event) => event.preventDefault()}>
+              <SearchIcon className="search__icon" />
+              <input
+                className="search__input"
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Поиск продукта..."
+                autoComplete="off"
+                aria-label="Поиск продукта"
+              />
+              <button className="btn btn--primary search__add" type="button"
+                aria-label="Добавить продукт" title="Добавить продукт" onClick={() => setAddOpen(true)}>
+                <PlusIcon />
+                <span>Добавить продукт</span>
               </button>
-              {categories.map((category) => (
-                <button
-                  key={category.id}
-                  className={`chip${activeCategory === category.id ? ' is-active' : ''}`}
-                  type="button"
-                  onClick={() =>
-                    setActiveCategory((current) => (current === category.id ? 'all' : category.id))
-                  }
-                >
-                  {category.name}
-                </button>
-              ))}
-            </nav>
+            </form>
 
-            <nav className="chips" aria-label="Места хранения" ref={placeChipsRef}>
-              <button
-                className={`chip${activePlace === 'all' && selectedIds.size === 0 ? ' is-active' : ''}`}
-                type="button"
-                onClick={() => {
-                  if (selectedIds.size > 0) {
-                    clearSelection()
-                    return
-                  }
-                  setActivePlace('all')
-                }}
-              >
-                {selectedIds.size > 0 ? 'Снять выбор' : 'Все'}
-              </button>
-              {places.map((place) => (
+            <div className="filters">
+              {visible.length > 0 && (query || activeCategory !== 'all' || activePlace !== 'all') &&
+                <button type="button" className="chip" onClick={resetFilters}>Сбросить поиск и фильтры</button>}
+              <nav className="chips" aria-label="Категории" ref={categoryChipsRef}>
                 <button
-                  key={place.id}
-                  className={`chip${
-                    selectedIds.size === 0 && activePlace === place.id ? ' is-active' : ''
-                  }${selectedIds.size > 0 ? ' chip--move' : ''}`}
+                  className={`chip${activeCategory === 'all' ? ' is-active' : ''}`}
+                  aria-pressed={activeCategory === 'all'}
                   type="button"
-                  disabled={moving}
-                  onClick={() => handlePlaceFilter(place.id)}
+                  onClick={() => setActiveCategory('all')}
                 >
-                  {place.name}
+                  Все
                 </button>
-              ))}
-            </nav>
-          </div>
+                {categories.map((category) => (
+                  <button
+                    key={category.id}
+                    className={`chip${activeCategory === category.id ? ' is-active' : ''}`}
+                    aria-pressed={activeCategory === category.id}
+                    type="button"
+                    onClick={() =>
+                      setActiveCategory((current) => (current === category.id ? 'all' : category.id))
+                    }
+                  >
+                    {category.name}
+                  </button>
+                ))}
+              </nav>
 
-          {selectedIds.size > 0 && (
-            <div className="selection">
-              <p className="selection-hint" role="status">
-                Выбрано: {selectedIds.size}. Нажмите место хранения, чтобы перенести.
-              </p>
-              {multiSelected && (
-                <div className="selection__actions">
-                  <button className="btn btn--ghost" type="button" onClick={startBulkConsume}
-                    aria-label={`Употребить выбранные, ${selectedIds.size}`}>Употребить</button>
-                  <button className="btn btn--ghost" type="button" onClick={startBulkWaste}
-                    aria-label={`Списать выбранные, ${selectedIds.size}`}>Списать</button>
-                </div>
-              )}
+              <nav className="chips" aria-label="Места хранения" ref={placeChipsRef}>
+                <button
+                  className={`chip${activePlace === 'all' && selectedIds.size === 0 ? ' is-active' : ''}`}
+                  aria-pressed={selectedIds.size ? undefined : activePlace === 'all'}
+                  type="button"
+                  onClick={() => {
+                    if (selectedIds.size > 0) {
+                      clearSelection()
+                      return
+                    }
+                    setActivePlace('all')
+                  }}
+                >
+                  {selectedIds.size > 0 ? 'Снять выбор' : 'Все'}
+                </button>
+                {places.map((place) => (
+                  <button
+                    key={place.id}
+                    className={`chip${
+                      selectedIds.size === 0 && activePlace === place.id ? ' is-active' : ''
+                    }${selectedIds.size > 0 ? ' chip--move' : ''}`}
+                    type="button"
+                    disabled={moving}
+                    aria-pressed={selectedIds.size ? undefined : activePlace === place.id}
+                    aria-label={selectedIds.size ? `Перенести выбранные: ${place.name}` : undefined}
+                    onClick={() => handlePlaceFilter(place.id)}
+                  >
+                    {place.name}
+                  </button>
+                ))}
+              </nav>
             </div>
-          )}
 
-          {state === 'loading' && <p className="pantry__message">Загружаем кладовую...</p>}
+            {selectedIds.size > 0 && (
+              <div className="selection">
+                <p className="selection-hint" role="status">
+                  Выбрано: {selectedIds.size}. Нажмите место хранения, чтобы перенести.
+                </p>
+                {multiSelected && (
+                  <div className="selection__actions">
+                    <button className="btn btn--ghost" type="button" onClick={startBulkConsume}
+                      aria-label={`Употребить выбранные, ${selectedIds.size}`}>Употребить</button>
+                    <button className="btn btn--ghost" type="button" onClick={startBulkWaste}
+                      aria-label={`Списать выбранные, ${selectedIds.size}`}>Списать</button>
+                  </div>
+                )}
+              </div>
+            )}
+
+          </>}
+          {state === 'loading' && <PageState loading title="Загружаем кладовую…" />}
 
           {state === 'error' && (
-            <div className="pantry__message">
-              <p>{error}</p>
-              <button className="btn btn--ghost" type="button" onClick={() => load()}>
-                Повторить
-              </button>
-            </div>
+            <PageState title="Кладовая не загрузилась" detail={error} onRetry={() => load()} />
           )}
 
           {state === 'ready' && (
             <>
-              <div className="groups">
+              {visible.length > 0 && <div className="groups">
                 {GROUPS.map((group) => {
                   const items = visible.filter((product) => statusOf(product) === group.key)
 
@@ -511,15 +514,22 @@ export default function PantryPage() {
                     </section>
                   )
                 })}
-              </div>
-
-              {visible.length === 0 && (
-                <p className="pantry__message">
-                  {products.length === 0
-                    ? 'Кладовая пуста. Добавьте первый продукт.'
-                    : 'Ничего не нашлось. Попробуйте другой запрос.'}
-                </p>
+              </div>}
+              {products.length === 0 ? (
+                <PageState title="Кладовая пуста" detail="Добавьте первый продукт или составьте меню и список покупок.">
+                  <button type="button" className="btn btn--primary" onClick={() => setAddOpen(true)}>
+                    <PlusIcon />Добавить продукт
+                  </button>
+                  <Link className="btn btn--ghost" to="/menu">Начать с меню</Link>
+                </PageState>
+              ) : visible.length === 0 && (
+                <PageState title="Ничего не нашлось" detail="Измените запрос или сбросьте фильтры.">
+                  <button className="btn btn--ghost" type="button" onClick={resetFilters}>
+                    Сбросить поиск и фильтры
+                  </button>
+                </PageState>
               )}
+              <StockHistory groupId={groupId} key={groupId} products={products} />
             </>
           )}
         </main>
