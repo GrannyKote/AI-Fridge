@@ -8,6 +8,7 @@ from PIL import Image, ImageOps
 
 from . import appearance
 from .recognition import Unreadable
+from .receipt_photo import prepare_receipt
 
 
 MAX_BYTES = 8 * 1024 * 1024
@@ -87,6 +88,8 @@ def read_image(mode, data):
                 raise Unreadable("Нет уверенного совпадения. Снимите один фрукт или овощ крупнее.")
             return candidate
         image = _decode(data)
+        if mode == "receipt":
+            image = prepare_receipt(image)
         return _codes(image, mode) if mode in ("qr", "barcode") else _ocr(image)
     finally:
         _SLOTS.release()
