@@ -33,8 +33,8 @@ export default defineConfig({
         scope: '/',
         display: 'standalone',
         orientation: 'portrait',
-        background_color: '#0b0c0b',
-        theme_color: '#0b0c0b',
+        background_color: '#ffffff',
+        theme_color: '#ffffff',
         categories: ['food', 'lifestyle', 'productivity'],
         icons: [
           { src: 'pwa-64x64.png', sizes: '64x64', type: 'image/png' },

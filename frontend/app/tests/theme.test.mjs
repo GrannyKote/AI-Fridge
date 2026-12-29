@@ -1,7 +1,27 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { resolveTheme } from '../src/theme/themeStore.js'
+import { readTheme, resolveTheme, writeTheme } from '../src/theme/themeStore.js'
+
+test('Без настройки фон белый даже на тёмном устройстве; явный выбор запоминается', t => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'localStorage', original)
+    else delete globalThis.localStorage
+  })
+  const storage = new Map()
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
+  })
+  assert.equal(resolveTheme(readTheme(), false), 'light')
+  for (const theme of ['dark', 'system', 'light']) {
+    writeTheme(theme)
+    assert.equal(readTheme(), theme)
+  }
+  Object.defineProperty(globalThis, 'localStorage', { get() { throw Error('Недоступно') } })
+  assert.equal(readTheme(), 'light')
+})
 
 test('Настройки: явная тема важнее системной, автоматическая повторяет выбор устройства', () => {
   assert.equal(resolveTheme('dark', true), 'dark')
@@ -24,8 +44,9 @@ function colors(rule) {
 
 test('Дневная и ночная темы: контраст основного, вторичного и статусного текста не ниже 4,5:1', () => {
   const css = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8')
-  const dark = colors(css.match(/:root\s*\{([^}]+)\}/)[1])
-  const light = { ...dark, ...colors(css.match(/html\[data-theme='light'\]\s*\{([^}]+)\}/)[1]) }
+  const light = colors(css.match(/:root\s*\{([^}]+)\}/)[1])
+  const dark = { ...light, ...colors(css.match(/html\[data-theme='dark'\]\s*\{([^}]+)\}/)[1]) }
+  assert.equal(light.bg, '#ffffff')
   for (const palette of [dark, light]) {
     const checkPair = (foreground, background) => {
       const a = brightness(palette[foreground])
