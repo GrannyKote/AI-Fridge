@@ -10,6 +10,7 @@ from fastapi import APIRouter, Request
 from ..admin_access import admin_guard
 from ..config import settings
 from ..services import push
+from ..services.receipt_metrics import metrics
 
 router = APIRouter(prefix="/api/admin", dependencies=[admin_guard])
 POLICY = {"service_health": ("health", None, "operator")}
@@ -59,4 +60,5 @@ def health_summary(request: Request):
 
 @router.get("/health")
 def service_health(request: Request):
-    return {**health_summary(request), **request.app.state.error_alerts.snapshot()}
+    return {**health_summary(request), **request.app.state.error_alerts.snapshot(),
+            "receipts": metrics.snapshot()}

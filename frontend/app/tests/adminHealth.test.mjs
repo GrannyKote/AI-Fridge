@@ -30,6 +30,12 @@ test('Мониторинг разделяет задачи, настройки �
     assert.match(html, /Ошибка/)
     assert.match(html, /999 999\+/)
     assert.doesNotMatch(html, /private|456|доставлено/i)
+    const quality=render({receipts:{since:at,photo:{attempts:0},pdf:{attempts:3,drafts:2,failed:1,
+      complete:4,rows:8,balanced:0,comparable:0,raw:'private'}}})
+    assert.match(quality,/Пока не загружали/)
+    assert.match(quality,/2 из 3 \(67%\)/)
+    assert.match(quality,/4 из 8 \(50%\)/)
+    assert.doesNotMatch(quality,/private|NaN|Infinity|0 из 0/)
   } finally {
     await vite.close()
   }

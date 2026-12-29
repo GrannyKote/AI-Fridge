@@ -13,6 +13,7 @@ from ..services.recognition import Unreadable, preview
 from ..services.recognition_image import MAX_BYTES, Unavailable, Unsupported, read_image
 from ..services.receipt_pdf import read_pdf
 from ..services.receipt_dictionary import base_names, suggest_name
+from ..services.receipt_metrics import metrics
 
 
 router = APIRouter(prefix="/api/groups/{group_id}/recognition", tags=["recognition"],
@@ -76,6 +77,8 @@ async def recognize(mode: Literal["qr", "barcode", "receipt", "expiry", "product
                 raise HTTPException(415, "PDF можно выбрать только для кассового чека.")
             if is_pdf and not data.startswith(b"%PDF-"):
                 raise HTTPException(415, "Выберите читаемый PDF с чеком.")
+    measured = ("pdf" if is_pdf else "photo") if mode == "receipt" and file else None
+    completed = None
     try:
         if is_pdf:
             text = await run_in_threadpool(read_pdf, data)
@@ -96,10 +99,14 @@ async def recognize(mode: Literal["qr", "barcode", "receipt", "expiry", "product
             draft["source"] = "pdf"
         elif region:
             draft["warning"] = "Прочитана только выделенная часть. Проверьте, не пропущены ли товары и итог."
+        completed = draft
     except Unsupported as exc:
         raise HTTPException(415, str(exc)) from exc
     except Unreadable as exc:
         raise HTTPException(422, str(exc)) from exc
     except Unavailable as exc:
         raise HTTPException(503, str(exc)) from exc
+    finally:
+        if measured:
+            metrics.record(measured, completed)
     return JSONResponse(draft, headers={"Cache-Control": "no-store"})

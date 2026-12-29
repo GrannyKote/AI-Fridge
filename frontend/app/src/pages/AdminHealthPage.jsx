@@ -22,6 +22,31 @@ function count(value) {
   return Number.isSafeInteger(value) && value >= 0 ? value : missing
 }
 
+function ratio(a,b) {
+  if (count(a) === missing || count(b) === missing || b === 0 || a > b) return missing
+  return a + ' из ' + b + ' (' + Math.round(a/b*100) + '%)'
+}
+
+function ReceiptHealth({receipts}) {
+  return <section>
+    <h2>Распознавание чеков</h2>
+    <p>Текущий процесс API с {time(receipts.since)}. Учитываются запуски распознавания файлов, включая повторы.</p>
+    {[['photo','Фотографии'],['pdf','Документы PDF']].map(([key,title])=>{
+      const stats=receipts[key] || {}
+      return <div key={key}>
+        <h3>{title}</h3>
+        {stats.attempts===0 ? <p>Пока не загружали</p> : <dl>
+          <div><dt>Сформирован черновик</dt><dd>{ratio(stats.drafts,stats.attempts)}</dd></div>
+          <div><dt>Не удалось разобрать</dt><dd>{count(stats.failed)}</dd></div>
+          <div><dt>Строки с количеством, единицей и ценой</dt><dd>{ratio(stats.complete,stats.rows)}</dd></div>
+          <div><dt>Сумма совпала с итогом</dt><dd>{ratio(stats.balanced,stats.comparable)}</dd></div>
+        </dl>}
+      </div>
+    })}
+    <p>Суммы сравниваем только при наличии итога и всех цен. Заполненность строк и совпадение сумм не подтверждают точность распознавания.</p>
+  </section>
+}
+
 function Result({ title, item }) {
   const failed = item?.status === 'failed'
   const known = failed || item?.status === 'ok'
@@ -61,6 +86,7 @@ export function HealthReport({ data }) {
       </dl>
       <p>Приём провайдером не подтверждает доставку на устройство.</p>
     </section>
+    {data.receipts && <ReceiptHealth receipts={data.receipts} />}
     <section>
       <h2>Ошибки по категориям</h2>
       <p>Только текущий процесс API. Начало отсчёта: {time(data.errors_since)}.</p>

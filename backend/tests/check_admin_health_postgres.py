@@ -49,7 +49,8 @@ class HealthTest(unittest.TestCase):
                 data = response.json()
                 self.assertEqual(data["api"], "ok")
                 self.assertEqual(set(data), {"api", "checked_at", "backup", "restore", "push",
-                    "push_enabled", "push_send_enabled", "errors", "errors_since"})
+                    "push_enabled", "push_send_enabled", "errors", "errors_since", "receipts"})
+                self.assertEqual(set(data["receipts"]), {"photo", "pdf", "since"})
                 self.assertTrue(all(data[key] is None for key in ("backup", "restore", "push")))
 
     def test_receipts(self):
