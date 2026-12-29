@@ -1,3 +1,13 @@
+export function mealScreen(draft, catalogOpen, start, end) {
+  if (draft) return 'editor'
+  if (catalogOpen && start && end && start <= end) return 'catalog'
+  return 'calendar'
+}
+
+export function canSaveMeal(draft, saving, preparingPhoto) {
+  return !saving && !preparingPhoto && Boolean(draft?.name.trim())
+}
+
 export function recipeCopy(recipe, planned_at) {
   const {name, portions, base_portions, ingredients, photo, instructions, template_id} = recipe
   return {name, portions, base_portions, planned_at, photo, instructions, template_id,

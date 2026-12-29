@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { mealsApi, shoppingApi } from '../api/client.js'
 import { RecipeSchedule } from './RecipeSchedule.jsx'
 import { DishCatalog } from './DishCatalog.jsx'
@@ -8,7 +8,7 @@ import { DraftChoice } from './DraftChoice.jsx'
 import { MealWeek } from './MealWeek.jsx'
 import { CookingHistory } from './CookingHistory.jsx'
 import { MealExtras } from './MealExtras.jsx'
-import { mealPayload, recipeCopy } from '../lib/mealEditor.js'
+import { canSaveMeal, mealPayload, mealScreen, recipeCopy } from '../lib/mealEditor.js'
 import { selectedMeals } from '../lib/calendarDays.js'
 import { recipeText } from '../lib/recipeText.js'
 import { Replenishment } from './Replenishment.jsx'
@@ -189,6 +189,14 @@ function CalendarEditor({ groupId, onAdd, storageKey, defaultOpen = false, initi
   const [savedDraft, setSavedDraft] = useState(() => readDraft(storageKey))
   const [storageError, setStorageError] = useState(false)
   const [catalogOpen, setCatalogOpen] = useState(initialCatalogOpen)
+  const [photoBusy, setPhotoBusy] = useState(false)
+  const screen = mealScreen(draft,catalogOpen,start,end)
+  const editor = useRef(null)
+  useLayoutEffect(() => {
+    if (screen !== 'editor') return
+    editor.current.focus({preventScroll:true})
+    editor.current.scrollIntoView({block:'start'})
+  }, [screen])
   function setDraft(value) {
     if (typeof value === 'function' && !currentDraft.current) return
     const next = typeof value === 'function' ? value(currentDraft.current) : value
@@ -228,6 +236,7 @@ function CalendarEditor({ groupId, onAdd, storageKey, defaultOpen = false, initi
   }, [open, groupId, start, end, revision])
 
   async function submit(row, cancel = false) {
+    if (!cancel && !canSaveMeal(row,busy,photoBusy)) return
     setBusy(true)
     setError('')
     try {
@@ -250,6 +259,14 @@ function CalendarEditor({ groupId, onAdd, storageKey, defaultOpen = false, initi
 
   return <details id="meal-plan" className="meals" open={open} onToggle={e => setOpen(e.currentTarget.open)}>
     <summary>План блюд</summary>
+    {screen === 'catalog' && <DishCatalog key={groupId}
+      groupId={groupId} day={selected || start} onClose={() => setCatalogOpen(false)}
+      onChoose={row => {
+        if (savedDraft && !window.confirm('Заменить незавершённый черновик блюдом из каталога?')) return
+        setDraft(row)
+        setCatalogOpen(false)
+      }} />}
+    {screen === 'calendar' && <>
     <p>Добавьте блюда на выбранные дни. В сводке уточните остатки и перенесите недостающее в покупки.</p>
     <div className="meals-range">
       <label>С<input type="date" value={start} onChange={e => range(e.target.value,end)} /></label>
@@ -260,16 +277,18 @@ function CalendarEditor({ groupId, onAdd, storageKey, defaultOpen = false, initi
       selected={selected} rows={rows} onSelect={selectDay} onRange={range} />}
     {open && !draft && start && end && start <= end && <CookingHistory groupId={groupId}
       start={selected || start} end={selected || end} revision={revision} />}
-    {error && <p role="alert">{error} <button onClick={() => {
+    </>}
+    {error && <p role="alert">{error} <button disabled={photoBusy || busy} onClick={() => {
       edit(null); setError(''); refresh(v => v + 1)
     }}>Обновить</button></p>}
     {storageError && <p role="alert">Не удалось обновить черновик на устройстве.</p>}
-    {draft ? <form onSubmit={e => { e.preventDefault(); submit(draft) }}>
+    {draft ? <form ref={editor} tabIndex={-1} aria-label="Редактор блюда" style={{scrollMarginTop:'16px'}}
+      onSubmit={e => { e.preventDefault(); submit(draft) }}>
       {!draft.id && <RecipeImport locked={!!draft.ingredients?.length}
         text={draft.importText || ''} setText={importText => setDraft({...draft, importText})}
         onApply={({ingredients, base_portions}) => setDraft({...draft, ingredients, base_portions})} />}
       {!draft.id && recipes.length > 0 && <label>Из моих рецептов
-        <select value="" onChange={e => {
+        <select disabled={busy || photoBusy} value="" onChange={e => {
           const r = recipes.find(x => x.meal_id === Number(e.target.value))
           if (r && (!savedDraft || window.confirm('Заменить текущий черновик копией рецепта?')))
             setDraft(recipeCopy(r,draft.planned_at))
@@ -304,22 +323,20 @@ function CalendarEditor({ groupId, onAdd, storageKey, defaultOpen = false, initi
       <div><button type="button" onClick={() => setDraft({...draft,
         base_portions:draft.base_portions || draft.portions,
         ingredients:[...(draft.ingredients || []), {name:'', amount:'', unit:'г'}]})}>Добавить ингредиент</button></div>
-      <MealExtras groupId={groupId} draft={draft} setDraft={setDraft} />
+      <MealExtras groupId={groupId} draft={draft} setDraft={setDraft}
+        busy={photoBusy} setBusy={setPhotoBusy} saving={busy} />
       {!!draft.ingredients?.length && !recipes.some(r => r.meal_id === draft.id) &&
         <label><input type="checkbox" checked={!!draft.save_recipe}
           onChange={e => setDraft({...draft, save_recipe:e.target.checked})} />Сохранить как новый рецепт</label>}
-      <button disabled={busy || !draft.name.trim()}>Сохранить</button>
+      <button disabled={!canSaveMeal(draft,busy,photoBusy)}>{photoBusy ? 'Обработка фото…' : 'Сохранить'}</button>
       {savedDraft && !storageError && <small>Черновик сохранён на этом устройстве</small>}
-      <button disabled={busy} type="button" onClick={() => edit(null)}>Назад</button>
-      {savedDraft && <button disabled={busy} type="button" onClick={() => setDraft(null)}>Удалить черновик</button>}
+      <button disabled={busy || photoBusy} type="button" onClick={() => edit(null)}>Назад</button>
+      {savedDraft && <button disabled={busy || photoBusy} type="button" onClick={() => setDraft(null)}>Удалить черновик</button>}
     </form> : <>
       {savedDraft ? <DraftChoice saved={savedDraft} onResume={() => {
         edit(savedDraft); setCatalogOpen(false)
       }} onDiscard={() => setDraft(null)} /> : <>
-      {catalogOpen && start && end && start <= end && <DishCatalog key={groupId}
-        groupId={groupId} day={selected || start} onClose={() => setCatalogOpen(false)}
-        onChoose={row => { setDraft(row); setCatalogOpen(false) }} />}
-      {!catalogOpen && <button disabled={busy || !start || !end || start > end}
+      {screen === 'calendar' && <button disabled={busy || !start || !end || start > end}
         onClick={() => setCatalogOpen(true)}>Выбрать из каталога</button>}
       <button disabled={busy || !start || !end || start > end}
         onClick={() => {setCatalogOpen(false); edit({name:'', planned_at:(selected || start)+'T18:00', portions:2})}}>Добавить вручную</button>

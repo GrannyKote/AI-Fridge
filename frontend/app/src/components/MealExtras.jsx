@@ -18,10 +18,9 @@ async function thumbnail(file) {
   } finally { bitmap.close() }
 }
 
-export function MealExtras({groupId,draft,setDraft}) {
+export function MealExtras({groupId,draft,setDraft,busy,setBusy,saving}) {
   const [stock, setStock] = useState([])
   const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
   const active = useRef(false)
   useEffect(() => {
     let live = true
@@ -33,7 +32,7 @@ export function MealExtras({groupId,draft,setDraft}) {
   async function pick(event) {
     const [file] = event.target.files
     event.target.value = ''
-    if (!file) return
+    if (!file || busy || saving) return
     setBusy(true)
     setError('')
     try {
@@ -41,7 +40,7 @@ export function MealExtras({groupId,draft,setDraft}) {
       if (active.current) setDraft(current => current && ({...current,photo}))
     } catch (e) {
       setError(e.name === 'Error' ? e.message : 'Не удалось открыть изображение.')
-    } finally { setBusy(false) }
+    } finally { if (active.current) setBusy(false) }
   }
   const suggestions = (draft.ingredients || []).flatMap((item,index) =>
     ingredientOptions(item,stock || [],draft.planned_at?.slice(0,10)).map(option => ({...option,index,item})))
@@ -58,12 +57,12 @@ export function MealExtras({groupId,draft,setDraft}) {
     <details><summary>Фото и приготовление{draft.photo || draft.instructions ? ' · добавлено' : ''}</summary>
       <label>Как приготовить<textarea rows="5" maxLength={4000} value={draft.instructions || ''}
         onChange={e => setDraft({...draft,instructions:e.target.value})} /></label>
-      <label>Фото для семьи (до 8 МБ)<input type="file" disabled={busy}
+      <label>Фото для семьи (до 8 МБ)<input type="file" disabled={busy || saving}
         accept="image/jpeg,image/png,image/webp" onChange={pick} /></label>
       {busy && <p role="status">Уменьшаем фото…</p>}
       {error && <p role="alert">{error}</p>}
       {draft.photo && <><img src={draft.photo} alt="Фото рецепта" width="160" />
-        <button type="button" disabled={busy} onClick={() => setDraft({...draft,photo:null})}>Удалить фото</button></>}
+        <button type="button" disabled={busy || saving} onClick={() => setDraft({...draft,photo:null})}>Удалить фото</button></>}
     </details>
   </div>
 }

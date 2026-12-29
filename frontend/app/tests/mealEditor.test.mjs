@@ -1,6 +1,24 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { recipeCopy, mealPayload } from '../src/lib/mealEditor.js'
+import { canSaveMeal, mealScreen, recipeCopy, mealPayload } from '../src/lib/mealEditor.js'
+
+test('До окончания обработки фото отправка формы закрыта; в запрос попадает новое фото', () => {
+  const draft = {name:'Каша',portions:2}
+  assert.equal(canSaveMeal(draft,false,true),false)
+  const ready = {...draft,photo:'data:image/jpeg;base64,/9j/'}
+  assert.equal(canSaveMeal(ready,false,false),true)
+  assert.equal(mealPayload(ready).photo,ready.photo)
+  assert.equal(canSaveMeal(ready,true,false),false)
+  assert.equal(canSaveMeal({name:'  '},false,false),false)
+})
+
+test('Прямой вход открывает каталог вместо календаря, выбор блюда сразу открывает форму', () => {
+  const range = ['2027-01-01','2027-01-07']
+  assert.equal(mealScreen(null,true,...range),'catalog')
+  assert.equal(mealScreen({name:'Каша'},true,...range),'editor')
+  assert.equal(mealScreen(null,false,...range),'calendar')
+  assert.equal(mealScreen(null,true,'',''),'calendar')
+})
 
 test('Семейный рецепт открывается отдельной копией с фото и инструкцией', () => {
   const original = {meal_id:12,id:99,name:'Каша',portions:2,base_portions:2,planned_at:'2026-12-01T08:00',
