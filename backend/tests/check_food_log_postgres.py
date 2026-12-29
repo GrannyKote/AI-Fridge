@@ -15,8 +15,7 @@ from fastapi.testclient import TestClient
 from check_planning_postgres import temporary_app
 
 
-@unittest.skipUnless(__name__ == "__main__", "Только отдельный процесс с временным PostgreSQL")
-class FoodLogTest(unittest.TestCase):
+class FoodLogFixtures:
     def register(self):
         result = self.client.post("/api/auth/register", json=dict(
             login="voice" + secrets.token_hex(5), password=secrets.token_urlsafe(18)))
@@ -51,7 +50,9 @@ class FoodLogTest(unittest.TestCase):
         self.assertEqual(result.status_code, status, result.text[:300])
         if status == 200:
             self.assertEqual(result.headers.get("X-Food-Log-Warning"), "expired" if expired else None)
-            self.assertEqual(set(result.json()), {"operation_id", "day", "slot", "action", "member_id", "items"})
+            self.assertEqual(set(result.json()), {"operation_id", "day", "slot", "action", "member_id",
+                                                  "items", "can_undo"})
+            self.assertIs(result.json()["can_undo"], True)
         return result.json()
 
     def entry(self, *items, **changes):
@@ -79,6 +80,9 @@ class FoodLogTest(unittest.TestCase):
         return (self.api("/products"), self.leftovers(), self.history(),
                 self.api("/stock-actions"), self.api("/insights/meals?day=" + self.day))
 
+
+@unittest.skipUnless(__name__ == "__main__", "Только отдельный процесс с временным PostgreSQL")
+class FoodLogTest(FoodLogFixtures, unittest.TestCase):
     def test_mixed_entry_replay_discard_and_day_summary(self):
         # Запись уже состоявшегося факта допускается и после истечения срока.
         lot = self.product(expiry=self.yesterday)
@@ -236,7 +240,7 @@ class FoodLogTest(unittest.TestCase):
         row = self.submit(body)
         self.assertEqual(row["member_id"], member_id)
         self.submit(body, 409, actor=member)
-        self.assertEqual(self.history(actor=member), [row])
+        self.assertEqual(self.history(actor=member), [dict(row, can_undo=False)])
         self.assertEqual(self.leftovers()[0]["eaten_by_today"], {str(member_id): 1})
         own_log = f"/api/groups/{other_group}/food-log"
         for foreign in (dict(lot, expected=350), self.portion(self.leftovers()[0])):
@@ -247,7 +251,7 @@ class FoodLogTest(unittest.TestCase):
         self.assertEqual(self.api("/products")[0]["remaining"], 350)
         self.assertEqual(self.leftovers()[0]["remaining_g"], 325)
         extra = self.submit(self.entry(dict(lot, expected=350, amount=50)), actor=member)
-        self.assertEqual(self.history(), [extra, row])
+        self.assertEqual(self.history(), [dict(extra, can_undo=False), row])
         self.assertEqual(self.api("/products")[0]["remaining"], 300)
 
     def test_concurrent_replays_and_competing_operations(self):

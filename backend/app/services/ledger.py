@@ -13,8 +13,10 @@ def record(session, group_id, kind, lines, *, cycle_id=None, meal_id=None):
             raise ValueError("Партия недоступна")
         unit = session.get(UnitOfMeasurement, lot.id_unit_of_measurement)
         line.update(name=lot.product_name, unit=unit.name, product=lot.id_product)
-    session.add(StockAction(group_id=group_id, kind=kind, lines=lines, cycle_id=cycle_id,
-                            meal_id=meal_id, created_at=datetime.now(timezone.utc)))
+    action = StockAction(group_id=group_id, kind=kind, lines=lines, cycle_id=cycle_id,
+                         meal_id=meal_id, created_at=datetime.now(timezone.utc))
+    session.add(action)
+    return action
 
 
 def history(session, group_id, before):
@@ -33,7 +35,7 @@ def undo(session, group_id, action_id):
     if action.undone_at:
         raise ValueError("Эта операция уже отменена")
     if any(line.get("food_log") for line in action.lines):
-        raise ValueError("Нельзя отдельно отменить расход из журнала питания")
+        raise ValueError("Нельзя отдельно отменить расход. Отмените запись целиком в журнале питания")
     if action.kind not in {"manual", "purchase", "consumption", "waste", "meal"}:
         raise ValueError("Для этой записи нужна новая сверка")
     now = datetime.now(timezone.utc)

@@ -16,7 +16,7 @@ from ..models import (
     FoodLog, Meal, User, UserGroupProduct, UserGroupProductConsumption, UserGroupProductWaste,
     UserGroupUser,
 )
-from ..services import catalog, pantry, servings
+from ..services import catalog, food_undo, pantry, servings
 from .family import Account, DB, lock_group, no_store
 
 router = APIRouter(prefix="/api/groups/{group_id}/food-log", tags=["food-log"],
@@ -72,16 +72,19 @@ class Entry(BaseModel):
         return self
 
 
-def _view(row):
+def _view(row, actor, today):
     return dict(operation_id=row.operation_id, day=row.day, slot=row.slot, action=row.action,
-                member_id=row.member_id, items=row.items)
+                member_id=row.member_id, items=row.items,
+                can_undo=bool(row.undo_data and row.actor_id == actor and row.day == today))
 
 
 @router.get("")
-def food_history(group_id: int, day: Day, session: DB):
-    rows = session.scalars(select(FoodLog).where(FoodLog.group_id == group_id, FoodLog.day == day)
+def food_history(group_id: int, day: Day, session: DB, actor: Account):
+    today = datetime.now(MOSCOW).date()
+    rows = session.scalars(select(FoodLog).where(FoodLog.group_id == group_id, FoodLog.day == day,
+                                                FoodLog.undone_at.is_(None))
                            .order_by(FoodLog.created_at.desc(), FoodLog.operation_id.desc()))
-    return [_view(row) for row in rows]
+    return [_view(row, actor, today) for row in rows]
 
 
 def _check_members(session, group_id, actor, member):
@@ -145,7 +148,7 @@ def _meal(row, item, body, now, actor):
 def _result(row, response):
     if row.expired:
         response.headers["X-Food-Log-Warning"] = "expired"
-    return _view(row)
+    return _view(row, row.actor_id, datetime.now(MOSCOW).date())
 
 
 def _today(day):
@@ -167,6 +170,8 @@ def record_food(group_id: int, body: Entry, response: Response, session: DB, act
     if previous:
         if previous.actor_id != actor or previous.fingerprint != digest:
             raise HTTPException(409, "Ключ записи уже использован. Проверьте журнал питания")
+        if previous.undone_at:
+            raise HTTPException(409, "Запись уже отменена. Для новой записи используйте новый ключ")
         return _result(previous, response)
 
     ids = [line.id for line in body.items if line.kind == "meal"]
@@ -187,18 +192,39 @@ def record_food(group_id: int, body: Entry, response: Response, session: DB, act
             items.append(item)
             expired |= bool(until and until < body.day.isoformat())
 
+    actions = []
     if writes:
         model = UserGroupProductConsumption if body.action == "eat" else UserGroupProductWaste
         login = session.get(User, actor).login
         # Старые date_time читаются как локальное время сервера (insights._usage).
         stamp = now.astimezone().replace(tzinfo=None)
         for lot, amount in writes:
-            pantry.write_locked_lot(session, group_id, lot, amount, model, login, stamp, food_log=True)
+            actions.append(pantry.write_locked_lot(session, group_id, lot, amount, model, login, stamp,
+                                                   food_log=True))
+    undo_data = food_undo.receipt(session, group_id, actions, meals.values(), writes)
     record = FoodLog(group_id=group_id, operation_id=operation, actor_id=actor, fingerprint=digest,
                      day=body.day, created_at=now, action=body.action, slot=body.slot,
-                     member_id=body.member_id, items=items, expired=expired)
+                     member_id=body.member_id, items=items, expired=expired, undo_data=undo_data)
     session.add(record)
     session.flush()
     _today(body.day)
     session.commit()
     return _result(record, response)
+
+
+@router.post("/{operation_id}/undo")
+def undo_food(group_id: int, operation_id: UUID, session: DB, actor: Account):
+    lock_group(session, group_id)
+    _check_members(session, group_id, actor, None)
+    row = session.get(FoodLog, (group_id, str(operation_id)), with_for_update=True)
+    if not row:
+        raise HTTPException(404, "Запись не найдена")
+    if row.actor_id != actor:
+        raise HTTPException(403, "Отменить запись может только её автор")
+    now = _today(row.day)
+    if row.undone_at is None:
+        food_undo.restore(session, row, now)
+        session.flush()
+        _today(row.day)
+        session.commit()
+    return dict(operation_id=row.operation_id, undone=True)

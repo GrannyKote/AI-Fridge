@@ -437,6 +437,7 @@ class FoodLog(Base):
     __table_args__ = (
         CheckConstraint("action = 'eat' OR (action = 'discard' AND member_id IS NULL)"),
         CheckConstraint("slot IN ('Завтрак','Обед','Ужин','Перекус','Любое время')"),
+        CheckConstraint("undone_at IS NULL OR undo_data IS NOT NULL", name="ck_food_log_undo"),
         Index("ix_food_log_day", "group_id", "day", "created_at"),
         {"schema": SCHEMA},
     )
@@ -451,6 +452,8 @@ class FoodLog(Base):
     member_id: Mapped[int | None] = mapped_column(ForeignKey(f"{SCHEMA}.user.id"))
     items: Mapped[list] = mapped_column(JSON)
     expired: Mapped[bool]
+    undo_data: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
+    undone_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class StockAction(Base):

@@ -765,7 +765,8 @@ def write_locked_lot(session, group_id, lot, amount, model, actor, now, *, food_
 
     if left > 0:
         raise StockConflict("Остаток изменился. Обновите кладовую")
-    ledger.record(session, group_id, "consumption" if model is UserGroupProductConsumption else "waste", actions)
+    kind = "consumption" if model is UserGroupProductConsumption else "waste"
+    return ledger.record(session, group_id, kind, actions)
 
 
 def consume_product(session: Session, group_id: int, item_id: int, quantity: float,
