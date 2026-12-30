@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { pantryApi } from '../api/client.js'
+import { replayMessage } from '../lib/receiptReview.js'
 import { StockHistory } from '../components/StockHistory.jsx'
 import { Link, useSearchParams } from 'react-router-dom'
 import { clearFilters, filteredProducts } from '../lib/pantryFilters.js'
@@ -552,7 +553,7 @@ export default function PantryPage() {
           onClose={closeAdd}
           onImported={({added, replayed}) => {
             closeAdd()
-            setToast(replayed ? 'Этот импорт уже был зачислен' : 'Добавлено в кладовую: ' + added)
+            setToast(replayed ? replayMessage : 'Добавлено в кладовую: ' + added)
             notifyPurchaseChanged()
           }}
           onCreated={handleCreated}

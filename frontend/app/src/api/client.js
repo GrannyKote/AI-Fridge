@@ -80,6 +80,7 @@ export async function request(path, { method = 'GET', body, form, attempt = 0, s
     }
     throw Object.assign(new Error(extractMessage(payload, 'Не удалось выполнить запрос')), {
       status: response.status,
+      detail: payload?.detail,
     })
   }
 

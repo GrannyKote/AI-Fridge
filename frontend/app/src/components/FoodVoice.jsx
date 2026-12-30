@@ -3,6 +3,7 @@ import { pantryApi, request } from '../api/client.js'
 import { MealMembers, useMealRoster } from '../lib/mealMembers.js'
 import { notifyPurchaseChanged, usePurchaseChanged } from '../lib/purchaseEvents.js'
 import { parseFoodVoice } from '../lib/foodVoice.js'
+import { replayMessage } from '../lib/receiptReview.js'
 import { foodSources } from '../lib/foodEntry.js'
 import { readyVoiceDraft } from '../lib/readyVoiceDraft.js'
 import { slots } from '../lib/servings.js'
@@ -196,13 +197,13 @@ export function FoodVoice({groupId,day,userId,onToast}) {
           <p ref={heading} tabIndex={-1}>Ваша фраза: «{text}»</p>}
         {draft.intent==='receipt' ? <>
           <ScanPanel pantry receiptOnly groupId={groupId} {...draft.options}
-            onBusy={setBusy} onImported={()=>done('Товары из чека добавлены в кладовую.')} />
+            onBusy={setBusy} onImported={({replayed})=>done(replayed ? replayMessage : 'Товары из чека добавлены в кладовую.')} />
           <button type="button" className="btn btn--ghost" disabled={busy} onClick={close}>Закрыть</button>
         </> : draft.intent==='buy' ? <>
           <h3>Покупка в кладовую</h3>
           <p>План закупки не изменится. Для сверки с планом используйте «Покупки».</p>
           <ScanPanel pantry groupId={groupId} {...draft.options} initialItems={draft.items}
-            onBusy={setBusy} onImported={()=>done('Покупки добавлены в кладовую.')} />
+            onBusy={setBusy} onImported={({replayed})=>done(replayed ? replayMessage : 'Покупки добавлены в кладовую.')} />
           <button type="button" className="btn btn--ghost" disabled={busy} onClick={()=>setDraft(null)}>Изменить фразу</button>
         </> : draft.intent==='prepare' ? <div className="meals ready">
           <ReadyForm groupId={groupId} initial={draft.initial} onDone={done} onClose={()=>setDraft(null)} />

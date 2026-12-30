@@ -6,6 +6,7 @@ import {
   proposeLine, readCorrections, rememberCorrections, searchBaseNames, suggestPlace,
 } from '../lib/importReview.js'
 import { receiptCheck } from '../lib/receiptCheck.js'
+import { submitImport } from '../lib/receiptReview.js'
 import { receiptIssues } from '../lib/receiptQuality.js'
 import { editedReceiptFields, reviewClock } from '../lib/reviewTime.js'
 import { ReceiptQualityHint, ReceiptQualitySummary } from './ReceiptQuality.jsx'
@@ -285,8 +286,14 @@ export function RecognitionReview({
       if (papers.length) body.receipt = true
       setBusy(true)
       onBusy(true)
-      const result = await request('/groups/' + groupId + '/products/import',{method:'POST',body})
-      if (!remember()) {
+      const result = await submitImport(body,
+        payload => request('/groups/' + groupId + '/products/import',{method:'POST',body:payload}),
+        message => window.confirm(message))
+      if (!result) {
+        setError('Повторное зачисление отменено. Кладовая не изменилась.')
+        return
+      }
+      if (!result.replayed && !remember()) {
         window.alert('Партии зачислены. Не все подсказки сохранены: проверьте, нет ли разных правок для одного названия и доступна ли память браузера.')
       }
       onImported(result)

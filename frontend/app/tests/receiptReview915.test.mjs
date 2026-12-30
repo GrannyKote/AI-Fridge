@@ -1,6 +1,35 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {correction,fragment,previousReceipt} from '../src/lib/receiptReview.js'
+import {correction,fragment,previousReceipt,submitImport} from '../src/lib/receiptReview.js'
+
+test('Отменённый чек: только с разрешения и только для указанного зачисления', async ()=>{
+  const body = {operation_id:'receipt_12345678',receipt:true,items:[{name:'Рис'}]}
+  const conflict = {status:409,detail:{code:'receipt_undone',action_id:52}}
+  const requests = []
+  const send = async data=>{
+    requests.push(data)
+    if (!data.restore_action_id) throw conflict
+    return {added:1,replayed:false}
+  }
+  assert.equal(await submitImport(body,send,()=>false),null)
+  assert.deepEqual(requests,[body])
+  assert.deepEqual(await submitImport(body,send,()=>true),{added:1,replayed:false})
+  assert.deepEqual(requests,[body,body,{...body,restore_action_id:52}])
+  assert.equal(body.restore_action_id,undefined)
+  let prompts = 0
+  await assert.rejects(submitImport(body,async()=>{throw conflict},()=>{prompts++;return true}))
+  assert.equal(prompts,1)
+})
+
+test('Обычный повтор и посторонний конфликт не запускают восстановление',async()=>{
+  const body = {receipt:true,items:[]}
+  const replay = {added:2,replayed:true}
+  assert.equal(await submitImport(body,async()=>replay,assert.fail),replay)
+  for (const detail of ['Другие данные',{code:'receipt_undone',action_id:0},{code:'other',action_id:4}]) {
+    const conflict = {status:409,detail}
+    await assert.rejects(submitImport(body,async()=>{throw conflict},assert.fail),e=>e===conflict)
+  }
+})
 
 test('Одна явная поправка, без замены других полей',()=>{
   assert.deepEqual(correction('два литра молока'),{name:'молоко',quantity:'2',unit:'л'})

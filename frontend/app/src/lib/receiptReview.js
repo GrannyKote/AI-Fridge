@@ -1,5 +1,21 @@
 import { voiceProducts } from './voiceProducts.js'
 
+export const replayMessage = 'Этот импорт уже обрабатывался. Ничего не добавлено. Проверьте историю кладовой.'
+
+export async function submitImport(body, send, ask) {
+  try {
+    return await send(body)
+  } catch (error) {
+    const id = error.detail?.action_id
+    if (!body.receipt || error.status !== 409 || error.detail?.code !== 'receipt_undone' ||
+        !Number.isSafeInteger(id) || id <= 0) throw error
+    if (!ask('Зачисление этого чека отменено. Зачислить выбранные позиции заново? Количество позиций: ' +
+      body.items.length + '.')) return null
+    // Только одна попытка. Новая отмена требует нового подтверждения.
+    return send({...body, restore_action_id:id})
+  }
+}
+
 export function correction(text) {
   const words = text.trim().toLowerCase()
   const price = /^цена\s+(\d{1,9}(?:[.,]\d{1,2})?)(?:\s+руб(?:ль|ля|лей))?$/u.exec(words)
