@@ -13,7 +13,7 @@ import { adminAuditApi, adminUsersApi } from '../src/api/client.js'
 const owner = { id: 7, is_admin: true, admin_role: 'owner', login: 'test-owner' }
 const roles = {
   owner: ['/admin/overview', '/admin/feedback', '/admin/pilot', '/admin/analytics', '/admin/products',
-    '/admin/dishes', '/admin/news', '/admin/health', '/admin/users', '/admin/audit'],
+    '/admin/dishes', '/admin/receipts', '/admin/news', '/admin/health', '/admin/users', '/admin/audit'],
   support: ['/admin/feedback'],
   analyst: ['/admin/pilot', '/admin/analytics'],
   editor: ['/admin/products', '/admin/dishes'],

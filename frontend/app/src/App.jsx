@@ -16,6 +16,7 @@ const AdminOverviewPage = lazy(() => import('./pages/AdminOverviewPage.jsx'))
 const AdminHealthPage = lazy(() => import('./pages/AdminHealthPage.jsx'))
 const AdminProductsPage = lazy(() => import('./pages/AdminProductsPage.jsx'))
 const AdminDishesPage = lazy(() => import('./pages/AdminDishesPage.jsx'))
+const AdminReceiptsPage = lazy(() => import('./pages/AdminReceiptsPage.jsx'))
 const AdminAnalyticsPage = lazy(() => import('./pages/AdminAnalyticsPage.jsx'))
 const AdminFeedbackPage = lazy(() => import('./pages/AdminFeedbackPage.jsx'))
 const AdminNewsPage = lazy(() => import('./pages/AdminNewsPage.jsx'))
@@ -99,6 +100,7 @@ export default function App() {
             <Route path="/admin/health" element={<RequireAdmin><AdminHealthPage /></RequireAdmin>} />
             <Route path="/admin/products" element={<RequireAdmin><AdminProductsPage /></RequireAdmin>} />
             <Route path="/admin/dishes" element={<RequireAdmin><AdminDishesPage /></RequireAdmin>} />
+            <Route path="/admin/receipts" element={<RequireAdmin><AdminReceiptsPage /></RequireAdmin>} />
             <Route path="/admin/audit" element={<RequireAdmin><AdminAuditPage /></RequireAdmin>} />
             <Route
               path="/admin/users"

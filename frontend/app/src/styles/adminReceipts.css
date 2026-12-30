@@ -1,0 +1,76 @@
+.pantry--admin:has(.labels-work) { --app-max: 1550px }
+.labels-work, .labels-item {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.labels-work {
+  --control-h: 44px;
+  --radius: 11px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.labels-work h2, .labels-work p { margin: 0 }
+.labels-work h2 { margin-right: auto; font-size: 18px; letter-spacing: -.02em }
+.labels-work small, .labels-work > p { color: var(--muted); font-size: var(--text-sm); line-height: 1.5 }
+.labels-work .field { color: var(--muted); font-size: var(--text-sm) }
+.labels-work .field__input { color: var(--text); padding-inline: 10px }
+.labels-work .field__textarea { font-family: ui-monospace, monospace; min-height: 120px; white-space: pre-wrap }
+.labels-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px }
+.labels-bar .btn { width: auto; min-width: 44px; padding: 8px 12px }
+.labels-bar .btn--link { min-height: 44px; padding-inline: 4px }
+.labels-work .btn svg { flex: none }
+.labels-status { color: var(--accent-ink); margin-right: auto; font-size: var(--text-sm) }
+.labels-status::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 7px; background: currentColor; border-radius: 50% }
+.labels-work .labels-ok, .labels-work .labels-alert { color: var(--accent-ink); background: var(--green-soft); padding: 10px 12px; border-radius: var(--radius); font-weight: 600 }
+.labels-work > .labels-alert, .labels-work > .labels-ok { position: sticky; top: 5px; z-index: 3; background: var(--surface); border: 1px solid currentColor }
+.labels-work .labels-error, .labels-work .labels-alert, .labels-work .labels-delete { color: var(--red) }
+.labels-delete { margin-left: auto }
+.labels-columns, .labels-right, .labels-rows, .labels-panel, .labels-item {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.labels-columns { align-items: start; gap: 16px }
+.labels-panel { background: var(--surface); padding: clamp(12px, 1.5vw, 20px); border: 1px solid var(--border); border-radius: var(--radius) }
+.labels-view, .labels-empty {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  border-radius: 8px;
+  height: 48dvh;
+  overflow: auto;
+}
+.labels-view img { display: block; max-width: none; height: auto; margin-inline: auto }
+.labels-view + .labels-bar { justify-content: center }
+.labels-empty { display: grid; justify-items: center; align-content: center; gap: 10px; padding: 16px; text-align: center; border-style: dashed; height: 200px }
+.labels-empty svg { width: 36px; height: 36px; color: var(--accent-ink) }
+.labels-empty p { color: var(--muted); max-width: 32ch; font-size: var(--text-sm) }
+.labels-item { border-top: 1px solid var(--border); padding-top: 12px }
+.labels-item legend { padding: 0 10px 0 0; font-weight: 700; color: var(--accent-ink) }
+.labels-item summary { color: var(--muted); font-size: var(--text-sm); cursor: pointer; padding-block: 10px }
+.labels-pair, .labels-fields { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; align-items: end }
+.labels-fields > :last-child { grid-column: 1 / -1 }
+.labels-sum { display: grid; gap: 7px; font-size: var(--text-sm); color: var(--muted) }
+.labels-sum strong { display: flex; align-items: center; min-height: var(--control-h); color: var(--text); font-size: 17px }
+.labels-tick { display: flex; gap: 10px; align-items: flex-start; padding-block: 6px; cursor: pointer }
+.labels-tick input { flex: none; margin: 1px 0 0; width: 19px; height: 19px; accent-color: var(--accent-ink) }
+.labels-work ul { padding-left: 20px; margin: 4px 0 }
+@media (min-width: 450px) {
+  .labels-fields { grid-template-columns: 1fr 1fr 1.15fr }
+  .labels-fields > :last-child { grid-column: auto }
+}
+@media (min-width: 1050px) {
+  .labels-columns { grid-template-columns: minmax(0,1fr) minmax(420px,1.1fr) }
+  .labels-source { position: sticky; top: 12px; max-height: calc(100dvh - 24px); overflow: auto }
+  .labels-view, .labels-empty { height: max(210px, calc(100dvh - 300px)) }
+}
+@media (max-width: 449px) {
+  .labels-bar .btn:not(.btn--link) { flex: 1 1 auto }
+  .labels-status { width: 100% }
+}

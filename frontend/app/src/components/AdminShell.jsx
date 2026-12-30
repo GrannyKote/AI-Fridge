@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import { AdminHeader } from './AdminHeader.jsx'
 import { BarsIcon, ChartIcon, ClipboardListIcon, FeedbackIcon, NewsIcon, UserIcon, MenuIcon,
-  BagIcon, UtensilsIcon, HouseIcon, AlertIcon, LogoMark } from './icons.jsx'
+  BagIcon, UtensilsIcon, HouseIcon, AlertIcon, LogoMark, CameraIcon } from './icons.jsx'
 import { useAuth } from '../auth/useAuth.js'
 import { adminRoutes } from '../auth/adminAccess.js'
 import '../styles/pantry.css'
@@ -13,6 +13,7 @@ const sections = {
   overview: ['Обзор', HouseIcon], feedback: ['Обращения', FeedbackIcon],
   pilot: ['Пилот', ChartIcon], analytics: ['Аналитика', BarsIcon],
   products: ['Продукты', BagIcon], dishes: ['Блюда', UtensilsIcon],
+  receipts: ['Разметка чеков', CameraIcon],
   news: ['Новости', NewsIcon], health: ['Сервис', AlertIcon],
   users: ['Доступ', UserIcon], audit: ['Журнал', ClipboardListIcon],
 }
