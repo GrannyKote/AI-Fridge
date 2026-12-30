@@ -34,8 +34,8 @@ class ReceiptPhotoTest(unittest.TestCase):
         result.raise_for_status()
         return result.json()
 
-    def recognize(self, photo):
-        result = self.client.post(self.group + "/recognition/receipt", headers=self.headers,
+    def recognize(self, photo, boxes=False):
+        result = self.client.post(self.group + "/recognition/receipt", params={"boxes": boxes}, headers=self.headers,
                                   files={"file": ("photo.jpg", photo, "image/jpeg")})
         self.assertEqual(result.status_code, 200, result.text[:500])
         self.assertIn("no-store", result.headers["cache-control"])
@@ -96,7 +96,10 @@ class ReceiptPhotoTest(unittest.TestCase):
         self.assertCountEqual([(r["name"], r["remaining"], r["unit"], r["price"]) for r in saved],
                               [("Молоко", 1800, "мл", 179.80), ("Рис", 0.3, "кг", 42)])
 
-        repeated = self.recognize(photo)
+        repeated = self.recognize(photo, boxes=True)
+        self.assertFalse(any("boxes" in line for line in draft["items"]))
+        self.assertTrue(any(line.get("boxes") for line in repeated["items"]))
+        self.assertNotIn("lines", repeated)
         self.assertEqual(repeated["operation_id"], draft["operation_id"])
         confirm(repeated, True)
         self.assertEqual(counts(), (1, 2))

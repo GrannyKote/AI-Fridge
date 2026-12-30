@@ -13,7 +13,7 @@ from ..services.recognition import Unreadable, preview
 from ..services.recognition_image import MAX_BYTES, Unavailable, Unsupported, read_image
 from ..services.receipt_pdf import read_pdf
 from ..services.receipt_dictionary import base_names, suggest_name
-from ..services.receipt_semantics import candidates, context_candidates
+from ..services.receipt_semantics import candidates, context_candidates, retail_candidates
 from ..services.receipt_metrics import metrics
 
 
@@ -41,7 +41,7 @@ def status():
     }}},
 }})
 async def recognize(mode: Literal["qr", "barcode", "receipt", "expiry", "product", "appearance", "bounds"],
-                    request: Request):
+                    request: Request, boxes: bool = False):
     """Send JPEG/PNG/WebP, a PDF receipt, or one text field."""
     length = request.headers.get("content-length", "")
     if not length.isdecimal() or len(length) > 12:
@@ -80,18 +80,25 @@ async def recognize(mode: Literal["qr", "barcode", "receipt", "expiry", "product
                 raise HTTPException(415, "Выберите читаемый PDF с чеком.")
     measured = ("pdf" if is_pdf else "photo") if mode == "receipt" and file else None
     completed = None
+    geometry = None
     try:
         if is_pdf:
             text = await run_in_threadpool(read_pdf, data)
         elif mode == "bounds":
             box = await run_in_threadpool(read_image, mode, data)
             return JSONResponse({"box": box}, headers={"Cache-Control": "no-store"})
+        elif boxes and mode == "receipt" and file:
+            geometry = await run_in_threadpool(read_image, mode, data, region, boxes=True)
+            text = geometry.text
         elif region:
             text = await run_in_threadpool(read_image, mode, data, region)
         elif file:
             text = await run_in_threadpool(read_image, mode, data)
         draft = preview(mode, text, photo=data if file else None)
         if mode == "receipt":
+            if geometry is not None:
+                from ..services.receipt_geometry import attach_boxes
+                attach_boxes(draft, geometry, region=region)
             draft["base_names"] = base_names()
             for item in draft["items"]:
                 if suggestion := suggest_name(item["name"]):
@@ -99,6 +106,8 @@ async def recognize(mode: Literal["qr", "barcode", "receipt", "expiry", "product
                 alternatives = [name for name in candidates(item["name"]) if name != suggestion]
                 if not alternatives and not suggestion:
                     alternatives = context_candidates(item["name"])
+                if not alternatives and not suggestion:
+                    alternatives = retail_candidates(item["name"])
                 if alternatives:
                     item["suggested_names"] = alternatives
         if is_pdf:

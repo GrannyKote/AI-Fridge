@@ -72,7 +72,7 @@ def _ocr(image):
     return result.stdout.decode("utf-8", errors="replace")
 
 
-def read_image(mode, data, region=None):
+def read_image(mode, data, region=None, *, boxes=False):
     if not _SLOTS.acquire(blocking=False):
         raise Unavailable("Распознавание занято. Повторите через несколько секунд.")
     try:
@@ -101,7 +101,11 @@ def read_image(mode, data, region=None):
                 except ValueError:
                     raise Unreadable("Проверьте размер выделенной области.") from None
             image = prepare_receipt(image)
-            return recognize(image, _ocr(image))
+            text = recognize(image, _ocr(image))
+            if boxes:
+                from .receipt_geometry import analyze
+                return analyze(image, text)
+            return text
         return _codes(image, mode) if mode in ("qr", "barcode") else _ocr(image)
     finally:
         _SLOTS.release()
