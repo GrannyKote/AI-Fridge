@@ -115,5 +115,59 @@ class RowScorer(unittest.TestCase):
         self.assertNotIn("hidden", json.dumps(report))
 
 
+class DocumentSplit(unittest.TestCase):
+    def test_disjoint_whole_documents_stable_on_append_and_reorder(self):
+        docs = rows.load()
+        parts = rows.partition(docs)
+        self.assertEqual({k: len(v) for k, v in parts.items()}, {"train": 9, "dev": 1, "test": 4})
+        self.assertCountEqual([id(doc) for part in parts.values() for doc in part], list(map(id, docs)))
+        more = rows.partition([document(gold()), *reversed(docs)])
+        for key in rows.SPLITS:
+            for doc in parts[key]:
+                self.assertIn(doc, more[key])
+                changed = dict(doc, id="changed", items=[], text="  " + doc["text"].upper())
+                self.assertEqual(rows.partition([changed])[key], [changed])
+
+    def test_duplicate_id_or_text_anywhere_rejected_before_prediction(self):
+        docs = rows.load()
+        original = dict(document(gold()), id="Ref-1", text="СЧЁТ\n  22")
+        for duplicate in (dict(original, id=" ref-１ ", text="hidden-alternative"),
+                          dict(original, id="another", text="счет\t22 ")):
+            output = StringIO()
+            with patch.object(rows, "load", return_value=[*docs, original, duplicate]), \
+                    patch.object(rows, "run") as run, redirect_stdout(output), redirect_stderr(output):
+                self.assertEqual(rows.main(["--gold", "hidden.json", "--split", "train"]), 2)
+                run.assert_not_called()
+            self.assertNotIn("hidden", output.getvalue())
+            self.assertNotIn("СЧЁТ", output.getvalue())
+
+    def test_only_selected_split_is_scored_and_default_unchanged(self):
+        docs = rows.load()
+        parts = rows.partition(docs)
+        for selected in (None, *rows.SPLITS):
+            expected = parts[selected] if selected else docs
+            output = StringIO()
+            args = ["--gold", "hidden.json", "--strict"]
+            if selected:
+                args.extend(["--split", selected])
+            with patch.object(rows, "load", return_value=docs), \
+                    patch.object(rows, "run", side_effect=lambda subset: rows.score(subset, lambda _: [])) as run, \
+                    redirect_stdout(output):
+                self.assertEqual(rows.main(args), 1)
+                run.assert_called_once_with(expected)
+            report = json.loads(output.getvalue())
+            self.assertEqual(report["documents"], len(expected))
+            self.assertEqual(report.get("split"), selected)
+            self.assertEqual("split_documents" in report, bool(selected))
+            self.assertNotIn("hidden", output.getvalue())
+
+    def test_empty_split_fails_closed(self):
+        docs = rows.partition(rows.load())["train"]
+        with patch.object(rows, "load", return_value=docs), patch.object(rows, "run") as run, \
+                redirect_stderr(StringIO()):
+            self.assertEqual(rows.main(["--split", "test"]), 2)
+            run.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

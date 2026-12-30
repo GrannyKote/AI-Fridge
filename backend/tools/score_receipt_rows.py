@@ -3,12 +3,14 @@ import argparse
 from collections import Counter, defaultdict, deque
 from contextlib import chdir, redirect_stderr, redirect_stdout
 from decimal import Decimal
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
 import re
 import sys
 from tempfile import TemporaryDirectory
+import unicodedata
 from unittest.mock import patch
 
 
@@ -16,6 +18,7 @@ BACKEND = Path(__file__).resolve().parents[1]
 FIXTURE = BACKEND / "tests/fixtures/receipt_rows.json"
 FIELDS = ("name", "quantity", "unit", "price")
 UNITS = ("шт", "г", "кг", "мл", "л")
+SPLITS = ("train", "dev", "test")
 
 
 def require(condition):
@@ -70,6 +73,27 @@ def load(path=None):
         require(file.is_file() and file.suffix == ".json" and not file.is_relative_to(BACKEND.parent))
     return validate(json.loads(file.read_text(encoding="utf-8"), object_pairs_hook=unique),
                     private=path is not None)
+
+
+def normalized(value):
+    return name(unicodedata.normalize("NFKC", value)).replace("ё", "е")
+
+
+def partition(documents):
+    """Assign complete receipts, independently of labels, order, IDs and corpus size."""
+    parts = {key: [] for key in SPLITS}
+    ids, texts = set(), set()
+    for doc in documents:
+        identity, text = normalized(doc["id"]), normalized(doc["text"])
+        # Reject duplicates globally before scoring even a single split.
+        require(identity and text and identity not in ids and text not in texts)
+        ids.add(identity)
+        texts.add(text)
+        digest = sha256(("receipt-rows-v1:" + text).encode("utf-8")).digest()
+        bucket = int.from_bytes(digest, "big") % 100
+        split = "train" if bucket < 70 else "dev" if bucket < 85 else "test"
+        parts[split].append(doc)
+    return parts
 
 
 def canonical(row, *, gold=False):
@@ -162,10 +186,15 @@ def run(documents):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--gold", type=Path, help="verified private JSON outside repository")
+    parser.add_argument("--split", choices=SPLITS, help="score one deterministic document split only")
     parser.add_argument("--strict", action="store_true", help="fail on any non-exact receipt")
     args = parser.parse_args(argv)
     try:
         documents = load(args.gold)
+        if args.split:
+            parts = partition(documents)
+            documents = parts[args.split]
+            require(documents)
         if args.gold is None:
             result = run(documents)
         else:
@@ -176,6 +205,9 @@ def main(argv=None):
         # Do not disclose even an exception message: it may contain a path or receipt data.
         print("Ошибка чтения, проверки эталона или запуска preview.", file=sys.stderr)
         return 2
+    if args.split:
+        result = {**result, "split": args.split,
+                  "split_documents": {key: len(part) for key, part in parts.items()}}
     print(json.dumps(result, indent=2))
     return int(args.strict and bool(result["fp"] or result["fn"]))
 
