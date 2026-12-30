@@ -10,6 +10,7 @@ import { receiptIssues } from '../lib/receiptQuality.js'
 import { editedReceiptFields, reviewClock } from '../lib/reviewTime.js'
 import { ReceiptQualityHint, ReceiptQualitySummary } from './ReceiptQuality.jsx'
 import { RecognitionInput } from './RecognitionInput.jsx'
+import { DuplicateNotice, ReceiptDictation, ReceiptSource } from './ReceiptTools.jsx'
 import { FormAlert } from './FormAlert.jsx'
 import '../styles/recognition.css'
 
@@ -73,6 +74,8 @@ function ImportLine({line, number, issue, hints, rows, pantry, places, categorie
       <strong>{number}. {line.name || 'Без названия'}</strong>
     </label>
     {line.raw && <small className="scan__original">Исходная строка: {line.raw}</small>}
+    {line.photo && <ReceiptSource file={line.photo} boxes={line.boxes}/>}
+    {line.receiptLine && !hints.length && <small>Название, количество и цена заполнены. Сверьте с чеком.</small>}
     <ReceiptQualityHint issues={hints} />
     {line.billing && <small>По чеку до скидки: {line.billing.rate.toLocaleString('ru-RU')} ₽ за единицу.
       {' '}Скидка {line.billing.percent != null ? line.billing.percent.toLocaleString('ru-RU')+'%' :
@@ -95,6 +98,8 @@ function ImportLine({line, number, issue, hints, rows, pantry, places, categorie
           <input className="field__input" maxLength={512} value={line.name}
             onChange={e => correct({name:e.target.value, ...(line.categorySource !== 'manual' && categoryPatch('',''))})} />
         </label>
+        {line.receiptLine && <ReceiptDictation apply={values=>correct({...values,
+          ...(values.name && line.categorySource !== 'manual' && categoryPatch('',''))})}/>}
         {line.nameChoices?.map(name => <button key={name} type="button" className="btn btn--ghost"
           onClick={() => correct({name,...(line.categorySource !== 'manual' && categoryPatch('',''))})}>
           Использовать «{name}»</button>)}
@@ -179,6 +184,7 @@ export function RecognitionReview({
   })
   const [receipt,setReceipt] = useState(null)
   const [papers,setPapers] = useState([])
+  const [filter,setFilter] = useState(null)
   const [names,setNames] = useState([])
   const [receiptId,setReceiptId] = useState(null)
   const [operation] = useState(newKey)
@@ -206,23 +212,26 @@ export function RecognitionReview({
   const selected = lines.filter(line => line.checked)
   const issues = lines.map(line => line.checked ? importProblem(line,lines,rows,pantry) : '')
   const hints = receiptIssues(lines)
+  const needsReview = lines.map((l,i)=>Boolean(hints[i].length || issues[i] || !l.receiptLine ||
+    (pantry ? !l.category : !l.target)))
   const hasErrors = issues.some(Boolean)
   const tooMany = pantry && selected.length > 100
   const checks = receiptCheck(papers,receipt,selected)
 
-  function append(items) {
+  function append(items,photo=null) {
     if (lines.length + items.length > 500) throw new Error('Допустимо до 500 строк. Разделите ввод на части.')
     const context = {rows,products,places,categories,corrections:readCorrections(key),pantry}
     const added = items.map(item => {
       const line = proposeLine(item,context)
       if (!line.receiptLine) return line
       const {name,quantity,unit,price} = line
-      return {...line,initialFields:{name,quantity,unit,price}}
+      return {...line,photo,boxes:item.boxes,initialFields:{name,quantity,unit,price}}
     })
+    setFilter(null)
     setLines(current => [...current,...added])
   }
 
-  function capture(result) {
+  function capture(result,photo) {
     setError('')
     if (result.mode === 'qr') {
       setReceipt(result.receipt)
@@ -231,7 +240,7 @@ export function RecognitionReview({
       setExpiry(result.best_before)
       setDestination('')
     } else {
-      append(captureItems(result))
+      append(captureItems(result),photo)
       if (result.mode === 'receipt') {
         if (Array.isArray(result.base_names)) setNames(result.base_names)
         const paper = {total:result.receipt_total, prices:result.items.map(item => item.price)}
@@ -319,6 +328,16 @@ export function RecognitionReview({
     {!!lines.length && !confirm && <>
       <p>Отметьте нужные товары. Сверьте строки с оригиналом: возможны пропуски и повторы.</p>
       <ReceiptQualitySummary issues={hints} />
+      {papers.length > 0 && <>
+        <label className="scan__check"><input type="checkbox" checked={!!filter}
+          onChange={e=>setFilter(e.target.checked ? needsReview : null)}/>
+          Только требующие сверки · {needsReview.filter(Boolean).length}</label>
+        {filter && <small>Исправленные строки остаются видимыми до снятия фильтра. Массовые действия относятся ко всему списку.</small>}
+        <button className="btn btn--ghost" type="button" onClick={()=>{
+          setFilter(null)
+          setLines(lines.map((l,i)=>needsReview[i] ? l : {...l,checked:true}))
+        }}>Отметить заполненные без замечаний · {needsReview.filter(v=>!v).length}</button>
+      </>}
       {pantry && papers.length > 0 && <label className="scan__check">
         <input type="checkbox" checked={timing} onChange={event => {
           clock.current = event.target.checked ? reviewClock() : null
@@ -336,7 +355,7 @@ export function RecognitionReview({
       </div>
       <BulkChanges places={places} categories={categories} pantry={pantry}
         apply={values => setLines(lines.map(line => line.checked ? {...line,...values(line)} : line))} />
-      {lines.map((line,index) => <ImportLine key={index} line={line} number={index+1} issue={issues[index]} hints={hints[index]} names={names}
+      {lines.map((line,index) => (!filter || filter[index] || needsReview[index]) && <ImportLine key={index} line={line} number={index+1} issue={issues[index]} hints={hints[index]} names={names}
         rows={rows} pantry={pantry} categories={categories} products={products} places={places}
         patch={values => patch(index,values)} forget={() => {
           if (forgetCorrection(key,line.memoryId)) patch(index,{remembered:false,remember:false})
@@ -349,6 +368,7 @@ export function RecognitionReview({
         Разные правки одного названия не запоминаются одновременно.</small>
     </>}
     {confirm && <>
+      {papers.length > 0 && <DuplicateNotice key={groupId} groupId={groupId} selected={selected}/>}
       {selected.map((line,i) => <div key={i} className="scan__line">
         <strong>{line.name} · {line.quantity} {line.unit}</strong>
         <span>{line.category} · {places.find(p => String(p.id) === line.placeId)?.name || 'Место по умолчанию'}</span>

@@ -146,10 +146,11 @@ export function RecognitionInput({groupId, initialMode, onResult, hasReceipt, at
         result = {mode, items, warning:'Сверьте названия, количество и единицы.'}
       } else {
         const form = captureForm(mode,file,text,mode==='receipt' && file && useBox ? box : null)
-        result = await request('/groups/' + groupId + '/recognition/' + mode, {method:'POST',form})
+        const photo = mode === 'receipt' && file && !isReceiptPdf(file)
+        result = await request('/groups/' + groupId + '/recognition/' + mode + (photo?'?boxes=true':''), {method:'POST',form})
       }
       if (!active.current) return
-      onResult(result)
+      onResult(result, result.mode === 'receipt' && result.source === 'photo' ? file : null)
       if (mode === 'qr') setMode('receipt')
       setFile(null)
       setText('')
