@@ -276,6 +276,7 @@ class PantryImport(Base):
     group_id: Mapped[int] = mapped_column(ForeignKey(f"{SCHEMA}.user_group.id"), primary_key=True)
     operation_id: Mapped[str] = mapped_column(String(80), primary_key=True)
     fingerprint: Mapped[str] = mapped_column(String(64))
+    receipt_action_id: Mapped[int | None] = mapped_column(ForeignKey(f"{SCHEMA}.stock_action.id"))
 
 
 class UserGroupProduct(Base):

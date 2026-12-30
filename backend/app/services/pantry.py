@@ -15,6 +15,7 @@ from ..models import (
     Product,
     ProductAlias,
     ProductCategory,
+    StockAction,
     StoragePlace,
     UnitOfMeasurement,
     UserGroupProduct,
@@ -361,8 +362,15 @@ class ImportConflict(Exception):
     pass
 
 
+class ReceiptUndone(ImportConflict):
+    def __init__(self, action_id):
+        super().__init__("Зачисление чека отменено")
+        self.action_id = action_id
+
+
 def import_products(session: Session, group_id: int, operation_id: str,
-                    items: Sequence[PantryItemCreate], user_id: int, *, receipt=False) -> bool:
+                    items: Sequence[PantryItemCreate], user_id: int, *, receipt=False,
+                    restore_action_id: int | None = None) -> bool:
     """True при повторе. Ключ, справочники, партии и журнал фиксируются вместе."""
     data = [item.model_dump(mode="json", exclude_unset=True) for item in items]
     fingerprint = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
@@ -370,11 +378,28 @@ def import_products(session: Session, group_id: int, operation_id: str,
     claimed = session.scalar(insert(PantryImport).values(
         group_id=group_id, operation_id=operation_id, fingerprint=fingerprint,
     ).on_conflict_do_nothing().returning(PantryImport.operation_id))
+    if claimed is not None and restore_action_id is not None:
+        raise ImportConflict("Не найдено отменённое зачисление этого чека")
     if claimed is None:
-        previous = session.get(PantryImport, (group_id, operation_id))
-        if previous.fingerprint != fingerprint:
-            raise ImportConflict("С этим ключом уже импортированы другие данные")
-        return True
+        # Сериализуем подтверждения и сверяем отмену под той же блокировкой, что ledger.undo.
+        previous = session.get(PantryImport, (group_id, operation_id), with_for_update=True)
+        action = None
+        if previous.receipt_action_id is not None:
+            action = session.scalar(select(StockAction).where(
+                StockAction.group_id == group_id, StockAction.id == previous.receipt_action_id
+            ).with_for_update())
+            if action is None:
+                raise ImportConflict("Не найдена операция чека. Проверьте историю кладовой")
+        if action is not None and action.undone_at is not None:
+            if not receipt or restore_action_id != action.id:
+                raise ReceiptUndone(action.id)
+            # После явного подтверждения допускаем исправленный состав.
+        else:
+            if restore_action_id is not None and action is None:
+                raise ImportConflict("Нет связи с отменённым чеком. Проверьте историю кладовой")
+            if previous.fingerprint != fingerprint:
+                raise ImportConflict("С этим ключом уже импортированы другие данные")
+            return True
 
     # ensure_product блокирует категории до конца транзакции. Берём их в одном порядке.
     batch = []
@@ -390,7 +415,11 @@ def import_products(session: Session, group_id: int, operation_id: str,
         else:
             ledger.record(session, group_id, "manual", [line])
     if batch:
-        ledger.record(session, group_id, "manual", batch)
+        action = ledger.record(session, group_id, "manual", batch)
+        session.flush()
+        record = session.get(PantryImport, (group_id, operation_id))
+        record.receipt_action_id = action.id
+        record.fingerprint = fingerprint
     session.commit()
     return False
 

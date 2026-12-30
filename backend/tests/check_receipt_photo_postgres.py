@@ -5,6 +5,8 @@
 """
 import secrets
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from io import BytesIO
 
 from fastapi.testclient import TestClient
@@ -71,12 +73,15 @@ class ReceiptPhotoTest(unittest.TestCase):
                         db.scalar(select(func.count()).select_from(UserGroupProduct).where(
                             UserGroupProduct.id_user_group == group_id)))
 
-        def confirm(preview, replayed):
+        def post(preview, **options):
             items = [dict(name=r["name"], category=categories[r["name"]], quantity=r["quantity"],
                           unit_id=units[r["unit"]], price=r["price"], best_before=None)
                      for r in preview["items"]]
-            result = self.client.post(products + "/import", headers=self.headers, json={
-                "operation_id": preview["operation_id"], "items": items, "receipt": True})
+            return self.client.post(products + "/import", headers=self.headers, json={
+                "operation_id": preview["operation_id"], "items": items, "receipt": True, **options})
+
+        def confirm(preview, replayed):
+            result = post(preview)
             self.assertEqual(result.status_code, 200, result.text[:500])
             self.assertEqual(result.json(), dict(added=2, replayed=replayed))
 
@@ -109,7 +114,40 @@ class ReceiptPhotoTest(unittest.TestCase):
         self.client.post(undo, headers=self.headers).raise_for_status()
         self.assertEqual(self.get(products), [])
         self.assertEqual(self.client.post(undo, headers=self.headers).status_code, 409)
-        confirm(dict(draft, operation_id="receipt_" + secrets.token_hex(16)), False)
+        # Тот же файл, тот же ключ: обычная повторная отправка не восстанавливает партии.
+        again = self.recognize(photo)
+        conflict = post(again)
+        self.assertEqual(conflict.status_code, 409)
+        original = movements[0]["id"]
+        self.assertEqual(conflict.json()["detail"], {"code": "receipt_undone", "action_id": original})
+        self.assertEqual(post(again, restore_action_id=original+1).status_code, 409)
+        self.assertEqual(post(dict(again, operation_id="receipt_" + secrets.token_hex(16)),
+                              restore_action_id=original).status_code, 409)
+        self.assertEqual(counts(), (1, 2))
+        self.assertEqual(self.get(products), [])
+
+        barrier = Barrier(2)
+
+        def restore(_):
+            barrier.wait(timeout=10)
+            response = post(again, restore_action_id=original)
+            response.raise_for_status()
+            return response.json()["replayed"]
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            self.assertCountEqual(list(pool.map(restore, range(2))), [True, False])
+        confirm(again, True)
+        self.assertEqual(counts(), (1, 4))
+        self.assertEqual(len(self.get(products)), 2)
+        history = self.get(actions)
+        self.assertEqual(len(history), 2)
+        self.assertTrue(history[1]["undone_at"])
+        self.assertIsNone(history[0]["undone_at"])
+        second = history[0]["id"]
+        self.client.post(f"{actions}/{second}/undo", headers=self.headers).raise_for_status()
+        self.assertEqual(post(again, restore_action_id=original).status_code, 409)
+        self.assertEqual(self.get(products), [])
+        self.assertEqual(post(again, restore_action_id=second).json(), dict(added=2, replayed=False))
         action = self.get(actions)[0]
         lot = action["lines"][-1]["lot"]
         self.client.post(f"{products}/{lot}/consumption", headers=self.headers,

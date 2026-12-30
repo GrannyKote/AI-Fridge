@@ -190,6 +190,7 @@ class ImportItem(PantryItemCreate):
 class PantryImportRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     receipt: bool = False
+    restore_action_id: int | None = Field(default=None, gt=0, strict=True)
     operation_id: str = Field(pattern=r"^[a-zA-Z0-9_-]{16,80}$")
     items: list[ImportItem] = Field(min_length=1, max_length=100)
 
@@ -208,7 +209,9 @@ def import_products(
 ) -> PantryImportResult:
     try:
         replayed = pantry.import_products(session, group_id, payload.operation_id, payload.items, user_id,
-                                          receipt=payload.receipt)
+                                          receipt=payload.receipt, restore_action_id=payload.restore_action_id)
+    except pantry.ReceiptUndone as error:
+        raise HTTPException(409, {"code": "receipt_undone", "action_id": error.action_id}) from error
     except pantry.ImportConflict as error:
         raise HTTPException(status.HTTP_409_CONFLICT, str(error)) from error
     except ValueError as error:
