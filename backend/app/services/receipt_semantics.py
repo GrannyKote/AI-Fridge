@@ -322,3 +322,177 @@ def context_candidates(name: str) -> list[str]:
     if percent and suggest_name(f"{target} {percent[0]}") != target:
         return []
     return [target]
+
+
+# 9.14. Full-phrase retail lexicon. Abbreviations have meaning only if every
+# expanded word, the brand and the attributes agree with one reviewed product.
+_RETAIL_WORDS = {
+    "мол": "молоко", "паст": "пастеризованное", "пастер": "пастеризованное",
+    "ультрапаст": "ультрапастеризованное", "ультрап": "ультрапастеризованное",
+    "у/паст": "ультрапастеризованное", "питьев": "питьевое", "безлакт": "безлактозное",
+    "кеф": "кефир", "смет": "сметана", "твор": "творог", "класс": "классический",
+    "масл": "масло", "сливоч": "сливочное", "традиц": "традиционное",
+    "росс": "российский", "российск": "российский", "голланд": "голландский",
+    "голл": "голландский", "адыг": "адыгейский", "творож": "творожный",
+    "гречн": "гречневая", "круп": "крупа", "ядр": "ядрица", "длиннозерн": "длиннозерный",
+    "круглозерн": "круглозерный", "пропар": "пропаренный", "шлиф": "шлифованный",
+    "басм": "басмати", "пшен": "пшеничная", "хлебопек": "хлебопекарная",
+    "макар": "макароны", "спаг": "спагетти", "хлоп": "хлопья", "овсян": "овсяные",
+    "курин": "куриное", "цыпл": "цыпленка", "инд": "индейки", "индейк": "индейки",
+    "свин": "свиной", "говяж": "говяжий", "охлажд": "охл", "перепел": "перепелиные",
+    "репч": "репчатый", "картоф": "картофель", "огур": "огурцы", "томат": "томаты",
+    "банан": "бананы", "помидоры": "томаты", "бород": "бородинский",
+    "простокв": "простоквашино", "вкуснотеев": "вкуснотеево", "петелин": "петелинка",
+}
+_RETAIL_BRANDS = {
+    **_BRANDS,
+    "dairy": (*_BRANDS["dairy"], "домик в дер", "брест-литовск", "вологодское",
+              "большая кружка", "пестравка", "вкусвилл", "кубанская буренка", "чудское озеро"),
+    "grain": (*_BRANDS["grain"], "русский продукт", "ясно солнышко"),
+    "pasta": (*_BRANDS["pasta"], "makfa", "шейбекинские"),
+    "meat": ("мираторг", "черкизово"),
+    "eggs": (*_BRANDS["eggs"], "синявинское", "волжанин"),
+}
+_RETAIL_EXTRA = {
+    "dairy": {
+        "Молоко": ("молоко питьевое цельное", "молоко нормализованное пастеризованное"),
+        "Молоко безлактозное": ("молоко безлактозное ультрапастеризованное",),
+        "Кефир": ("кефир питьевой",), "Сливки": ("сливки питьевые", "сливки ультрапастеризованные"),
+        "Сметана": ("сметана классический",), "Творог": ("творог классический",),
+        "Сыр российский": ("сыр российский полутвердый",),
+        "Сыр голландский": ("сыр голландский полутвердый",),
+        "Сыр адыгейский": (), "Сыр гауда": (), "Сыр чеддер": (), "Сыр моцарелла": (),
+        "Творожный сыр": (), "Сыр сулугуни": (), "Сыр пармезан": (),
+        "Ряженка": (), "Йогурт питьевой": (),
+    },
+    "grain": {
+        "Гречка": ("крупа гречневая ядрица быстроразваривающаяся", "гречка ядрица в/с"),
+        "Рис басмати": ("крупа рис басмати",), "Рис жасмин": ("крупа рис жасмин",),
+        "Мука пшеничная": ("мука пшеничная хлебопекарная в/с",),
+        "Овсяные хлопья": ("хлопья овсяные традиционные",),
+    },
+    "pasta": {"Макароны рожки": (), "Макароны ракушки": ()},
+    "eggs": {"Яйца": ("яйцо кур", "яйца кур", "яйцо кур стол", "яйца кур стол",
+                      "яйцо куриное стол", "яйца куриные стол"),
+             "Перепелиные яйца": ("яйцо перепелиные",)},
+    "chicken": {
+        "Куриное филе": ("филе кур", "филе курицы"),
+        "Куриная грудка": ("грудка кур", "грудка курицы", "филе грудки кур", "филе грудки курицы"),
+        "Куриный фарш": ("фарш кур",), "Куриные бедра": ("бедро кур",),
+    },
+    "turkey": {"Грудка индейки": ("филе грудка индейки",)},
+    "meat": {"Говяжий фарш": ("фарш из говядины",), "Свиной фарш": ("фарш из свинины",),
+             "Говяжье филе": (), "Свиное филе": ()},
+    "produce": {
+        "Томаты": ("томаты красные", "томаты розовые", "томаты свежие", "томаты сливовидные"),
+        "Огурцы": ("огурцы свежие", "огурцы короткоплодные", "огурцы гладкие"),
+        "Картофель": ("картофель мытый", "картофель молодой", "картофель белый"),
+        "Бананы": ("бананы свежие",), "Лук": ("лук репчатый", "лук репчатый желтый"),
+        "Кабачки": ("кабачки свежие",),
+    },
+    "bread": {"Хлеб бородинский": ("хлеб бородинский нарезка",)},
+}
+
+# Secondary choices are explicit catalogue relationships, not arbitrary near
+# neighbours. A generic answer must never erase an incompatible subtype.
+_RETAIL_RELATED = {
+    "Рис басмати": "Рис", "Рис жасмин": "Рис", "Рис круглозерный": "Рис",
+    "Рис белый длиннозерный": "Рис", "Рис пропаренный": "Рис", "Рис бурый": "Рис",
+}
+_RETAIL_MARKERS = {
+    "бзмж": {"dairy"}, "т/п": {"dairy"}, "пэт": {"dairy"}, "бут": {"dairy"},
+    "вес": {"produce", "meat", "turkey", "chicken"}, "весовой": {"produce", "meat"},
+    "весовые": {"produce"}, "фас": {"grain", "produce", "pasta"},
+}
+
+
+@lru_cache(maxsize=1)
+def _retail_index():
+    entries = defaultdict(set)
+    names = _index()[0]
+    for table in (_CONTEXT_PRODUCTS, _RETAIL_EXTRA):
+        for family, products in table.items():
+            for target, forms in products.items():
+                if _fold(target) not in names:
+                    continue
+                for form in (target, *forms):
+                    key = _context_signature(_fold(form).split())
+                    entries[key].add((family, target))
+    return {key: next(iter(v)) for key, v in entries.items() if len(v) == 1}
+
+
+def _retail_attributes(family, target, pack, percent, markers):
+    if any(family not in _RETAIL_MARKERS[m] for m in markers):
+        return False
+    if len(set(markers) - {"бзмж"}) > 1 or len(markers) != len(set(markers)):
+        return False
+    liquid = target.startswith("Молоко") or target in {"Кефир", "Ряженка", "Сливки", "Йогурт питьевой"}
+    if set(markers) & {"т/п", "пэт", "бут"} and not liquid:
+        return False
+    if pack:
+        qty, unit = pack.groups()
+        if float(qty.replace(",", ".")) <= 0 or (unit in {"л", "мл"} and not liquid):
+            return False
+        if (unit == "шт") != (family == "eggs") or (unit == "шт" and not qty.isdigit()):
+            return False
+    if percent:
+        if target.startswith("Сыр ") or target == "Творожный сыр":
+            return 1 <= float(percent[0][:-1].replace(",", ".")) <= 80
+        return suggest_name(f"{target} {percent[0]}") == target
+    return True
+
+
+def retail_candidates(name: str) -> list[str]:
+    """Last-resort retail suggestions. Never override P0/P1/context or change the input."""
+    if not isinstance(name, str) or not 1 <= len(name) <= 160 or name.splitlines() != [name]:
+        return []
+    if suggest_name(name) or candidates(name) or context_candidates(name):
+        return []
+    text = _fold(re.sub(r'[«»“”"]|,(?![0-9])|(?<=[а-яё])\.(?=[а-яё])', " ", name, flags=re.I))
+    names = _index()[0]
+    if text in names or not text:
+        return []
+    text = re.sub(r"(?<=[а-я])(?=[0-9]+(?:[.,][0-9]+)?%(?: |$))", " ", text)
+    pack = _CONTEXT_PACK.search(text)
+    percent = _CONTEXT_PERCENT.search(text)
+    if pack:
+        text = _CONTEXT_PACK.sub(" ", text, count=1)
+    if percent:
+        text = _CONTEXT_PERCENT.sub(" ", text, count=1)
+    # Do not infer the product from a brand, a lone ambiguous code or a marker.
+    words = text.split()
+    if not words or words == ["мол"]:
+        return []
+    padded = " " + " ".join(_RETAIL_WORDS.get(w, w) for w in words) + " "
+    brands = {b for group in _RETAIL_BRANDS.values() for b in group if f" {b} " in padded}
+    if len(brands) > 1:
+        return []
+    brand = next(iter(brands), None)
+    if brand:
+        padded = padded.replace(f" {brand} ", " ", 1)
+    words = padded.split()
+    markers = [w for w in words if w in _RETAIL_MARKERS]
+    flags = [w for w in words if w in _CHILLED or w in _EGG_CLASS]
+    if len(flags) > 1:
+        return []
+    core = [w for w in words if w not in markers and w not in flags]
+    match = _retail_index().get(_context_signature(core))
+    if not match:
+        return []
+    family, target = match
+    if brand and brand not in _RETAIL_BRANDS.get(family, ()):
+        return []
+    if flags:
+        if flags[0] in _EGG_CLASS and target != "Яйца":
+            return []
+        if flags[0] in _CHILLED and family not in {"turkey", "chicken", "meat"}:
+            return []
+    if not _retail_attributes(family, target, pack, percent, markers):
+        return []
+    # Exact product incl. variety > compatible cut > generic catalogue base.
+    ranked = {target: 3}
+    if "филе" in core and target in {"Куриная грудка", "Грудка индейки"}:
+        ranked["Куриное филе" if family == "chicken" else "Филе индейки"] = 2
+    if target in _RETAIL_RELATED:
+        ranked[_RETAIL_RELATED[target]] = 1
+    return [n for n in sorted(ranked, key=ranked.get, reverse=True) if _fold(n) in names][:3]
