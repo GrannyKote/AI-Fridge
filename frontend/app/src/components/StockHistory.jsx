@@ -9,6 +9,10 @@ const labels = {
   consumption:'Расход', waste:'Списание', correction:'Сверка остатка',
 }
 
+function label(row) {
+  return row.kind === 'manual' && row.lines[0]?.receipt ? 'Чек · позиций: ' + row.lines.length : labels[row.kind]
+}
+
 export function StockHistory({ groupId, products }) {
   const [open, setOpen] = useState(false)
   const [rows, setRows] = useState([])
@@ -20,7 +24,7 @@ export function StockHistory({ groupId, products }) {
   const [failed, setFailed] = useState(null)
   async function undo(row) {
     const warning = row.kind === 'purchase' ? ' Закупка останется в истории, список не откроется заново.' : ''
-    if (!window.confirm('Отменить операцию «' + labels[row.kind] + '» для ' +
+    if (!window.confirm('Отменить операцию «' + label(row) + '» для ' +
       row.lines.map(l => l.name + ' ' + l.amount + ' ' + l.unit).join(', ') + '?' + warning)) return
     setPending(row.id)
     setFailed(null)
@@ -51,10 +55,11 @@ export function StockHistory({ groupId, products }) {
     {loading && <p>Загрузка…</p>}
     {!loading && !rows.length && !error && <p>Новых операций пока нет</p>}
     {rows.map(row => <article key={row.id}>
-      <strong>{labels[row.kind]}{row.cycle_id && ' №' + row.cycle_id}</strong>
+      <strong>{label(row)}{row.cycle_id && ' №' + row.cycle_id}</strong>
       <small>{new Date(row.created_at).toLocaleString('ru-RU')}</small>
       {row.lines.map(line => <p key={line.lot}>{line.name}: {line.previous != null && line.previous + ' → '}
         {line.amount == null ? 'нужно сверить' : line.amount + ' ' + line.unit}
+        {line.receipt && line.price != null && ' · ' + line.price + ' ₽'}
         {line.replaced && ' · вместо «' + line.replaced + '»'}
         {line.unplanned && ' · вне плана'}
         {line.conflict && ' · конфликт остатков'}

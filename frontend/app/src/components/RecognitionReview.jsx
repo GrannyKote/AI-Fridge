@@ -273,6 +273,7 @@ export function RecognitionReview({
         return
       }
       const body = pantryImport(lines,units,receiptId || operation)
+      if (papers.length) body.receipt = true
       setBusy(true)
       onBusy(true)
       const result = await request('/groups/' + groupId + '/products/import',{method:'POST',body})

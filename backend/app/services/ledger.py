@@ -61,6 +61,12 @@ def undo(session, group_id, action_id):
                 session.get(UnitOfMeasurement, lot.id_unit_of_measurement).name != line["unit"]):
             raise ValueError("Партия удалена или изменена. Проверьте кладовую")
         if action.kind in {"manual", "purchase"}:
+            if line.get("receipt") and (
+                    lot.needs_review or lot.product_name != line["name"]
+                    or lot.id_storage_place != line["place"]
+                    or (lot.best_before.isoformat() if lot.best_before else None) != line["expiry"]
+                    or lot.price != (None if line["price"] is None else Decimal(str(line["price"])))):
+                raise ValueError("Партия из чека изменилась. Проверьте кладовую")
             if (_total_of(session, UserGroupProductConsumption, lot.id) or
                     _total_of(session, UserGroupProductWaste, lot.id)):
                 raise ValueError("Сначала отмените расход или списание этой партии")

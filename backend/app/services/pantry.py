@@ -348,9 +348,10 @@ def create_pantry_item(
     )
     session.add(item)
     session.flush()
-    ledger.record(session, group_id, "manual", [dict(lot=item.id, amount=str(quantity))])
+    line = dict(lot=item.id, amount=str(quantity))
     if not commit:
-        return None
+        return line
+    ledger.record(session, group_id, "manual", [line])
     session.commit()
 
     return get_product(session, group_id, item.id)
@@ -361,7 +362,7 @@ class ImportConflict(Exception):
 
 
 def import_products(session: Session, group_id: int, operation_id: str,
-                    items: Sequence[PantryItemCreate], user_id: int) -> bool:
+                    items: Sequence[PantryItemCreate], user_id: int, *, receipt=False) -> bool:
     """True при повторе. Ключ, справочники, партии и журнал фиксируются вместе."""
     data = [item.model_dump(mode="json", exclude_unset=True) for item in items]
     fingerprint = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
@@ -376,10 +377,20 @@ def import_products(session: Session, group_id: int, operation_id: str,
         return True
 
     # ensure_product блокирует категории до конца транзакции. Берём их в одном порядке.
+    batch = []
     for item in sorted(items, key=lambda row: catalog.name_key(row.category)):
         if item.storage_place_id is not None and session.get(StoragePlace, item.storage_place_id) is None:
             raise ValueError("Место хранения не найдено")
-        create_pantry_item(session, group_id, item, user_id, commit=False)
+        line = create_pantry_item(session, group_id, item, user_id, commit=False)
+        if receipt:
+            lot = session.get(UserGroupProduct, line["lot"])
+            line.update(receipt=True, price=item.price, place=lot.id_storage_place,
+                        expiry=lot.best_before.isoformat() if lot.best_before else None)
+            batch.append(line)
+        else:
+            ledger.record(session, group_id, "manual", [line])
+    if batch:
+        ledger.record(session, group_id, "manual", batch)
     session.commit()
     return False
 

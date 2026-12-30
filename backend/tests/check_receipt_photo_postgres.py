@@ -76,7 +76,7 @@ class ReceiptPhotoTest(unittest.TestCase):
                           unit_id=units[r["unit"]], price=r["price"], best_before=None)
                      for r in preview["items"]]
             result = self.client.post(products + "/import", headers=self.headers, json={
-                "operation_id": preview["operation_id"], "items": items})
+                "operation_id": preview["operation_id"], "items": items, "receipt": True})
             self.assertEqual(result.status_code, 200, result.text[:500])
             self.assertEqual(result.json(), dict(added=2, replayed=replayed))
 
@@ -90,7 +90,9 @@ class ReceiptPhotoTest(unittest.TestCase):
         saved = self.get(products)
         movements = self.get(actions)
         self.assertEqual(counts(), (1, 2))
-        self.assertEqual(len(movements), 2)
+        self.assertEqual(len(movements), 1)
+        self.assertEqual(len(movements[0]["lines"]), 2)
+        self.assertTrue(all(line["receipt"] for line in movements[0]["lines"]))
         self.assertCountEqual([(r["name"], r["remaining"], r["unit"], r["price"]) for r in saved],
                               [("Молоко", 1800, "мл", 179.80), ("Рис", 0.3, "кг", 42)])
 
@@ -100,6 +102,19 @@ class ReceiptPhotoTest(unittest.TestCase):
         self.assertEqual(counts(), (1, 2))
         self.assertEqual(self.get(products), saved)
         self.assertEqual(self.get(actions), movements)
+        undo = actions + "/" + str(movements[0]["id"]) + "/undo"
+        self.client.post(undo, headers=self.headers).raise_for_status()
+        self.assertEqual(self.get(products), [])
+        self.assertEqual(self.client.post(undo, headers=self.headers).status_code, 409)
+        confirm(dict(draft, operation_id="receipt_" + secrets.token_hex(16)), False)
+        action = self.get(actions)[0]
+        lot = action["lines"][-1]["lot"]
+        self.client.post(f"{products}/{lot}/consumption", headers=self.headers,
+                         json={"quantity": 0.1}).raise_for_status()
+        before = self.get(products)
+        self.assertEqual(self.client.post(f"{actions}/{action['id']}/undo", headers=self.headers).status_code, 409)
+        self.assertEqual(self.get(products), before)
+        self.assertEqual(len(before), 2)
 
 
 if __name__ == "__main__":

@@ -189,6 +189,7 @@ class ImportItem(PantryItemCreate):
 
 class PantryImportRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    receipt: bool = False
     operation_id: str = Field(pattern=r"^[a-zA-Z0-9_-]{16,80}$")
     items: list[ImportItem] = Field(min_length=1, max_length=100)
 
@@ -206,7 +207,8 @@ def import_products(
     user_id: int = Depends(current_user_id),
 ) -> PantryImportResult:
     try:
-        replayed = pantry.import_products(session, group_id, payload.operation_id, payload.items, user_id)
+        replayed = pantry.import_products(session, group_id, payload.operation_id, payload.items, user_id,
+                                          receipt=payload.receipt)
     except pantry.ImportConflict as error:
         raise HTTPException(status.HTTP_409_CONFLICT, str(error)) from error
     except ValueError as error:
