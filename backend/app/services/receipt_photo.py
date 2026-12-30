@@ -89,12 +89,15 @@ def prepare_receipt(image):
             sample = _sample(result)
         if monotonic() >= deadline:
             return image
+        expanded_size = result.size
+        offset = (0, 0)
         box = _paper_box(sample)
         if box:
             sx, sy = result.width / sample.width, result.height / sample.height
             left, top, right, bottom = box
             # Exclude the single mixed background/paper pixel at thumbnail scale.
-            result = result.crop((round((left + 1) * sx), round((top + 1) * sy),
+            offset = (round((left + 1) * sx), round((top + 1) * sy))
+            result = result.crop((*offset,
                                   round((right - 1) * sx), round((bottom - 1) * sy)))
         # Trim sparse JPEG outliers, not all darker print. Avoid magnifying noise.
         low, high = _percentile(result, .01), _percentile(result, .95)
@@ -103,6 +106,8 @@ def prepare_receipt(image):
         if 12 <= high - low < 190 and (box or low > 35):
             result = result.point([max(0, min(255, round((i - low) * 255 / (high - low))))
                                    for i in range(256)])
+        if result is not image:
+            result.info["pd_geometry"] = (image.size, angle, expanded_size, offset)
         return result if monotonic() < deadline else image
     except (OSError, ValueError, MemoryError):
         return image
