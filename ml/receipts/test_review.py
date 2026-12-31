@@ -67,8 +67,11 @@ class ReviewTest(unittest.TestCase):
     def test_label_corrections(self):
         with patch("recognize.prepare._gray", return_value=None), patch(
             "recognize._ocr", return_value=[("МОЛОКО 900 мл", [.98]), ("Рис 1 кг", [.95])]
-        ):
-            result = self.client.post("/api/drafts?source=label", data=b"\xff\xd8\xfffixture").json
+        ), patch("recognize.version", return_value="test") as version:
+            response = self.client.post("/api/drafts?source=label", data=b"\xff\xd8\xfffixture")
+        self.assertEqual(response.status_code, 201)
+        version.assert_called_once_with("easyocr")
+        result = response.json
         self.assertFalse(result["has_original"])
         milk, rice = result["lines"]
         self.assertEqual((milk["quantity"], milk["unit"], milk["price"]), (900, "мл", None))
