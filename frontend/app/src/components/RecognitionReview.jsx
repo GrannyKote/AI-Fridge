@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { announceStorage } from '../lib/storagePlace.js'
-import { request } from '../api/client.js'
+import { expiryHint } from '../lib/pantry.js'
+import { pantryApi, request } from '../api/client.js'
 import { useAuth } from '../auth/useAuth.js'
 import {
   captureItems, forgetCorrection, importProblem, measures, memoryKey, mergeImport, pantryImport,
@@ -58,7 +59,7 @@ function NameSearch({names,choose}) {
   </details>
 }
 
-function ImportLine({line, number, issue, hints, rows, pantry, places, categories, products, patch, forget, names}) {
+function ImportLine({line, number, issue, hints, rows, pantry, places, categories, products, patch, forget, names, bases}) {
   function match(target) {
     const row = rows.find(r => String(r.id) === target)
     patch(row ? {target, name:row.name, suggestedName:'', nameChoices:[], ...categoryPatch(row.category,'plan'), placeId:row.placeId, hint:'Из списка', distinct:false}
@@ -134,6 +135,7 @@ function ImportLine({line, number, issue, hints, rows, pantry, places, categorie
       </label>
       {pantry && <label className="scan__check"><input type="checkbox" checked={!!line.unknownExpiry}
         onChange={e => patch({unknownExpiry:e.target.checked, bestBefore:''})} /> Не знаю срок</label>}
+      {pantry && line.unknownExpiry && <small role="status">{expiryHint(line,bases)}</small>}
       {(line.distinct || issue.startsWith('Повтор')) &&
         <label className="scan__check"><input type="checkbox" checked={!!line.distinct}
           onChange={e => patch({distinct:e.target.checked})} /> Это отдельная партия, не дубль</label>}
@@ -188,6 +190,12 @@ export function RecognitionReview({
   const [papers,setPapers] = useState([])
   const [filter,setFilter] = useState(null)
   const [names,setNames] = useState([])
+  const [bases,setBases] = useState([])
+  useEffect(()=>{
+    let active = true
+    if (pantry) pantryApi.bases().then(b=>{ if (active) setBases(b) }).catch(()=>{})
+    return ()=>{active=false}
+  },[pantry])
   const [receiptId,setReceiptId] = useState(null)
   const [operation] = useState(newKey)
   const [warning,setWarning] = useState('')
@@ -364,7 +372,7 @@ export function RecognitionReview({
       </div>
       <BulkChanges places={places} categories={categories} pantry={pantry}
         apply={values => setLines(lines.map(line => line.checked ? {...line,...values(line)} : line))} />
-      {lines.map((line,index) => (!filter || filter[index] || needsReview[index]) && <ImportLine key={index} line={line} number={index+1} issue={issues[index]} hints={hints[index]} names={names}
+      {lines.map((line,index) => (!filter || filter[index] || needsReview[index]) && <ImportLine bases={bases} key={index} line={line} number={index+1} issue={issues[index]} hints={hints[index]} names={names}
         rows={rows} pantry={pantry} categories={categories} products={products} places={places}
         patch={values => patch(index,values)} forget={() => {
           if (forgetCorrection(key,line.memoryId)) patch(index,{remembered:false,remember:false})
@@ -381,7 +389,7 @@ export function RecognitionReview({
       {selected.map((line,i) => <div key={i} className="scan__line">
         <strong>{line.name} · {line.quantity} {line.unit}</strong>
         <span>{line.category} · {places.find(p => String(p.id) === line.placeId)?.name || 'Место по умолчанию'}</span>
-        <span>{line.unknownExpiry ? 'Срок неизвестен' : 'До ' + line.bestBefore}{line.price && ' · ' + line.price + ' ₽'}</span>
+        <span>{line.unknownExpiry ? expiryHint(line,bases) : 'До ' + line.bestBefore}{line.price && ' · ' + line.price + ' ₽'}</span>
       </div>)}
       <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => setConfirm(false)}>Исправить</button>
     </>}

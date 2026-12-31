@@ -46,7 +46,7 @@ def hierarchy(session: Session, category_id: int | None = None):
     for base, category, variant in session.execute(statement):
         entry = bases.setdefault(base.id, dict(
             id=base.id, name=base.name, category_id=base.id_product_category,
-            category=category, variants=[],
+            category=category, variants=[], expires_in=base.expires_in,
         ))
         if variant:
             entry["variants"].append(dict(
@@ -80,7 +80,7 @@ def add_entry(session: Session, payload, base_id: int | None = None):
                for item in [entry, *entry["variants"]]):
             raise ValueError("Такое название уже есть в этой категории")
     if base_id is None:
-        record = BaseProduct(name=name, id_product_category=category_id)
+        record = BaseProduct(name=name, id_product_category=category_id, expires_in=payload.expires_in)
     else:
         record = ProductVariant(name=name, base_product_id=base_id, fat_percent=payload.fat_percent)
     session.add(record)

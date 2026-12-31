@@ -6,11 +6,13 @@ from uuid import uuid4
 from datetime import date, datetime, timezone
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import func, select
+from .expiry import estimate
 from sqlalchemy.orm import Session
 
 from ..models import (
     PantryImport,
+    BaseProduct,
     Product,
     ProductCategory,
     PurchaseEvent,
@@ -45,9 +47,10 @@ def _product_statement():
             ProductCategory.name.label("category_name"),
             UnitOfMeasurement.name.label("unit"),
             # Срок хранения из справочника: подставится в срок годности при расчёте покупок.
-            Product.expires_in,
+            func.coalesce(Product.expires_in, BaseProduct.expires_in).label("expires_in"),
         )
         .outerjoin(Product, Product.id == UserGroupPurchaseProduct.id_product)
+        .outerjoin(BaseProduct, BaseProduct.id == Product.base_product_id)
         .outerjoin(User, User.id == UserGroupPurchaseProduct.author_id)
         .outerjoin(
             ProductCategory,
@@ -532,6 +535,7 @@ def checkout_purchase(session: Session, group_id: int, payload: PurchaseCheckout
                 quantity=actual,
                 price=money(item.price),
                 best_before=item.best_before,
+                estimated_best_before=estimate(session, session.get(Product, product_id), product_name, item.best_before),
                 id_product_category=row.id_product_category,
                 id_storage_place=place.id,
             )

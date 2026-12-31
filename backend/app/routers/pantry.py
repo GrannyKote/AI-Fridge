@@ -56,6 +56,7 @@ def _to_item(row) -> PantryItemOut:
         storage_place_id=row["id_storage_place"],
         storage_place=row["storage_place"],
         best_before=row["best_before"],
+        estimated_best_before=row["estimated_best_before"],
         first_reminder_days=row["first_reminder_days"],
         second_reminder_days=row["second_reminder_days"],
         first_reminder_shown=row["first_reminder_shown"],

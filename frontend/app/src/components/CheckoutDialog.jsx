@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { pantryApi, shoppingApi } from '../api/client.js'
-import { defaultBestBeforeOf, displayProductName, editableQuantity } from '../lib/pantry.js'
+import { defaultBestBeforeOf, expiryHint, displayProductName, editableQuantity } from '../lib/pantry.js'
 import { DateInput } from './DateInput.jsx'
 import { AddPurchaseDialog } from './AddPurchaseDialog.jsx'
 import { FormAlert } from './FormAlert.jsx'
@@ -34,8 +34,9 @@ function toRows(items, places) {
     planCheck: item.plan_check,
     planQuantity: item.plan_quantity,
     price: '',
-    // Справочник знает срок хранения — предлагаем срок годности сами.
-    bestBefore: defaultBestBeforeOf(item),
+    expires_in:item.expires_in,
+    bestBefore: '',
+    unknownExpiry:Boolean(defaultBestBeforeOf(item)),
     placeId: places.length ? placeIdOf(places, item.name, item.category) : '',
     checked: true,
     errors: {},
@@ -357,7 +358,7 @@ function CheckoutEditor({ groupId, purchaseId, items, onClose, onDone, storageKe
                   <div className={`field${row.errors.bestBefore ? ' field--invalid' : ''}`}>
                     <label className="field__label" htmlFor={`bb-${row.id}`}>Срок годности</label>
                     <div className="field__control">
-                      <DateInput id={`bb-${row.id}`} value={row.bestBefore} disabled={row.unknownExpiry}
+                      <DateInput id={`bb-${row.id}`} value={row.unknownExpiry ? defaultBestBeforeOf(row.replacement || row) : row.bestBefore} disabled={row.unknownExpiry}
                         onChange={bestBefore => patchRow(row.id, {bestBefore, errors:{...row.errors, bestBefore:''}})} />
                     </div>
                     {row.errors.bestBefore && <p className="field__error">{row.errors.bestBefore}</p>}
@@ -371,9 +372,10 @@ function CheckoutEditor({ groupId, purchaseId, items, onClose, onDone, storageKe
                     {row.expanded ? 'Свернуть' : 'Подробности'}
                   </button>
                   <label><input type="checkbox" checked={!!row.unknownExpiry}
-                    onChange={e => patchRow(row.id, {unknownExpiry:e.target.checked, bestBefore:'',
+                    onChange={e => patchRow(row.id, {unknownExpiry:e.target.checked,
                       errors:{...row.errors,bestBefore:''}})} /> Не знаю срок</label>
                 </div>
+                {row.unknownExpiry && <small role="status">{expiryHint(row.replacement || row)}</small>}
                 {row.expanded && <div className="checkout-card__details">
                   {!row.extra && !row.fromMeal && !row.replacement && <label><input type="checkbox"
                     checked={!!row.unplanned} onChange={e => patchRow(row.id,{unplanned:e.target.checked,options:[]})} />

@@ -119,10 +119,13 @@ class ReceiptMigration(unittest.TestCase):
             self.schema("0053")
             self.assertEqual(self.rows(history), journal)
 
+            # Контракт 0053 проверен выше. Текущий API запускаем только на head.
+            command.upgrade(cfg, "head")
             from app.main import app
             with TestClient(app) as client:
                 self.check_families(client)
 
+            command.downgrade(cfg, "0053")
             imports = "SELECT * FROM diplom_all.pantry_import ORDER BY group_id,operation_id"
             saved, actions = self.rows(imports), self.rows(history)
             with self.assertRaisesRegex(RuntimeError, "Откат 0053 удалит связи"):

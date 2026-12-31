@@ -187,6 +187,7 @@ export default function AdminProductsPage() {
                   </label>
                 )}
                 {base && <>
+                  <p>Базовый срок: {base.expires_in} дн. Используется для расчёта, если дата на упаковке неизвестна.</p>
                   <label>Вариант
                     <select value={choice.variant ?? ''} onChange={e => setChoice({
                       base: base.id, variant: Number(e.target.value) || null,

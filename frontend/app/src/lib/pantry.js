@@ -112,10 +112,28 @@ export function dateAfterDays(days = 0, from) {
   return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`
 }
 
-// Срок годности по умолчанию: сегодня плюс expires_in из справочника.
-export function defaultBestBeforeOf(product) {
-  const days = catalogDays(product?.expires_in)
-  return days === null ? '' : dateAfterDays(days)
+const fallbackDays = new Map([['молоко',3],['кефир',3],['сметана',5],['творог',2],
+  ['рис',90],['яйца',14],['овсяные хлопья',60],['банан',3]])
+const expiryKey = name => (name || '').toLowerCase().trim().replace(/\s+/g,' ')
+  .replace(/(\d)\.(?=\d+%)/g,'$1,')
+
+export function defaultBestBeforeOf(product,bases=[],start) {
+  if (product?.estimated_best_before) return product.estimated_best_before
+  const name = expiryKey(product?.name)
+  const id = product?.base_product_id ?? product?.baseId
+  const matches = bases.filter(base=>id ? base.id===id :
+    (!product?.category || product.category===base.category) &&
+    [base,...base.variants].some(v=>expiryKey(v.name)===name))
+  const days = catalogDays(product?.expires_in) ??
+    (matches.length===1 ? catalogDays(matches[0].expires_in) : null) ??
+    (matches.length>1 ? null : fallbackDays.get(name))
+  return days == null || days>3650 ? '' : dateAfterDays(days,start)
+}
+
+export function expiryHint(product,bases,start) {
+  const date = defaultBestBeforeOf(product,bases,start)
+  return date ? 'Ориентировочно до ' + date.split('-').reverse().join('.') + '. Сверьте с упаковкой.'
+    : 'Срок неизвестен. Проверьте упаковку.'
 }
 
 export function daysWord(count) {
@@ -137,6 +155,8 @@ function pluralDays(count) {
 }
 
 export function badgeTextOf(item) {
+  if (!item.best_before && item.estimated_best_before)
+    return 'Ориентир: ' + item.estimated_best_before.split('-').reverse().join('.')
   const days = daysUntil(item.best_before)
   if (!Number.isFinite(days)) return 'Уточнить срок'
 
@@ -340,6 +360,7 @@ function lotKey(item) {
     item.product_id ?? '',
     String(item.name ?? '').trim().toLowerCase(),
     item.best_before ?? '',
+    item.estimated_best_before ?? '',
     item.unit_id ?? item.unit ?? '',
     item.storage_place_id ?? '',
   ].join('\u0001')

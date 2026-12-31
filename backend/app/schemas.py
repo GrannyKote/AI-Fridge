@@ -117,6 +117,7 @@ class ReceiptPreview(BaseModel):
 
 
 class BaseProductCreate(BaseModel):
+    expires_in: int = Field(default=1, ge=1, le=3650, strict=True)
     name: str = Field(min_length=1, max_length=512)
     category_id: int = Field(gt=0)
 
@@ -133,6 +134,7 @@ class VariantOut(BaseModel):
 
 
 class BaseProductOut(BaseModel):
+    expires_in: int
     id: int
     name: str
     category_id: int
@@ -186,6 +188,7 @@ class PackageOut(BaseModel):
 
 
 class PantryItemOut(ProductClassification):
+    estimated_best_before: date | None = None
     needs_review: bool = False
     brand: str | None = None
     package: PackageOut | None = None
@@ -216,6 +219,7 @@ class PantryItemOut(ProductClassification):
 
 
 class PantryItemCreate(BaseModel):
+    purchased_at: date | None = None
     brand: str | None = Field(default=None, max_length=128)
     package: PackageInput | None = None
     name: str = Field(min_length=1, max_length=512)

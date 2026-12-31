@@ -8,7 +8,9 @@ from sqlalchemy import func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from .expiry import estimate
 from ..models import (
+    BaseProduct,
     Brand,
     PantryImport,
     ProductPackage,
@@ -50,11 +52,12 @@ def search_products(session: Session, query: str, limit: int = 5):
             Product.variant_id,
             Product.id_product_category.label("category_id"),
             ProductCategory.name.label("category"),
-            Product.expires_in,
+            func.coalesce(Product.expires_in, BaseProduct.expires_in).label("expires_in"),
             Product.id_storage_place.label("storage_place_id"),
             Product.id_unit_of_measurement.label("unit_id"),
             Product.quantity,
         )
+        .outerjoin(BaseProduct, BaseProduct.id == Product.base_product_id)
         .outerjoin(ProductCategory, ProductCategory.id == Product.id_product_category)
         .order_by((key == prefix).desc(), key, Product.id)
         .limit(limit)
@@ -107,6 +110,7 @@ def _products_statement():
             UserGroupProduct.quantity,
             UserGroupProduct.price,
             UserGroupProduct.best_before,
+            UserGroupProduct.estimated_best_before,
             UserGroupProduct.id_product_category,
             UserGroupProduct.id_unit_of_measurement,
             UserGroupProduct.id_storage_place,
@@ -223,6 +227,7 @@ def _lot_key(row) -> tuple:
         row["id_product"],
         str(row["product_name"] or "").strip().lower(),
         row["best_before"],
+        row.get("estimated_best_before"),
         row["id_unit_of_measurement"],
         row["id_storage_place"],
     )
@@ -339,6 +344,7 @@ def create_pantry_item(
         quantity=quantity,
         price=money(payload.price),
         best_before=payload.best_before,
+        estimated_best_before=estimate(session, product, name, payload.best_before, payload.purchased_at),
         id_product_category=category.id,
         id_storage_place=storage.resolve_storage_place_id(
             session,
@@ -560,6 +566,10 @@ def update_pantry_item(
         record.id_unit_of_measurement = unit.id
         record.id_product_category = category.id
         record.id_storage_place = storage_place_id
+        if payload.best_before is not None:
+            record.estimated_best_before = None
+        elif record.best_before is not None or product.id != row["id_product"] or payload.purchased_at:
+            record.estimated_best_before = estimate(session, product, new_name, None, payload.purchased_at)
         record.best_before = payload.best_before
         record.price = price if index == 0 else None
 

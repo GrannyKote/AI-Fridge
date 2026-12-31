@@ -6,7 +6,7 @@ import { useCatalog } from '../lib/useCatalog.js'
 import {
   FALLBACK_UNITS,
   dateAfterDays,
-  defaultBestBeforeOf,
+  expiryHint,
   defaultQuantityForUnit,
   displayProductName,
   formatNumber,
@@ -183,7 +183,6 @@ export function AddProductDialog({
   const [formError, setFormError] = useState('')
   const [pending, setPending] = useState(false)
   const [placeTouched, setPlaceTouched] = useState(isEdit)
-  const [bestBeforeTouched, setBestBeforeTouched] = useState(isEdit)
   const [unknownDate, setUnknownDate] = useState(isEdit && !editProduct.best_before)
   const [amountTouched, setAmountTouched] = useState(isEdit)
 
@@ -296,12 +295,10 @@ export function AddProductDialog({
 
     const nextProductId = match.product.id ?? null
     const nextCategory = match.product.category ?? ''
-    const nextBestBefore = defaultBestBeforeOf(match.product)
 
     const alreadySynced =
       form.productId === nextProductId &&
-      (form.category || '') === nextCategory &&
-      (!nextBestBefore || bestBeforeTouched || form.bestBefore === nextBestBefore)
+      (form.category || '') === nextCategory && form.expires_in === match.product.expires_in
 
     if (alreadySynced) {
       return
@@ -309,11 +306,8 @@ export function AddProductDialog({
 
     const patch = {
       productId: nextProductId,
+      expires_in: match.product.expires_in,
       category: nextCategory || form.category,
-    }
-
-    if (!bestBeforeTouched && nextBestBefore) {
-      patch.bestBefore = nextBestBefore
     }
 
     if (!placeTouched && places.length > 0) {
@@ -338,7 +332,7 @@ export function AddProductDialog({
     }
   }, [
     nameSuggestions,
-    bestBeforeTouched,
+    form.expires_in,
     placeTouched,
     amountTouched,
     units,
@@ -397,6 +391,7 @@ export function AddProductDialog({
         ...(isEdit && form.brand.trim() !== (editProduct.brand ?? '') && { brand: form.brand.trim() || null }),
         price: form.price.trim() === '' ? null : Number(form.price.replace(',', '.')),
         best_before: unknownDate ? null : form.bestBefore,
+        ...(unknownDate && !isEdit && form.purchasedAt && {purchased_at:form.purchasedAt}),
         storage_place_id: Number(form.placeId),
         product_id: form.productId,
       }
@@ -456,7 +451,6 @@ export function AddProductDialog({
             onImported={onImported || onClose} onBusy={setPending}
             onDate={(_,bestBefore) => {
               setUnknownDate(false)
-              setBestBeforeTouched(true)
               update({bestBefore})
               clearError('bestBefore')
               setMethod('manual')
@@ -465,7 +459,6 @@ export function AddProductDialog({
               (u.base_unit === amount.base_unit && u.factor === 1))
             setAmountTouched(true)
             setUnknownDate(false)
-            setBestBeforeTouched(false)
             setPlaceTouched(false)
             setForm({ ...EMPTY_FORM, name: item.name, category: item.category,
               pack: unit && amount ? receiptPackage(amount) : null,
@@ -483,24 +476,17 @@ export function AddProductDialog({
             onChange={(value) => {
               if (!isEdit) {
                 setPlaceTouched(false)
-                setBestBeforeTouched(false)
                 setAmountTouched(Boolean(form.pack))
               }
-              update({ name: value, productId: null })
+              update({ name: value, productId: null, expires_in:undefined })
               clearError('name')
             }}
             onPick={({ product }) => {
               const patch = {
                 name: displayProductName(product.name),
                 productId: product.id ?? null,
+                expires_in: product.expires_in,
                 category: product.category ?? '',
-              }
-
-              // Справочник знает срок хранения — предлагаем срок годности сами.
-              const next = defaultBestBeforeOf(product)
-              if (!bestBeforeTouched && next) {
-                patch.bestBefore = next
-                clearError('bestBefore')
               }
 
               if (!placeTouched && places.length > 0) {
@@ -666,17 +652,15 @@ export function AddProductDialog({
             </label>
             <label><input type="checkbox" checked={unknownDate} onChange={e => {
               setUnknownDate(e.target.checked)
-              setBestBeforeTouched(true)
-              update({bestBefore:''})
               clearError('bestBefore')
             }} /> Не знаю срок</label>
-            {unknownDate ? <p>Уточните дату перед приготовлением.</p> :
+            {unknownDate ? <p role="status">{expiryHint(isEdit && editProduct.estimated_best_before
+              ? editProduct : form,bases,form.purchasedAt)}</p> :
             <div className="field__control field__stepper">
               <button
                 className="stepper"
                 type="button"
                 onClick={() => {
-                  setBestBeforeTouched(true)
                   update({ bestBefore: dateAfterDays(-1, form.bestBefore) })
                   clearError('bestBefore')
                 }}
@@ -688,7 +672,6 @@ export function AddProductDialog({
                 id="best-before"
                 value={form.bestBefore}
                 onChange={(bestBefore) => {
-                  setBestBeforeTouched(true)
                   update({ bestBefore })
                   clearError('bestBefore')
                 }}
@@ -697,7 +680,6 @@ export function AddProductDialog({
                 className="stepper"
                 type="button"
                 onClick={() => {
-                  setBestBeforeTouched(true)
                   update({ bestBefore: dateAfterDays(1, form.bestBefore) })
                   clearError('bestBefore')
                 }}

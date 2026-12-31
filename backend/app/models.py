@@ -143,6 +143,7 @@ class BaseProduct(Base):
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    expires_in: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="1")
     name: Mapped[str] = mapped_column(String(512))
     id_product_category: Mapped[int] = mapped_column(ForeignKey(f"{SCHEMA}.product_category.id"))
 
@@ -303,6 +304,7 @@ class UserGroupProduct(Base):
     # Цена за всю позицию целиком, а не за единицу измерения.
     price: Mapped[Decimal | None] = mapped_column(Numeric)
     best_before: Mapped[date | None] = mapped_column(Date, nullable=True)
+    estimated_best_before: Mapped[date | None] = mapped_column(Date, nullable=True)
     id_product_category: Mapped[int] = mapped_column(Integer, nullable=False)
     # В базе колонка создана как "Id_storage_place".
     id_storage_place: Mapped[int | None] = mapped_column("Id_storage_place", Integer)
