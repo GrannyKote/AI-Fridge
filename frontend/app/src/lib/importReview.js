@@ -2,6 +2,7 @@ import { draftKey, writeDraft } from './formDraft.js'
 import { packageTotal } from './packages.js'
 import { toIsoDate } from './pantry.js'
 import { receiptCategory } from './receiptCategories.js'
+import { placeIdOf, storageRule } from './storagePlace.js'
 
 export const measures = ['шт','г','кг','мл','л']
 const normalize = name => name.trim().replace(/\s+/g,' ').toLowerCase()
@@ -96,19 +97,18 @@ export function captureItems(result) {
   return (result.items || []).map(item => ({ ...item, captureMode: result.mode }))
 }
 
-const placeByCategory = {
-  'Молочные':'Холодильник', 'Яйца':'Холодильник', 'Мясо и рыба':'Холодильник',
-  'Крупы и макароны':'Бакалея', 'Соусы и специи':'Специи', 'Хлеб и выпечка':'Шкаф',
-}
-
 export function suggestPlace(name, category, places, products) {
   const matches = products.filter(p => normalize(p.name) === normalize(name) &&
     (!category || p.category === category) && !p.needs_review)
   const ids = new Set(matches.map(p => p.storage_place_id).filter(Boolean))
+  if (ids.size > 1) return {placeId:'',hint:''}
+  if (storageRule(name,category)) {
+    const placeId = placeIdOf(places,name,category)
+    return {placeId,hint:placeId ? (storageRule('',category) ? 'По категории' : 'По названию') : ''}
+  }
   if (ids.size === 1 && places.some(p => ids.has(p.id)))
     return {placeId:String([...ids][0]), hint:'Как в кладовой'}
-  const place = places.find(p => p.name === placeByCategory[category])
-  return place ? {placeId:String(place.id), hint:'По категории'} : {placeId:'', hint:''}
+  return {placeId:'', hint:''}
 }
 
 // Only for suggestions against the purchase plan. Never use this key to store

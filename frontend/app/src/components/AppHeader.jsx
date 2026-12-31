@@ -7,6 +7,7 @@ import { usePageFocus } from '../lib/usePageFocus.js'
 import { dueReminder, readReminder, reminderKey, writeReminder } from '../lib/repeatReminder.js'
 import { notifyPurchaseChanged, usePurchaseChanged } from '../lib/purchaseEvents.js'
 import { CheckoutDialog } from './CheckoutDialog.jsx'
+import { StorageNotice } from './StorageNotice.jsx'
 import { FeedbackDialog } from './FeedbackDialog.jsx'
 import { NewsDialog } from './NewsDialog.jsx'
 import { NotificationsDialog } from './NotificationsDialog.jsx'
@@ -208,6 +209,7 @@ export function AppHeader({ onToast }) {
             }}>Отключить</button>
           </div>}
       </header>
+      <StorageNotice key={groupId} />
 
       {notificationsOpen && (
         <NotificationsDialog

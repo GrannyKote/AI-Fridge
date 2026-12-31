@@ -1,5 +1,6 @@
 import { purchaseDraft } from './mealNeeds.js'
 import { planSupply } from './planSupply.js'
+import { productCategories } from './receiptCategories.js'
 
 const key = name => name.trim().replace(/\s+/g,' ').toLowerCase()
 
@@ -21,7 +22,7 @@ export async function addMenuPurchases(items, units, purchaseId, add, activeId) 
   const requests = items.filter(item=>!item.listed).map(item=>{
     const unit = units.find(row=>row.name===item.unit)
     if (!unit) throw new Error('Проверьте единицы измерения.')
-    return {name:item.name, category:'По рецепту', unit_id:unit.id,
+    return {name:item.name, category:productCategories(item.name)[0] || 'По рецепту', unit_id:unit.id,
       quantity:Number(item.quantity), meal_source:item.source}
   })
   for (const [i,body] of requests.entries()) {

@@ -18,24 +18,7 @@ import { ArrowLeftIcon, CheckIcon } from './icons.jsx'
 import '../styles/dialog.css'
 import '../styles/shopping.css'
 
-const PLACE_BY_NAME = {
-  'Фарш говяжий': 'Морозилка',
-  'Куриное филе': 'Морозилка',
-}
-
-const PLACE_BY_CATEGORY = {
-  Молочные: 'Холодильник',
-  Яйца: 'Холодильник',
-  'Мясо и рыба': 'Холодильник',
-  'Хлеб и выпечка': 'Шкаф',
-  'Крупы и макароны': 'Бакалея',
-  'Соусы и специи': 'Специи',
-}
-
-function placeIdOf(places, name, category) {
-  const wanted = PLACE_BY_NAME[name] || PLACE_BY_CATEGORY[category] || 'Шкаф'
-  return String(places.find((place) => place.name === wanted)?.id ?? places[0]?.id ?? '')
-}
+import { placeIdOf, announceStorage, storageLabel } from '../lib/storagePlace.js'
 
 function toRows(items, places) {
   return items.map((item) => ({
@@ -230,6 +213,7 @@ function CheckoutEditor({ groupId, purchaseId, items, onClose, onDone, storageKe
         window.alert('Закупка зачислена. Не все подсказки сохранены: проверьте, нет ли разных правок для одного названия и доступна ли память браузера.')
       }
       writeDraft(storageKey, null)
+      announceStorage(selected,places)
       onDone(selected.length)
     } catch (error) {
       setFormError(error.message)
@@ -312,6 +296,7 @@ function CheckoutEditor({ groupId, purchaseId, items, onClose, onDone, storageKe
               }}>Вернуться к списку без импорта</button>
             </>}
           </details>}
+          <small>Проверьте место хранения каждого товара по упаковке. Изменить его можно в «Подробностях».</small>
           {rows.map((row) => (
             <article className={`checkout-card${row.checked ? '' : ' is-off'}`} key={row.id}
               id={`checkout-${row.id}`} tabIndex={-1}>
@@ -378,6 +363,8 @@ function CheckoutEditor({ groupId, purchaseId, items, onClose, onDone, storageKe
                     {row.errors.bestBefore && <p className="field__error">{row.errors.bestBefore}</p>}
                   </div>
                 </div>
+                <p className="storage-preview">Хранение: {storageLabel(row.replacement?.name || row.name,
+                  places.find(p=>String(p.id)===row.placeId)?.name)}</p>
                 <div className="checkout-card__actions">
                   <button type="button" aria-expanded={!!row.expanded}
                     onClick={() => patchRow(row.id,{expanded:!row.expanded})}>
@@ -395,10 +382,10 @@ function CheckoutEditor({ groupId, purchaseId, items, onClose, onDone, storageKe
                     onClick={() => findReplacement(row)}>Купил замену</button>}
                   {row.options?.map(p => <button type="button" key={p.id} onClick={() => {
                     if (window.confirm('Зачесть «'+p.name+'» вместо «'+row.name+'» в тех же единицах?'))
-                      patchRow(row.id,{replacement:p,options:[],pack:null,brand:'',bestBefore:'',unknownExpiry:false,price:''})
+                      patchRow(row.id,{replacement:p,placeId:placeIdOf(places,p.name,p.category,p.storage_place_id),options:[],pack:null,brand:'',bestBefore:'',unknownExpiry:false,price:''})
                   }}>{p.name}</button>)}
                   {row.replacement && <p>Вместо исходного товара: {row.replacement.name}. Проверьте количество и срок.
-                    <button type="button" onClick={() => patchRow(row.id,{replacement:null,bestBefore:'',unknownExpiry:false,pack:null,brand:'',price:''})}>Отменить замену</button>
+                    <button type="button" onClick={() => patchRow(row.id,{replacement:null,placeId:placeIdOf(places,row.name,row.category),bestBefore:'',unknownExpiry:false,pack:null,brand:'',price:''})}>Отменить замену</button>
                   </p>}
                   <PackageFields needed={targetOf(row)} unit={row.unit} brand={row.brand} pack={row.pack} disabled={!row.checked}
                     onChange={(patch) => patchRow(row.id, { ...patch, factEdited:row.factEdited || 'quantity' in patch, errors: { ...row.errors, quantity: '' } })} />

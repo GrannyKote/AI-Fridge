@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { announceStorage } from '../lib/storagePlace.js'
 import { request } from '../api/client.js'
 import { useAuth } from '../auth/useAuth.js'
 import {
@@ -296,6 +297,7 @@ export function RecognitionReview({
       if (!result.replayed && !remember()) {
         window.alert('Партии зачислены. Не все подсказки сохранены: проверьте, нет ли разных правок для одного названия и доступна ли память браузера.')
       }
+      if (!result.replayed) announceStorage(selected,places)
       onImported(result)
     } catch (err) {
       setError(err.message)

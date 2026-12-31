@@ -1,0 +1,10 @@
+.storage-notice {
+  position: fixed; top: calc(12px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+  z-index: 60; width: min(420px, calc(100vw - 28px)); box-sizing: border-box;
+  border: 1px solid var(--border); border-radius: 18px; padding: 16px;
+  background: var(--surface-2); color: var(--text); box-shadow: 0 6px 28px #0002;
+}
+.storage-notice > div { max-height: 45dvh; overflow: auto; overflow-wrap: anywhere; }
+.storage-notice p { margin: 10px 0; font-size: 15px; }
+.storage-notice button { width: 100%; margin-top: 12px; }
+.storage-preview { font-size: 14px; font-weight: 600; margin: 4px 0; }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { placeIdOf, announceStorage, storageLabel } from '../lib/storagePlace.js'
 import { pantryApi } from '../api/client.js'
 import { catalogSuggestions } from '../lib/catalog.js'
 import { useCatalog } from '../lib/useCatalog.js'
@@ -46,32 +47,6 @@ const METHODS = [
   { key: 'voice', title: 'Голос', icon: <MicIcon /> },
   { key: 'manual', title: 'Вручную', icon: <PencilIcon /> },
 ]
-
-const PLACE_BY_NAME = {
-  'Фарш говяжий': 'Морозилка',
-  'Куриное филе': 'Морозилка',
-}
-
-const PLACE_BY_CATEGORY = {
-  Молочные: 'Холодильник',
-  Яйца: 'Холодильник',
-  'Мясо и рыба': 'Холодильник',
-  'Хлеб и выпечка': 'Шкаф',
-  'Крупы и макароны': 'Бакалея',
-  'Соусы и специи': 'Специи',
-}
-
-function placeIdOf(places, name, category, storagePlaceId = null) {
-  if (
-    storagePlaceId != null &&
-    places.some((place) => String(place.id) === String(storagePlaceId))
-  ) {
-    return String(storagePlaceId)
-  }
-
-  const wanted = PLACE_BY_NAME[name] || PLACE_BY_CATEGORY[category] || 'Шкаф'
-  return String(places.find((place) => place.name === wanted)?.id ?? places[0]?.id ?? '')
-}
 
 function unitIdOf(units) {
   return String(units.find((unit) => unit.name === 'шт')?.id ?? units[0]?.id ?? '')
@@ -137,7 +112,7 @@ function formFromProduct(product, units, places) {
     bestBefore: product.best_before ?? '',
     placeId: String(
       places.length > 0
-        ? placeIdOf(places, product.name, product.category, product.storage_place_id)
+        ? product.storage_place_id ?? placeIdOf(places, product.name, product.category)
         : '',
     ),
   }
@@ -422,8 +397,7 @@ export function AddProductDialog({
         ...(isEdit && form.brand.trim() !== (editProduct.brand ?? '') && { brand: form.brand.trim() || null }),
         price: form.price.trim() === '' ? null : Number(form.price.replace(',', '.')),
         best_before: unknownDate ? null : form.bestBefore,
-        // Без явного выбора места сервер берёт product.id_storage_place или эвристику.
-        storage_place_id: placeTouched ? Number(form.placeId) : null,
+        storage_place_id: Number(form.placeId),
         product_id: form.productId,
       }
 
@@ -432,6 +406,7 @@ export function AddProductDialog({
         onUpdated?.(editProduct, updated)
       } else {
         const created = await pantryApi.addProduct(groupId, payload)
+        announceStorage([{...created,placeId:form.placeId}],places)
         onCreated(created)
       }
     } catch (error) {
@@ -736,6 +711,8 @@ export function AddProductDialog({
 
           <fieldset className={`places${errors.placeId ? ' field--invalid' : ''}`}>
             <legend className="field__label">Хранение</legend>
+            {!isEdit && <p role="status">{placeTouched ? 'Выбрано' : 'По умолчанию'}: {storageLabel(form.name,
+              places.find(p=>String(p.id)===form.placeId)?.name)}</p>}
             <div className="places__grid">
               {places.map((place) => (
                 <button

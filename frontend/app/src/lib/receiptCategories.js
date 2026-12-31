@@ -23,6 +23,11 @@ function receiptName(name) {
     .replace(/ \d+(?:,\d+)? ?(?:кг|г|гр|мл|л|шт)$/, '')
 }
 
+export function productCategories(value) {
+  const name = receiptName(value)
+  return rules.filter(([pattern]) => pattern.test(name)).flatMap(([, names]) => names)
+}
+
 function result(category = '', categorySource = '', categoryHint = '', categoryAmbiguous = false) {
   return { category, categorySource, categoryHint, categorySuggested: categorySource === 'receipt', categoryAmbiguous }
 }
@@ -58,7 +63,7 @@ export function receiptCategory(item, { categories, known, row, same, ambiguous,
   if (known) return choose()
 
   const name = receiptName(item.name)
-  const labels = rules.filter(([pattern]) => pattern.test(name)).flatMap(([, names]) => names)
+  const labels = productCategories(item.name)
   const matching = available(labels)
   if (matching.length !== 1)
     return choose(matching.length > 1 || /[+/;]| (?:и|с) |, |^(?:масло|паста|перец|мол)$/u.test(name))
