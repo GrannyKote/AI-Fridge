@@ -18,6 +18,7 @@ import { recipeText } from '../lib/recipeText.js'
 import { Replenishment } from './Replenishment.jsx'
 import { mealNeeds, purchaseDraft } from '../lib/mealNeeds.js'
 import { planSupply } from '../lib/planSupply.js'
+import { MenuPurchases } from './MenuPurchases.jsx'
 import { notifyPurchaseChanged, usePurchaseChanged } from '../lib/purchaseEvents.js'
 import '../styles/meals.css'
 
@@ -81,6 +82,8 @@ function Needs({ rows, groupId, reviews, projection, onSaved, onAdd }) {
   if (!needs.length && !incomplete.length) return null
   return <article>
     <strong>На все блюда за период</strong>
+    {!!needs.length && <MenuPurchases groupId={groupId} needs={needs} reviews={reviews}
+      today={day(0)} projection={projection} />}
     {!!incomplete.length && <p>Не указан состав: {incomplete.join(', ')}</p>}
     {needs.map(g => <div key={g.id}>
       <p>{g.name}: {show(g.total,g.unit)}</p>
@@ -246,7 +249,7 @@ function CalendarEditor({ groupId, onAdd, storageKey, defaultOpen = false, initi
     setProjection(null)
     shoppingApi.planNeeds(groupId,start,end).then(data => {
       if (active) setProjection(data)
-    }).catch(() => { /* При недоступности подсказки остаётся ручная сверка. */ })
+    }).catch(() => { if (active) setProjection([]) })
     Promise.all([mealsApi.list(groupId, start, end), mealsApi.recipes(groupId),
       mealsApi.reviews(groupId)]).then(([data, saved, checks]) => {
       if (active) { setRows(cookingPlan(data)); setRecipes(saved); setReviews(checks) }
@@ -306,7 +309,7 @@ function CalendarEditor({ groupId, onAdd, storageKey, defaultOpen = false, initi
       <button type="button" disabled={busy} onClick={() => setPlanner('stock')}>По запасам</button>
       <button type="button" disabled={busy} onClick={() => setPlanner('week')}>Меню на неделю</button>
     </div>}
-    <p>Добавьте блюда на выбранные дни. В сводке уточните остатки и перенесите недостающее в покупки.</p>
+    <p>Сохранение блюда не меняет покупки. Под блюдами отметьте нужные ингредиенты и нажмите «Добавить в покупки».</p>
     <div className="meals-range">
       <label>С<input type="date" value={start} onChange={e => range(e.target.value,end)} /></label>
       <label>По<input type="date" value={end} onChange={e => range(start,e.target.value)} /></label>
