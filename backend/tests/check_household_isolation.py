@@ -378,7 +378,7 @@ def check_schema():
 
     def snapshot():
         return [sql(f"SELECT to_jsonb(t) - 'brand_id' - 'package_id' - 'package_count' - 'status' - 'undone_at' "
-                    f"- 'needs_review' FROM {name} t ORDER BY id").all() for name in tables]
+                    f"- 'needs_review' - 'estimated_best_before' FROM {name} t ORDER BY id").all() for name in tables]
 
     def preflight():
         query = Path("check_households.sql").read_text().replace("diplom_all", schema)
@@ -414,6 +414,7 @@ def check_schema():
     rejects("UPDATE user_group_purchase SET status='other' WHERE id=1")
     assert sql("SELECT brand_id, package_id, package_count FROM user_group_product").all() == [(None, None, None)]
     assert sql("SELECT needs_review FROM user_group_product").all() == [(False,)]
+    assert sql("SELECT estimated_best_before FROM user_group_product").all() == [(None,)]
     for table in ("user_group_product_consumption", "user_group_product_waste"):
         assert sql(f"SELECT undone_at FROM {table}").all() == [(None,)]
     assert snapshot() == original
@@ -427,6 +428,7 @@ def check_schema():
            VALUES (1,1,1,'Рис',1,300,1,now(),true)""")
     original = snapshot()
     command.upgrade(cfg, "head")
+    assert sql("SELECT estimated_best_before FROM user_group_product").all() == [(None,)]
     assert snapshot() == original
     assert sql("SELECT status FROM user_group_purchase ORDER BY id").scalars().all() == [
         "partial", "completed"
