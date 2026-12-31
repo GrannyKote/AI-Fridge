@@ -154,9 +154,15 @@ function pluralDays(count) {
   return `${count} ${daysWord(count)}`
 }
 
+// Только для отображения. В расчётах доступности ориентир не подтверждает свежесть.
+export function expiryGroup(item) {
+  const status = statusOf(item)
+  return status === 'unknown' && toIsoDate(item.estimated_best_before) ? 'estimated' : status
+}
+
 export function badgeTextOf(item) {
-  if (!item.best_before && item.estimated_best_before)
-    return 'Ориентир: ' + item.estimated_best_before.split('-').reverse().join('.')
+  if (expiryGroup(item) === 'estimated')
+    return 'Ориентир: ' + toIsoDate(item.estimated_best_before).split('-').reverse().join('.')
   const days = daysUntil(item.best_before)
   if (!Number.isFinite(days)) return 'Уточнить срок'
 
@@ -292,6 +298,11 @@ function hoursUntil(bestBefore) {
 }
 
 export function deadlineText(item) {
+  if (expiryGroup(item) === 'estimated') {
+    const date = toIsoDate(item.estimated_best_before)
+    const prefix = daysUntil(date) < 0 ? 'Ориентир прошёл: ' : 'Ориентировочно до '
+    return prefix + date.split('-').reverse().join('.')
+  }
   const days = daysUntil(item.best_before)
   if (!Number.isFinite(days)) return 'Срок неизвестен'
 
@@ -307,6 +318,11 @@ export function deadlineText(item) {
 
 // Крупный счётчик справа: сколько дней осталось или сколько прошло с конца срока.
 export function deadlineCounter(item) {
+  if (expiryGroup(item) === 'estimated') {
+    const days = daysUntil(toIsoDate(item.estimated_best_before))
+    const label = days < 0 ? 'дн. назад' : days === 0 ? 'сегодня' : daysWord(days)
+    return {value:Math.abs(days),label,status:'estimated'}
+  }
   const days = daysUntil(item.best_before)
   if (!Number.isFinite(days)) return { value: '?', label: 'уточнить', status: 'unknown' }
 

@@ -24,6 +24,7 @@ import {
   removePantryLot,
   replacePantryLot,
   statusOf,
+  expiryGroup,
 } from '../lib/pantry.js'
 import { notifyPurchaseChanged, usePurchaseChanged } from '../lib/purchaseEvents.js'
 import { useHorizontalScroll } from '../lib/useHorizontalScroll.js'
@@ -33,6 +34,7 @@ import '../styles/pantry.css'
 const GROUPS = [
   { key: 'expired', title: 'Просрочено', icon: <WarningIcon /> },
   { key: 'soon', title: 'Скоро испортится', icon: <ClockIcon /> },
+  { key: 'estimated', title: 'Расчётный срок', icon: <ClockIcon /> },
   { key: 'unknown', title: 'Уточнить срок', icon: <ClockIcon /> },
   { key: 'fresh', title: 'Свежие', icon: <CheckIcon /> },
 ]
@@ -492,7 +494,7 @@ export default function PantryPage() {
             <>
               {visible.length > 0 && <div className="groups">
                 {GROUPS.map((group) => {
-                  const items = visible.filter((product) => statusOf(product) === group.key)
+                  const items = visible.filter((product) => expiryGroup(product) === group.key)
 
                   if (items.length === 0) {
                     return null

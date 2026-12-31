@@ -2,6 +2,20 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { defaultBestBeforeOf, expiryHint, badgeTextOf, statusOf, mergeMatchingProducts } from '../src/lib/pantry.js'
 import { checkoutItem } from '../src/lib/checkout.js'
+import { expiryGroup, deadlineText, deadlineCounter, dateAfterDays } from '../src/lib/pantry.js'
+
+test('Молоко 2,5% · 675 мл: прогноз берёт сохранённую дату, а не новый срок от сегодня',()=>{
+  const milk={name:'Молоко 2,5%',remaining:675,unit:'мл',best_before:null,estimated_best_before:dateAfterDays(3)}
+  assert.equal(expiryGroup(milk),'estimated')
+  assert.equal(deadlineText(milk),'Ориентировочно до '+milk.estimated_best_before.split('-').reverse().join('.'))
+  assert.deepEqual(deadlineCounter(milk),{value:3,label:'дня',status:'estimated'})
+  assert.equal(deadlineCounter({...milk,estimated_best_before:dateAfterDays(0)}).label,'сегодня')
+  const past={...milk,estimated_best_before:dateAfterDays(-2)}
+  assert.match(deadlineText(past),/Ориентир прошёл/)
+  assert.equal(deadlineCounter(past).label,'дн. назад')
+  assert.equal(expiryGroup({...milk,best_before:dateAfterDays(-1)}),'expired')
+  assert.equal(expiryGroup({...milk,estimated_best_before:null}),'unknown')
+})
 
 const bases=[{id:4,name:'Молоко',category:'Молочные',expires_in:3,variants:[{name:'Молоко 3,2%'}]}]
 test('Базовый срок: вариант, дата покупки, високосный год, срок конкретного товара',()=>{

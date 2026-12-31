@@ -12,7 +12,7 @@ import { useAuth } from '../auth/useAuth.js'
 import { AppHeader } from '../components/AppHeader.jsx'
 import { PantryDock } from '../components/PantryDock.jsx'
 import { ArrowRightIcon, CartIcon, FridgeIcon, PlusIcon, UtensilsIcon } from '../components/icons.jsx'
-import { badgeTextOf, dateAfterDays, displayProductName, formatAmount, formatShortDate, toIsoDate } from '../lib/pantry.js'
+import { badgeTextOf, dateAfterDays, displayProductName, formatAmount, formatShortDate } from '../lib/pantry.js'
 import { usePurchaseChanged } from '../lib/purchaseEvents.js'
 import { dailyMeals, mealPriorities, pantrySummary } from '../lib/today.js'
 import { useToast } from '../lib/useToast.js'
@@ -63,7 +63,7 @@ function TodaySection({ section, groupId, date, icon, title, path, children }) {
 }
 
 function stockWarning(row) {
-  const deadline = toIsoDate(row.best_before) ? badgeTextOf(row) : 'Уточнить срок'
+  const deadline = badgeTextOf(row)
   return row.needs_review ? deadline + ' · Сверить остаток' : deadline
 }
 

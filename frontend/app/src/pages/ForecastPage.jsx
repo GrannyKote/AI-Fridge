@@ -12,7 +12,7 @@ import { ForecastCard } from '../components/ForecastCard.jsx'
 import { PantryDock } from '../components/PantryDock.jsx'
 import { PageState } from '../components/PageState.jsx'
 import { BagIcon, BarsIcon, ClockIcon, SparkIcon, UtensilsIcon, WarningIcon } from '../components/icons.jsx'
-import { mergeMatchingProducts, statusOf } from '../lib/pantry.js'
+import { mergeMatchingProducts, expiryGroup } from '../lib/pantry.js'
 import { usePurchaseChanged } from '../lib/purchaseEvents.js'
 import { useToast } from '../lib/useToast.js'
 import '../styles/pantry.css'
@@ -73,16 +73,19 @@ export default function ForecastPage() {
       expired: [],
       soon: [],
       fresh: [],
+      estimated: [],
       unknown: [],
     }
 
     for (const product of products) {
-      groups[statusOf(product)].push(product)
+      groups[expiryGroup(product)].push(product)
     }
+    groups.estimated.sort((a,b)=>a.estimated_best_before.localeCompare(b.estimated_best_before))
 
     return [
       { key: 'expired', title: 'Просрочено', icon: <WarningIcon />, items: groups.expired },
       { key: 'soon', title: 'Скоро испортится', icon: <ClockIcon />, items: groups.soon },
+      { key: 'estimated', title: 'Расчётный срок', icon: <ClockIcon />, items: groups.estimated },
       { key: 'unknown', title: 'Уточнить срок', icon: <ClockIcon />, items: groups.unknown },
       { key: 'fresh', title: 'Позже', icon: <ClockIcon />, items: groups.fresh },
     ]

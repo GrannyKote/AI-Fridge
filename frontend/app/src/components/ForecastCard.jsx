@@ -7,11 +7,11 @@ import {
   formatAmount,
   formatShortDate,
   shortPlaceOf,
-  statusOf,
+  expiryGroup,
 } from '../lib/pantry.js'
 
 export function ForecastCard({ product }) {
-  const status = statusOf(product)
+  const status = expiryGroup(product)
   const { emoji, tone } = categoryView(product.category, product.category_id ?? 0)
   const counter = deadlineCounter(product)
   const place = shortPlaceOf(product.storage_place)
@@ -32,7 +32,8 @@ export function ForecastCard({ product }) {
           {[
             formatAmount(product),
             place,
-            status !== 'unknown' && `Годен до ${formatShortDate(product.best_before)}`,
+            status === 'estimated' ? 'Сверьте с упаковкой' :
+              status !== 'unknown' && `Годен до ${formatShortDate(product.best_before)}`,
           ]
             .filter(Boolean)
             .join(' · ')}
