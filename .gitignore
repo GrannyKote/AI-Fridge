@@ -1,1 +1,38 @@
 /graphify-out/
+
+# Local settings and credentials. Only sanitized examples belong in Git.
+.env
+.env.*
+!.env.example
+.tmp-login.json
+*.key
+*.p12
+*.pfx
+
+# Local Python and Node environments
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+node_modules/
+coverage/
+.coverage
+
+# Private datasets, database copies and model weights
+/backups/
+/private/
+/ml/data/
+/ml/receipts/raw/
+/backend/receipts/raw/
+.model-cache/
+*.sqlite
+*.sqlite3
+*.db
+*.dump
+*.onnx
+*.safetensors
+*.pt
+*.pth
+*.pkl
