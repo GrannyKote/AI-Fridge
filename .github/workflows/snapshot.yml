@@ -1,0 +1,22 @@
+name: Git snapshot
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  snapshot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify scanner and check committed files
+        shell: bash
+        run: |
+          set -euo pipefail
+          bin=$(mktemp -d)
+          trap 'rm -rf -- "$bin"' EXIT
+          curl -fsSL --max-time 60 --retry 2 https://github.com/gitleaks/gitleaks/releases/download/v8.28.0/gitleaks_8.28.0_linux_x64.tar.gz -o "$bin/tool.tar.gz"
+          echo "a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb  $bin/tool.tar.gz" | sha256sum -c -
+          tar -xzf "$bin/tool.tar.gz" -C "$bin" gitleaks
+          PATH="$bin:$PATH" bash tools/rc-snapshot.sh

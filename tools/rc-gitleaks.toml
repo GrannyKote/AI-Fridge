@@ -1,0 +1,11 @@
+title = "RC snapshot: default rules plus one verified model checksum"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Exact public SHA-256 of the pinned Whisper tokenizer, not an API key"
+condition = "AND"
+paths = ['''(^|/)backend/tools/whisper_server\.py$''']
+regexTarget = "line"
+regexes = ['''^\s*"tokenizer\.json": "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab",\s*$''']
