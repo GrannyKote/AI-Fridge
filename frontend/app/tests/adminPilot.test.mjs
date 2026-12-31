@@ -46,6 +46,12 @@ test('Воронка отделяет отозвавших, не выводит 
     const main = {wave:'main', started:160, n0:160, n1:131, n2:114, pending_first:0,
       pending_second:0, unknown_second:0, withdrawn_started:0, missing_start:0}
     const closed = render(main)
+    assert.doesNotMatch(closed, /download=/)
+    const owner = data => renderToStaticMarkup(h(Cohort, {data, owner:true}))
+    assert.match(owner(main), /download="pilot-counts.csv"/)
+    assert.match(owner(main), /download="pilot-report.md"/)
+    assert.doesNotMatch(owner({...main,n2:130}), /download=/)
+    assert.doesNotMatch(owner({...main,withdrawn_started:1}), /download=/)
     assert.equal(closed.match(/class="pilot-scale"/g).length, 2)
     assert.match(closed, /75,18.*80,20/)
     assert.match(closed, /не итог пилота/)

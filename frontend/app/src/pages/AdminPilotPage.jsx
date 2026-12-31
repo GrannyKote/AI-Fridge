@@ -25,7 +25,7 @@ const outcomes = [
   ['unknown_second', 'Повтор требует сверки'],
 ]
 
-export function Cohort({ data }) {
+export function Cohort({ data, owner = false }) {
   return <section className="pilot-card">
     <h2>{waves[data.wave] ?? data.wave}</h2>
     <p className="pilot-note">Сборка: {data.build} · Согласие: {data.version}</p>
@@ -46,7 +46,7 @@ export function Cohort({ data }) {
       <div key={key}><dt>{title}</dt><dd>{data[key] ?? 'Нет данных'}</dd></div>)}
     </dl>
     <p className="pilot-note">Первое окно длится 168 часов от входа, второе отсчитывается 336 часов от первой закупки. Открытое окно не означает неудачу.</p>
-    <PilotIntervals data={data} />
+    <PilotIntervals data={data} owner={owner} />
     {review(data).length > 0 && <div className="pilot-warning">
       <h3>Ручная сверка</h3>
       <ul>{review(data).map(task => <li key={task}>{task}</li>)}</ul>
@@ -113,6 +113,7 @@ export default function AdminPilotPage() {
       {error && <p role="alert">{error}</p>}
       {rows?.length === 0 && <p role="status">Нет данных по выбранным фильтрам.</p>}
     </div>
-    {rows?.map(row => <Cohort key={JSON.stringify([row.wave, row.build, row.version])} data={row} />)}
+    {rows?.map(row => <Cohort key={JSON.stringify([row.wave, row.build, row.version])} data={row}
+      owner={user.is_admin === true && user.admin_role === 'owner'} />)}
   </AdminShell>
 }
