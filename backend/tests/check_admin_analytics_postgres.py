@@ -67,10 +67,15 @@ class AnalyticsTest(unittest.TestCase):
         self.family(build="small")
         self.family(started=None)
         self.family(started=STAMP + minute)
-        self.family(wave="dry_run")
-        self.family(source="DIRECT")
-        self.family(mode="legacy")
-        self.family(withdrawn=True)
+        event = [("plan_created", STAMP)]
+        self.family(event, wave="dry_run")
+        self.family(event, source="DIRECT")
+        self.family(event, mode="legacy")
+        self.family(event, withdrawn=True)
+        for i in range(5):
+            self.family([("plan_created", STAMP - 30 * DAY + minute)] +
+                        [("stock_reviewed", STAMP - j * DAY) for j in range(i)],
+                        build="threshold", started=STAMP - 31 * DAY)
         with patch("app.services.pilot.now", return_value=STAMP):
             response = self.client.get(self.path, headers=actor).raise_for_status()
             self.assertEqual(response.headers["cache-control"], "no-store")
@@ -79,16 +84,29 @@ class AnalyticsTest(unittest.TestCase):
             data = response.json()
             self.assertEqual(data["definitions"], "draft")
             self.assertEqual(set(data["unavailable"]), {"ocr_errors", "corrections", "forecast_quality"})
-            self.assertEqual(data["cohorts"], [dict(wave="main", version="v1", build="release",
-                started=5, active_7d=2, active_30d=3, repeat_30d=1)])
+            release, threshold = data["cohorts"]
+            dates = [(STAMP.date() - i * DAY).isoformat() for i in reversed(range(31))]
+            self.assertEqual(release, dict(wave="main", version="v1", build="release",
+                started=5, active_7d=None, active_30d=None, repeat_30d=None,
+                daily=[dict(date=date, active=None if i in (23, 29, 30) else 0)
+                       for i, date in enumerate(dates)]))
+            self.assertEqual(threshold, dict(wave="main", version="v1", build="threshold",
+                started=5, active_7d=None, active_30d=5, repeat_30d=None,
+                daily=[dict(date=date, active=count) for date, count in
+                       zip(dates, [5] + [0]*26 + [None]*4, strict=True)]))
             rows = self.client.get(self.path, headers=owner).raise_for_status().json()["cohorts"]
-            self.assertEqual([row["started"] for row in rows], [5, 1])
+            self.assertEqual([row["started"] for row in rows], [5, 1, 5])
+            self.assertEqual([rows[0][k] for k in ("active_7d", "active_30d", "repeat_30d")], [2, 3, 1])
+            self.assertEqual([day["active"] for day in rows[0]["daily"]], [0]*23 + [1] + [0]*5 + [1, 2])
+            self.assertEqual([day["active"] for day in rows[1]["daily"]], [0]*31)
+            self.assertEqual([day["active"] for day in rows[2]["daily"]], [5] + [0]*26 + [1, 2, 3, 4])
             with SessionLocal.begin() as session:
                 session.get(UserGroup, gid).pilot_withdrawn = True
                 session.delete(session.get(Enrollment, gid))
-            self.assertEqual(self.client.get(self.path, headers=actor).json()["cohorts"], [])
+            self.assertEqual(self.client.get(self.path, headers=actor).json()["cohorts"], [threshold])
             rows = self.client.get(self.path, headers=owner).json()["cohorts"]
             self.assertEqual((rows[0]["started"], rows[0]["repeat_30d"]), (4, 0))
+            self.assertEqual([day["active"] for day in rows[0]["daily"][-2:]], [0, 1])
 
 
 if __name__ == "__main__":

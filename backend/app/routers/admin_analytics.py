@@ -1,8 +1,9 @@
 """ADM-08: aggregate only; never query shopping, OCR or household contents."""
 from datetime import timedelta
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter
-from sqlalchemy import Date, and_, cast, distinct, func, select
+from sqlalchemy import Date, and_, cast, func, select
 
 from ..admin_access import AdminDB, admin_guard
 from ..config import settings
@@ -32,13 +33,22 @@ def _cohorts(session, stamp):
     at = PilotEvent.at
     day = cast(func.timezone("Europe/Moscow", at), Date)
     # Keep consenting families with zero observed activity in the denominator.
-    activity = (select(group.wave, group.build, group.version, func.max(at).label("latest"),
-                       func.count(distinct(day)).label("days"))
+    observed = (select(group.wave, group.build, group.version, group.group_id,
+                       day.label("day"), func.max(at).label("latest"))
                 .select_from(eligible)
                 .outerjoin(PilotEvent, and_(PilotEvent.group_id == group.group_id,
                            PilotEvent.kind.in_(pilot.STAGES), at >= group.started_at,
                            at > stamp - timedelta(days=30), at <= stamp))
-                .group_by(group.wave, group.build, group.version, group.group_id).subquery())
+                .group_by(group.wave, group.build, group.version, group.group_id, day)
+                .cte("observed"))
+    # Both aggregations use the same snapshot, one row per family/date.
+    obs = observed.c
+    keys = (obs.wave, obs.build, obs.version)
+    daily = (select(*keys, obs.day, func.count().label("active"))
+             .where(obs.day.is_not(None)).group_by(*keys, obs.day).subquery())
+    activity = (select(*keys, func.max(obs.latest).label("latest"),
+                       func.count(obs.day).label("days"))
+                .group_by(*keys, obs.group_id).subquery())
     row = activity.c
     identity = (row.wave, row.build, row.version)
     query = (select(*identity, func.count().label("started"),
@@ -46,9 +56,32 @@ def _cohorts(session, stamp):
                     func.count(row.latest).label("active_30d"),
                     func.count().filter(row.days >= 2).label("repeat_30d"))
              .group_by(*identity).order_by(*identity))
-    if session.info["audit"].actor_role == "analyst":
+    analyst = session.info["audit"].actor_role == "analyst"
+    if analyst:
         query = query.having(func.count() >= 5)
-    return [dict(item) for item in session.execute(query).mappings()]
+    summary = query.subquery()
+    s, d = summary.c, daily.c
+    report = (select(summary, d.day, d.active)
+              .outerjoin(daily, and_(s.wave == d.wave, s.build == d.build, s.version == d.version))
+              .order_by(s.wave, s.build, s.version, d.day))
+
+    def visible(count):
+        return None if analyst and 0 < count < 5 else count
+
+    # A rolling 720-hour window intersects 31 Moscow dates, including both edges.
+    first = (stamp - timedelta(days=30)).astimezone(ZoneInfo("Europe/Moscow")).date()
+    dates = [first + timedelta(days=i) for i in range(31)]
+    cohorts = {}
+    for item in session.execute(report).mappings():
+        key = item.wave, item.build, item.version
+        if key not in cohorts:
+            cohorts[key] = dict(wave=item.wave, build=item.build, version=item.version,
+                                started=item.started, active_7d=visible(item.active_7d),
+                                active_30d=visible(item.active_30d), repeat_30d=visible(item.repeat_30d),
+                                daily=[dict(date=date, active=0) for date in dates])
+        if item.day is not None:
+            cohorts[key]["daily"][(item.day - first).days]["active"] = visible(item.active)
+    return list(cohorts.values())
 
 
 @router.get("/analytics")

@@ -1,0 +1,22 @@
+.analytics-daily { display: grid; gap: 8px; min-width: 0 }
+.analytics-bars {
+  display: flex;
+  gap: clamp(1px, .4vw, 5px);
+  height: 108px;
+  border-bottom: 1px solid var(--muted);
+}
+.analytics-bars span {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  align-items: end;
+  justify-content: center;
+  font-size: clamp(10px, 2vw, 16px);
+  font-weight: 700;
+}
+.analytics-bars i {
+  width: 100%;
+  min-height: 2px;
+  background: var(--accent-ink);
+  border-radius: 3px 3px 0 0;
+}
