@@ -46,6 +46,34 @@ python3 -B backend/tools/check_rc1_docker.py --desktop --project "$project"
 
 Тест сам определяет порт Caddy, не использует HTTP-прокси или перенаправления. Вариант без `--desktop` рассчитан на локальный контекст Docker `default`; в этом прогоне использован только `desktop-linux`. При первой отладке тест ошибочно ожидал 200 при регистрации вместо 201. Стенд с созданной учётной записью удалили, а не переиспользовали. Итоговая версия повторно отклонила уже использованный проект до новой регистрации. На синтетических метаданных отдельно проверен отказ при неверном адресе, монтировании, метке или возрасте тома, флагах и ревизии.
 
+## Отдельная чистая сборка OCR release
+
+31.12.2026 после проверки шести служб отдельно собран [OCR.Dockerfile](../backend/OCR.Dockerfile), цель `release`, с `--no-cache`. Исходный срез `d9c82f5597489b161333b259ec9c912b785e03e7`; три входных файла не изменились относительно `028f1c8`. Через stdin переданы только Dockerfile, [код сервиса](../backend/ocr_service.py) и [список зависимостей](../backend/requirements-ocr.txt). Сборка установила пакеты через pip из сети, без ранее собранного образа OCR, локального каталога пакетов или пользовательских весов. Цель `offline` не понадобилась.
+
+Сборка завершилась с кодом 0. Встроенный и повторный `python -m pip check` вывели `No broken requirements found.`. В готовом образе без сети и с корневой файловой системой только для чтения проверены Python 3.12.16, UID 65532, совпадение всех 9 прямых зависимостей с закреплёнными версиями и импорт `cv2`, `onnxruntime`, `rapidocr`, `PIL`. Каталог `/models` пуст, в установленном пакете RapidOCR нет файлов `.onnx`. Одноразовые контейнеры, собственный тег и временный каталог удалены. Это проверка упаковки, а не повторный запуск распознавания или всего стенда на новом образе.
+
+Воспроизведение сборки и проверки зависимостей из корня репозитория в WSL:
+
+```bash
+set -euo pipefail
+tag="pdrc1-ocr-$(openssl rand -hex 8):release"
+docker_cli=(docker.exe --context desktop-linux)
+git archive d9c82f5597489b161333b259ec9c912b785e03e7:backend \
+  OCR.Dockerfile ocr_service.py requirements-ocr.txt | \
+  "${docker_cli[@]}" build --no-cache --target release -f OCR.Dockerfile -t "$tag" -
+trap '"${docker_cli[@]}" image rm "$tag"' EXIT
+run=("${docker_cli[@]}" run --rm --pull never --network none --read-only \
+  --cap-drop ALL --security-opt no-new-privileges:true --tmpfs /tmp:size=64m,mode=1777 "$tag")
+"${run[@]}" python -m pip check
+"${run[@]}" python -B -c 'from importlib.metadata import version
+from pathlib import Path
+import os, cv2, onnxruntime, rapidocr, PIL
+pins = [s.split("==") for s in Path("requirements-ocr.txt").read_text().splitlines() if s and not s.startswith("#")]
+assert len(pins) == 9 and all(version(name) == want for name, want in pins)
+assert os.getuid() == 65532 and not any(Path("/models").iterdir())
+assert not any(Path(rapidocr.__file__).parent.rglob("*.onnx"))'
+```
+
 ## Очистка и ограничения
 
 После каждого запуска с той же конфигурацией и именем проекта выполнялся `down --timeout 25 -v`. Проверка по метке каждого из трёх временных проектов показала 0 контейнеров, 0 сетей и 0 томов. Удалены шесть собственных тегов образов и временный каталог с копиями моделей. Общий кеш Docker и чужие образы не чистили.
