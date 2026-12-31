@@ -1,13 +1,17 @@
 """Из backend: PYTHONPATH=. python -B tests/check_receipt_photo_postgres.py.
 
-Нужны pgserver, Pillow, DejaVu Sans Mono и локальный Tesseract с rus + eng.
+Нужны pgserver, Pillow, DejaVu Sans Mono, Tesseract с rus + eng, Node 24 и frontend/app/src.
 Фото создаётся в памяти, без QR, метаданных и подстановки текста вместо OCR.
 """
+import json
 import secrets
+import subprocess
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier
+from datetime import date
 from io import BytesIO
+from pathlib import Path
+from threading import Barrier
 
 from fastapi.testclient import TestClient
 from PIL import Image, ImageDraw, ImageFont
@@ -49,6 +53,56 @@ class ReceiptPhotoTest(unittest.TestCase):
         self.assertCountEqual([(r["name"], r["quantity"], r["unit"], r["price"]) for r in draft["items"]],
                               [("Молоко", 1800, "мл", 179.80), ("Рис", 0.3, "кг", 42)], draft["items"])
         return draft
+
+    def test_same_photo_from_pantry_then_checkout(self):
+        """Два распознавания одного JPEG, клиентские формы и два реальных маршрута API."""
+        account = self.client.post("/api/auth/register", json={
+            "login": "dual" + secrets.token_hex(5), "password": secrets.token_urlsafe(18)})
+        account.raise_for_status()
+        user = account.json()
+        self.headers = {"Authorization": "Bearer " + user["token"]}
+        self.group = f"/api/groups/{user['groups'][0]['id']}"
+        plan = self.client.patch(self.group + "/purchase/plan", headers=self.headers,
+                                 json={"plan_date": date.today().isoformat()})
+        plan.raise_for_status()
+        photo = receipt_jpeg()
+        direct, checkout = self.recognize(photo), self.recognize(photo, boxes=True)
+        self.assertEqual(direct["operation_id"], checkout["operation_id"])
+        # Node только сериализует оба запроса. В него не передаются аккаунт и авторизация.
+        result = subprocess.run(["node", "--input-type=module", "-e", """
+            import {readFileSync} from 'node:fs'
+            import {pantryImport, mergeImport} from './src/lib/importReview.js'
+            import {checkoutItem} from './src/lib/checkout.js'
+            import {shoppingApi} from './src/api/client.js'
+            const {direct, checkout, units, purchaseId, place} = JSON.parse(readFileSync(0,'utf8'))
+            const lines = draft => draft.items.map(item => ({
+              name:item.name, category:item.name==='Рис' ? 'Крупы и макароны' : 'Молочные',
+              quantity:String(item.quantity), unit:item.unit, price:String(item.price),
+              target:'extra', checked:true, placeId:String(place), bestBefore:'', unknownExpiry:true
+            }))
+            const pantry = {...pantryImport(lines(direct),units,direct.operation_id),receipt:true}
+            const rows = mergeImport([],lines(checkout),{purchaseId,units,onlyImported:true})
+            globalThis.fetch = async (_,options) => {
+              process.stdout.write(JSON.stringify([pantry,JSON.parse(options.body)]))
+              return new Response(null,{status:204})
+            }
+            await shoppingApi.checkout(1,rows.map(row=>checkoutItem({...row,unknownExpiry:true})),checkout.operation_id)
+        """], cwd=Path(__file__).resolve().parents[2] / "frontend/app", check=True, timeout=20,
+            text=True, stdout=subprocess.PIPE, input=json.dumps(dict(
+                direct=direct, checkout=checkout, units=self.get("/api/units"),
+                purchaseId=plan.json()["id"], place=self.get("/api/places")[0]["id"])))
+        pantry, purchase = json.loads(result.stdout)
+        self.assertEqual(pantry["operation_id"], purchase["operation_id"])
+        self.assertEqual(len(purchase["items"]), 2)
+        self.assertEqual(self.client.post(self.group + "/products/import", headers=self.headers,
+                                          json=pantry).json(), {"added": 2, "replayed": False})
+        paths = ["/products", "/stock-actions", "/purchases", "/purchase/status"]
+        before = [self.get(self.group + path) for path in paths]
+        self.assertEqual(len(before[0]), 2)
+        rejected = self.client.post(self.group + "/purchase/checkout", headers=self.headers, json=purchase)
+        self.assertEqual(rejected.status_code, 409)
+        self.assertIn("чек", rejected.json()["detail"].lower())
+        self.assertEqual([self.get(self.group + path) for path in paths], before)
 
     def test_photo_preview_confirm_and_repeat(self):
         from app.database import SessionLocal
