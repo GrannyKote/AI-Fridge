@@ -227,7 +227,7 @@ class Rehearsal(unittest.TestCase):
         self.assertEqual(row, dict(wave="dry_run", build=BUILD, version="v95", started=2, plan_created=2,
             stock_reviewed=2, list_approved=2, purchase_recorded=2, cycle_completed=2, n0=2-pending_first,
             n1=2-pending_first, n2=expected, pending_first=pending_first, pending_second=pending_second,
-            withdrawn_started=0, unknown_second=0))
+            withdrawn_started=0, unknown_second=0, missing_start=0))
         return data
 
     def restore_database(self, exported):
