@@ -1,0 +1,6 @@
+-r requirements.txt
+-r requirements-appearance.txt
+
+# TestClient and one disposable Unix-socket PostgreSQL cluster per integration suite.
+httpx2==2.18.4
+pgserver==0.1.4

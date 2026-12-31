@@ -1,0 +1,45 @@
+name: Backend
+
+'on':
+  pull_request:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Python 3.12 / receipts / PostgreSQL
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install system OCR and fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            tesseract-ocr tesseract-ocr-rus tesseract-ocr-eng fonts-dejavu-core
+      - name: Install backend and test dependencies
+        run: |
+          python -m venv "$RUNNER_TEMP/backend-venv"
+          echo "$RUNNER_TEMP/backend-venv/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/backend-venv/bin/python" -m pip install --no-cache-dir -r backend/requirements-ci.txt
+          "$RUNNER_TEMP/backend-venv/bin/python" -m pip check
+      - name: Backend tests, OCR, editor bridge and synthetic receipt scores
+        run: bash backend/tools/ci-backend.sh unit
+      - name: Sequential integration suites on disposable PostgreSQL
+        run: bash backend/tools/ci-backend.sh postgres
