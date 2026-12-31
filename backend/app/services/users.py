@@ -1,11 +1,16 @@
 from datetime import datetime
 
 from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..config import settings
 from . import access, passwords
-from ..models import CreatedUser, LoginAttempt, User, UserGroup, UserGroupUser
+from ..models import LOGIN_INDEX, CreatedUser, LoginAttempt, User, UserGroup, UserGroupUser
+
+
+class LoginTaken(Exception):
+    pass
 
 
 def _clip(value: str, max_len: int) -> str:
@@ -14,7 +19,7 @@ def _clip(value: str, max_len: int) -> str:
 
 
 def find_by_login(session: Session, login: str) -> User | None:
-    statement = select(User).where(func.lower(User.login) == login.strip().lower())
+    statement = select(User).where(func.lower(func.trim(User.login)) == login.strip().lower())
     return session.scalars(statement).first()
 
 
@@ -39,7 +44,14 @@ def create_with_group(
     """Создаёт пользователя и сразу его личную группу — одной транзакцией."""
     user = User(login=login.strip(), password=passwords.encode(password), is_admin=False)
     session.add(user)
-    session.flush()
+    try:
+        session.flush()
+    except IntegrityError as error:
+        session.rollback()
+        if (getattr(error.orig, "sqlstate", None) == "23505"
+                and getattr(getattr(error.orig, "diag", None), "constraint_name", None) == LOGIN_INDEX):
+            raise LoginTaken from error
+        raise
 
     group = UserGroup(
         name=settings.default_group_name,

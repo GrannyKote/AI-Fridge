@@ -9,6 +9,7 @@ from sqlalchemy import (
     ForeignKey,
     ForeignKeyConstraint,
     Index,
+    func,
     false,
     Integer,
     JSON,
@@ -46,6 +47,10 @@ class User(Base):
     # True — панель администратора; у обычных пользователей False.
     is_admin: Mapped[bool | None] = mapped_column(Boolean)
     admin_role: Mapped[str | None] = mapped_column(String(16))
+
+
+LOGIN_INDEX = "uq_user_login_normalized"
+Index(LOGIN_INDEX, func.lower(func.trim(User.login)), unique=True)
 
 
 class AdminAudit(Base):

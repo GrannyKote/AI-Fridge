@@ -1,4 +1,4 @@
-"""Run once against a labelled, empty 0054 Compose project. See docs/79_RC1_DOCKER.md."""
+"""Run once against a labelled, empty 0055 Compose project. See docs/79_RC1_DOCKER.md."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import chdir
@@ -69,7 +69,7 @@ print(all(e.get(k) == 'false' for k in ('PILOT_ENABLED','PILOT_LIVE_APPROVED','P
     sql = ('SELECT version_num, (SELECT count(*) FROM diplom_all."user"), '
            '(SELECT count(*) FROM diplom_all.pantry_import) FROM diplom_all.alembic_version')
     state = query(docker, containers["postgres"], sql)
-    require(state == "0054|0|0", "Expected empty 0054 database; do not reuse this stack")
+    require(state == "0055|0|0", "Expected empty 0055 database; do not reuse this stack")
     return port, containers["backend"], containers["postgres"]
 
 
@@ -93,7 +93,7 @@ print(_exchange(bytes(range(256))*588) == {'name': None},
       bool(_request(Image.open(BytesIO(sys.stdin.buffer.read())).convert('L')).strip()))"""
     require(docker("exec", "-i", backend, "python", "-B", "-c", probe, data=photo) == "True True",
             "ML or OCR round trip failed")
-    print("OK: six services, empty 0054, ML and OCR socket")
+    print("OK: six services, empty 0055, ML and OCR socket")
     token = None
 
     def api(path, data=None, *, upload=False, status=200):

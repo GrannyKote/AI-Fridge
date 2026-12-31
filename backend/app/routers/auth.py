@@ -43,13 +43,16 @@ def register(
     if users.find_by_login(session, payload.login) is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Такой логин уже занят")
 
-    user, group = users.create_with_group(
-        session,
-        payload.login,
-        payload.password,
-        user_agent=payload.user_agent or request.headers.get("user-agent", ""),
-        ip=_client_ip(request),
-    )
+    try:
+        user, group = users.create_with_group(
+            session,
+            payload.login,
+            payload.password,
+            user_agent=payload.user_agent or request.headers.get("user-agent", ""),
+            ip=_client_ip(request),
+        )
+    except users.LoginTaken as error:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Такой логин уже занят") from error
     return _to_out(user, [group])
 
 
@@ -103,7 +106,7 @@ def recovery_code(payload: IssueRecovery, response: Response, user_id: int = Dep
 def recover(payload: RedeemRecovery, session: Session = Depends(get_session)) -> None:
     digest = passwords.recovery_digest(payload.code.strip())
     user = session.scalar(select(User).where(
-        func.lower(User.login) == payload.login.strip().lower(),
+        func.lower(func.trim(User.login)) == payload.login.strip().lower(),
         User.recovery_digest == digest).with_for_update())
     if user is None:
         raise HTTPException(400, "Проверьте логин и резервный код. Код можно использовать только один раз.")
