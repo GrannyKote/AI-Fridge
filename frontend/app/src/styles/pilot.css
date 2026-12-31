@@ -21,6 +21,20 @@
 .pilot-stages li > div, .pilot-counts > div { display: flex; gap: 12px; justify-content: space-between }
 .pilot-counts > div { padding-bottom: 8px; border-bottom: 1px solid var(--border) }
 .pilot-stages strong, .pilot-counts dd { font-weight: 700; font-variant-numeric: tabular-nums }
+.pilot-interval {
+  display: grid;
+  gap: 5px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-variant-numeric: tabular-nums;
+}
+.pilot-scale { position: relative; height: 4px; margin: 14px 6px 8px; background: var(--border) }
+.pilot-scale span { position: absolute; top: 50%; transform: translateY(-50%) }
+.pilot-range { height: 8px; border-radius: 4px; background: var(--accent-ink) }
+.pilot-point { width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--text); box-shadow: 0 0 0 2px var(--surface) }
+.pilot-threshold { height: 28px; border-left: 2px dashed var(--text) }
+.pilot-axis { display: flex; justify-content: space-between; gap: 4px; flex-wrap: wrap }
 .pilot-stages progress {
   display: block;
   width: 100%;

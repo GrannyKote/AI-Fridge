@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { waves, review, rates } from '../lib/pilotReview.js'
+import { waves, review } from '../lib/pilotReview.js'
+import { PilotIntervals } from '../components/PilotIntervals.jsx'
 import { request } from '../api/client.js'
 import { useAuth } from '../auth/useAuth.js'
 import { AdminShell } from '../components/AdminShell.jsx'
@@ -44,7 +45,7 @@ export function Cohort({ data }) {
       <div key={key}><dt>{title}</dt><dd>{data[key] ?? 'Нет данных'}</dd></div>)}
     </dl>
     <p className="pilot-note">Первое окно длится 168 часов от входа, второе отсчитывается 336 часов от первой закупки. Открытое окно не означает неудачу.</p>
-    {rates(data) && <p><strong>{rates(data)}</strong></p>}
+    <PilotIntervals data={data} />
     {review(data).length > 0 && <div className="pilot-warning">
       <h3>Ручная сверка</h3>
       <ul>{review(data).map(task => <li key={task}>{task}</li>)}</ul>

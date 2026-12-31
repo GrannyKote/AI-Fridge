@@ -24,7 +24,7 @@ test('Доли только для закрытых и согласованны�
 
 test('Воронка отделяет отозвавших, не выводит семьи и не объявляет результат', async () => {
   const vite = await createServer({
-    configFile:false, appType:'custom', cacheDir:join(tmpdir(),'pd-admin-pilot-tests'),
+    configFile:false, envDir:false, appType:'custom', cacheDir:join(tmpdir(),'pd-admin-pilot-tests'),
     server:{middlewareMode:true,hmr:false,ws:false}, optimizeDeps:{noDiscovery:true,include:[]},
     oxc:{jsx:{runtime:'automatic'}},
   })
@@ -43,6 +43,17 @@ test('Воронка отделяет отозвавших, не выводит 
     const empty = render({wave:'main', started:0, withdrawn_started:0})
     assert.doesNotMatch(empty, /<progress|ручная сверка/)
     assert.match(empty, /Нет данных/)
+    const main = {wave:'main', started:160, n0:160, n1:131, n2:114, pending_first:0,
+      pending_second:0, unknown_second:0, withdrawn_started:0, missing_start:0}
+    const closed = render(main)
+    assert.equal(closed.match(/class="pilot-scale"/g).length, 2)
+    assert.match(closed, /75,18.*80,20/)
+    assert.match(closed, /не итог пилота/)
+    assert.doesNotMatch(closed, /подтверждена|успех|пороги достигнуты/i)
+    assert.doesNotMatch(render({...main, pending_second:1}), /pilot-scale|Уилсона/)
+    const noFirst = render({...main, n1:0, n2:0})
+    assert.equal(noFirst.match(/class="pilot-scale"/g).length, 1)
+    assert.match(noFirst, /H2 неопределённа/)
   } finally {
     await vite.close()
   }
