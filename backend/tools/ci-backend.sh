@@ -71,6 +71,7 @@ fi
 # cluster and must run as __main__ in a fresh interpreter, not unittest discovery.
 if [[ "$mode" != unit ]]; then
   suites=(receipt_photo_postgres pantry_import_postgres receipt_migration_postgres
+          receipt_channels_postgres receipt_race_postgres
           pilot_backup_postgres household_isolation)
   if [[ "$mode" != smoke ]]; then
     suites+=(family_postgres checkout_postgres planning_postgres
