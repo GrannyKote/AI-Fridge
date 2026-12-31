@@ -42,7 +42,7 @@ endpoint=$(compose port caddy 80)
 [[ $endpoint =~ ^127\.0\.0\.1:[0-9]+$ ]]
 revision=$(compose exec -T postgres psql -U postgres -d diplom -Atc 'select version_num from diplom_all.alembic_version')
 echo "Revision $revision"
-[[ $revision == 0055 ]]
+[[ $revision == 0056 ]]
 if [[ $mode == all ]]; then
   compose exec -T scheduler python -B -m app.scheduler --once
   compose exec -T backend python -B -c 'from app.services.appearance import _exchange

@@ -12,7 +12,7 @@ from .admin_access import POLICY
 from .database import engine, get_session
 from .error_monitor import install_error_monitor
 from .routers import (
-    admin_support, admin_health, admin_products, admin_dishes, admin_analytics, admin_overview,
+    admin_support, admin_health, admin_products, admin_dishes, admin_analytics, admin_overview, admin_pilot,
     admin, auth, family, feedback, food_log, insights, list_watch, meals, news, pantry,
     pilot, planning, predictions, push, recognition, shopping, speech,
 )
@@ -57,7 +57,8 @@ app.include_router(food_log.router)
 app.include_router(feedback.router)
 app.include_router(news.router)
 app.include_router(admin.router)
-ADMIN_MODULES = (admin_support, admin_health, admin_products, admin_dishes, admin_analytics, admin_overview)
+ADMIN_MODULES = (admin_support, admin_health, admin_products, admin_dishes, admin_analytics,
+                 admin_overview, admin_pilot)
 for module in ADMIN_MODULES:
     if set(module.POLICY).intersection(POLICY):
         raise RuntimeError("Повтор имени административного действия")

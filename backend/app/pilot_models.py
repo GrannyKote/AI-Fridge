@@ -8,6 +8,21 @@ from .database import Base
 from .models import SCHEMA
 
 
+class RecruitmentPlan(Base):
+    """Only aggregate admissions, never a second participant roster."""
+    __tablename__ = "pilot_recruitment_plan"
+    __table_args__ = {"schema": SCHEMA}
+    wave: Mapped[str] = mapped_column(String(16), primary_key=True)
+    build: Mapped[str] = mapped_column(String(80), primary_key=True)
+    version: Mapped[str] = mapped_column(String(80), primary_key=True)
+    terms_digest: Mapped[str] = mapped_column(String(64))
+    target_n: Mapped[int]
+    assigned: Mapped[int]
+    paused: Mapped[bool]
+    generation: Mapped[int]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class Enrollment(Base):
     __tablename__ = "pilot_enrollment"
     __table_args__ = {"schema": SCHEMA}

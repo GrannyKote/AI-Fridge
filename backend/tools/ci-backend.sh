@@ -78,7 +78,7 @@ if [[ "$mode" != unit ]]; then
              list_sync_postgres week_postgres insights_postgres two_cycles_postgres
              food_log_postgres food_undo_postgres meal_progress_postgres repeat_meals_postgres
              admin_accounts_postgres admin_analytics_postgres admin_dishes_postgres
-             admin_health_postgres admin_overview_postgres admin_products_postgres
+             admin_health_postgres admin_overview_postgres admin_pilot_postgres admin_products_postgres
              admin_roles_postgres feedback_postgres support_queue_postgres
              pilot_postgres rehearsal_postgres push_postgres
              scheduler_postgres)
