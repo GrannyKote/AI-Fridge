@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..models import (
+    PantryImport,
     Product,
     ProductCategory,
     PurchaseEvent,
@@ -26,6 +27,7 @@ from ..models import (
 from ..schemas import PurchaseCheckout, PurchaseCreate
 from . import catalog, ledger, packages, plan_check
 from .pantry import money
+from .receipt_operations import is_receipt, lock_receipt_key, recorded_purchase
 
 
 def _product_statement():
@@ -434,13 +436,18 @@ def checkout_purchase(session: Session, group_id: int, payload: PurchaseCheckout
     omit = {"items":{"__all__":fields}}
     digest = hashlib.sha256(payload.model_dump_json(exclude=omit).encode()).hexdigest()
     if payload.operation_id:
+        # У checkout нет флага receipt. Любой допустимый для PantryImportRequest
+        # ключ может принадлежать чеку, в том числе без префикса.
+        if len(operation) >= 16:
+            lock_receipt_key(session, group_id, operation)
+            imported = session.get(PantryImport, (group_id, operation))
+            if imported is not None and is_receipt(operation, marked=imported.receipt_action_id is not None):
+                raise OperationConflict(
+                    "Этот чек уже добавляли напрямую в кладовую. Список не изменён. Проверьте историю кладовой."
+                )
         # Блокировка группы сохраняется даже после закрытия последнего списка.
         _lock_group(session, group_id)
-        prior = session.scalar(select(PurchaseEvent).where(
-            PurchaseEvent.household_id == group_id,
-            PurchaseEvent.operation_id == operation,
-            PurchaseEvent.kind == "purchase_recorded",
-        ))
+        prior = recorded_purchase(session, group_id, operation)
         if prior:
             if prior.fingerprint != digest:
                 raise OperationConflict("Это подтверждение уже использовано с другими данными")

@@ -24,6 +24,7 @@ from ..models import (
 )
 from ..schemas import PantryItemCreate
 from . import catalog, ledger, packages, receipt_names, storage, units
+from .receipt_operations import is_receipt, lock_receipt_key, recorded_purchase
 
 
 def list_categories(session: Session) -> Sequence[ProductCategory]:
@@ -374,6 +375,10 @@ def import_products(session: Session, group_id: int, operation_id: str,
     """True при повторе. Ключ, справочники, партии и журнал фиксируются вместе."""
     data = [item.model_dump(mode="json", exclude_unset=True) for item in items]
     fingerprint = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+    if is_receipt(operation_id, marked=receipt):
+        lock_receipt_key(session, group_id, operation_id)
+        if recorded_purchase(session, group_id, operation_id):
+            raise ImportConflict("Этот чек уже оформляли через список покупок. Проверьте историю кладовой.")
     # При гонке INSERT ждёт COMMIT конкурента или сам занимает ключ после ROLLBACK.
     claimed = session.scalar(insert(PantryImport).values(
         group_id=group_id, operation_id=operation_id, fingerprint=fingerprint,
