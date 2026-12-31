@@ -155,7 +155,7 @@ sequence для `id`. Новые поля из будущих миграций �
 {
   "id": 1,
   "login": "ivan.petrov",
-  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "token": "<access_token>",
   "groups": [{ "id": 1, "name": "Новая группа пользователей" }]
 }
 ```
