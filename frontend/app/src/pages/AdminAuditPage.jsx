@@ -36,6 +36,12 @@ const actions = {
   add_alias: 'Добавление синонима',
   delete_alias: 'Удаление синонима',
   aggregates: 'Просмотр сводки пилота',
+  admin_pilot_status: 'Просмотр набора в пилот',
+  admin_pilot_plan: 'Фиксация плана набора в пилот',
+  admin_pilot_pause: 'Приостановка назначений в пилот',
+  admin_pilot_resume: 'Возобновление назначений в пилот',
+  admin_pilot_check: 'Проверка группы перед назначением в пилот',
+  admin_pilot_assign: 'Назначение профиля пилота группе',
   list_audit: 'Просмотр журнала',
 }
 
@@ -43,6 +49,7 @@ const objects = {
   analytics: 'Продуктовая аналитика',
   health: 'Сервис', dish: 'Блюдо', alias_change: 'Изменение синонима', overview: 'Обзор',
   user: 'Пользователь', news: 'Новость', feedback: 'Обращение', attachment: 'Вложение',
+  group: 'Группа',
   base: 'Базовый продукт', variant: 'Вариант продукта', product: 'Товар',
   alias: 'Синоним', pilot: 'Пилот', audit: 'Журнал',
 }

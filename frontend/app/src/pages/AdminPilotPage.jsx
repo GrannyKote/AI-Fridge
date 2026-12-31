@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { waves, review } from '../lib/pilotReview.js'
 import { PilotIntervals } from '../components/PilotIntervals.jsx'
+import { PilotRecruitment } from '../components/PilotRecruitment.jsx'
 import { request } from '../api/client.js'
 import { useAuth } from '../auth/useAuth.js'
 import { AdminShell } from '../components/AdminShell.jsx'
@@ -84,7 +85,10 @@ export default function AdminPilotPage() {
     && (!manual || review(row).length > 0))
   const loading = !cohorts && !error
   return <AdminShell title="Пилот">
+    {user.is_admin === true && user.admin_role === 'owner' && Number.isSafeInteger(user.id) &&
+      <PilotRecruitment key={user.id} />}
     <div className="pilot-card">
+      <h2>Воронка по волнам</h2>
       {user.admin_role === 'analyst' && (
         <p className="pilot-note">Группы менее 5 семей со стартом скрыты.</p>
       )}

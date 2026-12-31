@@ -1,0 +1,20 @@
+.pilot-recruit__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+.pilot-recruit .field__input { margin-top: 6px; color: var(--text); min-height: 44px }
+.pilot-recruit :is(label, .btn) { min-width: 0 }
+.pilot-recruit .pilot-actions { padding-top: 12px; border-top: 1px solid var(--border) }
+.pilot-recruit__check {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-items: end;
+}
+@media (min-width: 700px) {
+  .pilot-recruit__check { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) }
+  .pilot-recruit .pilot-actions, .pilot-recruit > .btn { max-width: 540px }
+}
