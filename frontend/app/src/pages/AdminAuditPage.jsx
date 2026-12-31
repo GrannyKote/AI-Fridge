@@ -5,6 +5,7 @@ import { AdminShell } from '../components/AdminShell.jsx'
 import '../styles/dialog.css'
 
 const actions = {
+  bootstrap_owner: 'Создание первого владельца',
   product_analytics: 'Просмотр продуктовых метрик',
   service_health: 'Проверка сервиса', admin_overview: 'Просмотр обзора',
   list_support_queue: 'Просмотр очереди', get_support_ticket: 'История обращения',
@@ -46,6 +47,7 @@ const objects = {
   alias: 'Синоним', pilot: 'Пилот', audit: 'Журнал',
 }
 const reasons = {
+  initial_setup: 'Первичная настройка сервера',
   ...roleReasons,
   work: 'Служебная задача',
   access_denied: 'Недостаточно прав',
@@ -70,7 +72,8 @@ export function AuditEntry({ item }) {
       </div>
       <strong>{label(actions, item.action)}</strong>
       <dl>
-        <div><dt>Сотрудник</dt><dd>№ {item.actor_id} · {roleName(item.actor_role)}</dd></div>
+        <div><dt>Сотрудник</dt><dd>{item.action === 'bootstrap_owner'
+          ? 'Серверная консоль' : <>№ {item.actor_id} · {roleName(item.actor_role)}</>}</dd></div>
         <div><dt>Объект</dt><dd>
           {label(objects, item.object_type)}{item.object_id != null && ` № ${item.object_id}`}
         </dd></div>

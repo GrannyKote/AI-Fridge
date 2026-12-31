@@ -70,7 +70,7 @@ fi
 # Only reviewed entry points. Each owns the creation and cleanup of its pgserver
 # cluster and must run as __main__ in a fresh interpreter, not unittest discovery.
 if [[ "$mode" != unit ]]; then
-  suites=(registration_postgres receipt_photo_postgres pantry_import_postgres receipt_migration_postgres
+  suites=(registration_postgres bootstrap_owner_postgres receipt_photo_postgres pantry_import_postgres receipt_migration_postgres
           receipt_channels_postgres receipt_race_postgres
           pilot_backup_postgres household_isolation)
   if [[ "$mode" != smoke ]]; then
