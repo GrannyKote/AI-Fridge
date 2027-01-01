@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { waves, review } from '../lib/pilotReview.js'
 import { PilotIntervals } from '../components/PilotIntervals.jsx'
 import { PilotRecruitment } from '../components/PilotRecruitment.jsx'
+import { PilotReceipts } from '../components/PilotReceipts.jsx'
 import { request } from '../api/client.js'
 import { useAuth } from '../auth/useAuth.js'
 import { AdminShell } from '../components/AdminShell.jsx'
@@ -86,7 +87,10 @@ export default function AdminPilotPage() {
   const loading = !cohorts && !error
   return <AdminShell title="Пилот">
     {user.is_admin === true && user.admin_role === 'owner' && Number.isSafeInteger(user.id) &&
-      <PilotRecruitment key={user.id} />}
+      <>
+        <PilotRecruitment key={'recruit-' + user.id} />
+        <PilotReceipts key={'receipts-' + user.id} />
+      </>}
     <div className="pilot-card">
       <h2>Воронка по волнам</h2>
       {user.admin_role === 'analyst' && (

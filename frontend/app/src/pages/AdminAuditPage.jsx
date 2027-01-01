@@ -42,6 +42,7 @@ const actions = {
   admin_pilot_resume: 'Возобновление назначений в пилот',
   admin_pilot_check: 'Проверка группы перед назначением в пилот',
   admin_pilot_assign: 'Назначение профиля пилота группе',
+  admin_pilot_receipts: 'Просмотр журнала подтверждений пилота',
   list_audit: 'Просмотр журнала',
 }
 
