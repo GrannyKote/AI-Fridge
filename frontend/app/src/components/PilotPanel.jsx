@@ -80,7 +80,7 @@ function Invitation({data, run}) {
   </>
 }
 
-const decisions = {accepted:'Согласие дано', declined:'Согласие не дано', shown:'Показано', withdrawn:'Отозвано'}
+const decisions = {accepted:'Согласие дано', declined:'Согласие не дано', shown:'Доступно для ознакомления', withdrawn:'Отозвано'}
 
 function Journal({data, run, download}) {
   if (!data.history?.length) return null
@@ -136,7 +136,7 @@ function Withdrawal({run}) {
   const [open, setOpen] = useState(false)
   if (!open) return <button className="btn btn--ghost" type="button" onClick={() => setOpen(true)}>Отозвать согласие</button>
   return <>
-    <p>Прекратить участие? Сбор новых событий исследования остановится. В этом профиле останется доступен ручной ввод.</p>
+    <p>Прекратить участие и отозвать все разрешения? Наблюдение остановится. Журнал решений, аккаунт и покупки не удалятся автоматически.</p>
     <button type="button" className="btn btn--ghost" onClick={() => run('withdraw', {withdraw:true})}>Подтвердить отзыв согласия</button>
     <button type="button" className="btn btn--ghost" onClick={() => setOpen(false)}>Отмена</button>
   </>

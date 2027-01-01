@@ -39,10 +39,10 @@ export function canRevoke(data, code) {
 }
 
 // Белый список полей: не копируем профиль, циклы закупок или служебные поля ответа.
-export function pilotCopy({state, version, terms_digest, documents = [], history = []}) {
+export function pilotCopy({version, terms_digest, documents = [], history = []}) {
   return {
-    version, terms_digest,
-    documents: state === 'withdrawn' ? [] : documents.map(({code,title,text,version,digest}) =>
+    version: version ?? history[0]?.version, terms_digest,
+    documents: documents.map(({code,title,text,version,digest}) =>
       ({code,title,text,version,digest})),
     history: history.map(({code,decision,version,digest,at}) => ({code,decision,version,digest,at})),
   }

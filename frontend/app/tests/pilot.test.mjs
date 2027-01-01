@@ -61,7 +61,9 @@ test('Копия содержит только документы и журна�
   assert.deepEqual(copy.history, history)
   assert.equal(copy.documents[0].text, documents[0].text)
   assert.doesNotMatch(JSON.stringify(copy), /user|cycles|login|token|groups/)
-  assert.deepEqual(pilotCopy({...active, state:'withdrawn'}).documents, [])
+  const after = pilotCopy({...active, version:null, state:'withdrawn'})
+  assert.deepEqual(after.documents, copy.documents)
+  assert.equal(after.version, 'v1')
 })
 
 test('Закрытого списка недостаточно. Нужны допуск, основной факт, новый план и ответ о помощи', () => {
@@ -135,7 +137,7 @@ test('Настройки скрывают обычную семью, не пре
     assert.match(render({state:'consented'}), /Войти в исследование/)
     const ready = render(active)
     assert.match(ready, /Мой журнал согласий/)
-    assert.match(ready, /Документ privacy: Показано/)
+    assert.match(ready, /Документ privacy: Доступно для ознакомления/)
     assert.doesNotMatch(ready, /Документ privacy: Согласие дано/)
     assert.match(ready, /Отозвать только M1/)
     assert.match(ready, /Отозвать согласие/)
@@ -149,7 +151,8 @@ test('Настройки скрывают обычную семью, не пре
     const withdrawn = render({...active, state:'withdrawn', history:[record('participation','withdrawn')]})
     assert.match(withdrawn, /Отозвано/)
     assert.match(withdrawn, /Скачать копию/)
-    assert.doesNotMatch(withdrawn, /Отозвать|<input|Только примеры/)
+    assert.match(withdrawn, /Документ participation: Отозвано/)
+    assert.doesNotMatch(withdrawn, /Отозвать|<input/)
   } finally {
     await vite.close()
   }

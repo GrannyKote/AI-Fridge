@@ -3,7 +3,7 @@ import { loadReceipts, validGroupId } from '../api/pilotReceipts.js'
 import '../styles/pilotRecruitment.css'
 
 const decisions = {
-  shown: 'Показано', accepted: 'Принято', declined: 'Отказ', withdrawn: 'Согласие отозвано',
+  shown: 'Доступно для ознакомления', accepted: 'Принято', declined: 'Не дано', withdrawn: 'Согласие отозвано',
 }
 const dateTime = new Intl.DateTimeFormat('ru-RU', {
   timeZone: 'Europe/Moscow', dateStyle: 'medium', timeStyle: 'medium',

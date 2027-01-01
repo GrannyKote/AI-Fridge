@@ -44,7 +44,7 @@ test('Журнал подтверждений пилота', async t => {
     const view = documents => render(h(ReceiptHistory, {history, documents}))
     assert.match(render(h(ReceiptHistory, {history:[], documents:[]})), /не означает отказ/)
     const html = view([{...doc, digest:'def', text:'never-show'}, doc])
-    assert.match(html, /Показано.*Принято.*Отказ.*Согласие отозвано/)
+    assert.match(html, /Доступно для ознакомления.*Принято.*Не дано.*Согласие отозвано/)
     assert.match(html, /03:00:00 МСК.*Участие.*v1.*abc.*Текст &lt;редакции&gt;/)
     assert.doesNotMatch(html, /never-show|download=/)
     for (const change of [{code:'F1'}, {version:'v2'}, {digest:'xyz'}, {available:false}]) {
