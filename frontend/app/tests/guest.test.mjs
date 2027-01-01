@@ -65,5 +65,8 @@ test('Гостевой старт, локальный пример, прежни
     assert.doesNotMatch(form(Login, '/login', false), /auth__back/)
     assert.doesNotMatch(form(Login, '/login', true, 'invitation'), /auth__back/)
     assert.match(form(Register, '/register', true, 'invitation'), /проверить приглашение в семью/)
+    for (const html of [page, render('/start?variant=plan'), form(Login, '/login'), form(Register, '/register')]) {
+      assert.match(html, /href="\/privacy"[^>]*>Политика конфиденциальности и условия пилота/)
+    }
   } finally { await vite.close() }
 })

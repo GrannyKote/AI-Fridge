@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeftIcon, LogoMark } from './icons.jsx'
+import { PilotDocumentsLink } from './PilotDocumentsLink.jsx'
 import '../styles/auth.css'
 
 export function AuthLayout({ title, subtitle, backTo, children }) {
@@ -30,6 +31,7 @@ export function AuthLayout({ title, subtitle, backTo, children }) {
         </header>
 
         {children}
+        <PilotDocumentsLink />
       </div>
     </main>
   )

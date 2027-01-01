@@ -25,6 +25,7 @@ const AdminUsersPage = lazy(() => import('./pages/AdminUsersPage.jsx'))
 const ForecastPage = lazy(() => import('./pages/ForecastPage.jsx'))
 const MealMenuPage = lazy(() => import('./pages/MealMenuPage.jsx'))
 const SettingsPage = lazy(() => import('./pages/SettingsPage.jsx'))
+const PilotDocumentsPage = lazy(() => import('./pages/PilotDocumentsPage.jsx'))
 const ShoppingPage = lazy(() => import('./pages/ShoppingPage.jsx'))
 
 function Home() {
@@ -41,6 +42,7 @@ export default function App() {
         <BrowserRouter>
           <Suspense fallback={<p className="content" role="status">Открываем раздел…</p>}>
           <Routes>
+            <Route path="/privacy" element={<PilotDocumentsPage />} />
             <Route path="/start" element={<RequireGuest><EntryPage /></RequireGuest>} />
             <Route path="/recover" element={<RequireGuest><RecoverAccount /></RequireGuest>} />
             <Route path="/" element={<Home />} />

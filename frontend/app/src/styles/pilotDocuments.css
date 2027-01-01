@@ -1,0 +1,52 @@
+.pilot-documents-link {
+  display: block;
+  min-height: var(--target);
+  padding-block: 12px;
+  text-align: center;
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.pilot-documents {
+  max-width: 48rem;
+  margin-inline: auto;
+  padding: calc(24px + env(safe-area-inset-top)) var(--gutter) calc(36px + env(safe-area-inset-bottom));
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+
+.pilot-documents h1 {
+  font-size: var(--text-title);
+  line-height: 1.2;
+}
+
+.pilot-documents__status {
+  color: var(--accent-ink);
+  background: var(--green-soft);
+  border-radius: var(--radius-sm);
+  padding: 12px 16px;
+}
+
+.pilot-documents details {
+  margin-top: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.pilot-documents summary {
+  padding: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pilot-documents__version {
+  margin: 0 16px 12px;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.pilot-documents__text {
+  padding: 0 16px 16px;
+  white-space: pre-wrap;
+}

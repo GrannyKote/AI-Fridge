@@ -4,6 +4,7 @@ import { FamilySettings } from '../components/FamilySettings.jsx'
 import { MealExample } from '../components/MealExample.jsx'
 import { RecoveryCode } from '../components/AccountRecovery.jsx'
 import { PilotHelp } from '../components/PilotHelp.jsx'
+import { PilotDocumentsLink } from '../components/PilotDocumentsLink.jsx'
 import { PreparedPush } from '../components/PreparedPush.jsx'
 import { PantryDock } from '../components/PantryDock.jsx'
 import { ClipboardListIcon, LogoutIcon } from '../components/icons.jsx'
@@ -44,6 +45,7 @@ export default function SettingsPage() {
 
           <MealExample />
           <PilotHelp />
+          <PilotDocumentsLink />
 
           <fieldset className="settings-theme">
             <legend>Тема оформления</legend>

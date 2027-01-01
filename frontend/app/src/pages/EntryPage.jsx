@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { AuthLayout } from '../components/AuthLayout.jsx'
+import { PilotDocumentsLink } from '../components/PilotDocumentsLink.jsx'
 import { LogoMark } from '../components/icons.jsx'
 import { MealBuddy } from '../components/MealBuddy.jsx'
 import { MealExample } from '../components/MealExample.jsx'
@@ -89,5 +90,6 @@ export function EntryPage() {
       <Breakfast />
     </div>
     <Benefits />
+    <PilotDocumentsLink />
   </main>
 }
