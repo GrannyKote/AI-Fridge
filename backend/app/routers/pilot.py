@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..dependencies import require_group_member
 from ..models import UserGroup
-from ..services import pilot
+from ..services import pilot, pilot_documents
 from .family import Account, DB, no_store
 
 router = APIRouter(prefix="/api", tags=["pilot"], dependencies=[Depends(no_store)])
@@ -15,6 +15,13 @@ family = APIRouter(prefix="/groups/{group_id}/pilot", dependencies=[Depends(requ
 
 class Empty(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
+
+
+@router.get("/pilot/documents")
+def public_documents():
+    enabled = pilot.pilot_enabled()
+    mode = ("dry_run" if pilot.settings.pilot_wave == "dry_run" else "live") if enabled else "disabled"
+    return {**pilot_documents.bundle(public=True), "mode": mode}
 
 
 class Consent(Empty):
