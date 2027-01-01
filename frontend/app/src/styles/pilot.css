@@ -57,6 +57,9 @@
 .pilot-check { display: flex; align-items: flex-start; min-height: 44px; gap: 10px }
 .pilot-check input { width: 20px; height: 20px; flex-shrink: 0; margin: 2px 0; accent-color: var(--accent-ink) }
 .pilot-card summary { cursor: pointer; padding: 10px 0 }
+.pilot-history { padding-inline-start: 24px; display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr) }
+.pilot-actions :is(details, .btn, .pilot-check span, .pilot-history li) { min-width: 0; overflow-wrap: anywhere }
+.pilot-actions summary { min-height: 44px; font-weight: 600; color: var(--accent-ink) }
 .pilot-card .btn { height: auto; min-height: 44px; white-space: normal }
 .pilot-filters, .overview-columns { display: grid; gap: 16px; grid-template-columns: minmax(0,1fr) }
 .overview-mode { display: flex; gap: 12px; flex-wrap: wrap; justify-content: space-between; align-items: center }
