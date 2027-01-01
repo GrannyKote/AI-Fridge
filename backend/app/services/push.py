@@ -98,10 +98,10 @@ def allowed(db, group, user_id, at):
     if not user or user.is_admin:
         return False
     if group.access_source == "RESEARCH":
-        from .pilot import _current, _eligible
+        from .pilot import _confirmed, _current, _eligible
         row = db.get(Enrollment, group.id)
         return bool(row and row.user_id == user_id and row.started_at == group.trial_start_at
-                    and _current(row) and _eligible(db, group, user_id)
+                    and _current(row) and _confirmed(db, group.id) and _eligible(db, group, user_id)
                     and decision(group, at) == "research")
     return True
 

@@ -8,11 +8,13 @@ from pydantic import BaseModel, ConfigDict, Field
 from ..admin_access import AdminDB, admin_guard
 from ..config import settings
 from ..pilot_models import RecruitmentPlan
-from ..services import pilot
+from ..services import pilot, pilot_ledger
+from ..models import UserGroup
 from ..services.pilot_assignment import assign, current_plan, require_open
 
 router = APIRouter(prefix="/api/admin/pilot", dependencies=[admin_guard])
 POLICY = {
+    "admin_pilot_receipts": ("group", "group_id", None),
     "admin_pilot_status": ("pilot", None, None),
     "admin_pilot_plan": ("pilot", None, None),
     "admin_pilot_pause": ("pilot", None, None),
@@ -67,6 +69,15 @@ def _locked(session, body, *, creating=False):
     if not creating and not plan:
         raise HTTPException(409, "Сначала зафиксируйте план.")
     return plan
+
+
+@router.get("/receipts/{group_id}")
+def admin_pilot_receipts(group_id: int, session: AdminDB):
+    group = session.get(UserGroup, group_id)
+    if (not group or settings.is_demo or group.access_source != "RESEARCH"
+            or group.data_mode != "real"):
+        raise HTTPException(404, "Журнал недоступен.")
+    return pilot_ledger.receipt(session, group_id)
 
 
 @router.get("/status")

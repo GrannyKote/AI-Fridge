@@ -110,7 +110,8 @@ def bundle(*, public=False):
     version = "RU-2027.1-draft" if public else settings.pilot_version
     docs = [dict(code=code, title=TITLES[code], version=version, text=text,
                  required=code in ("participation", "research"), digest=digest(text),
-                 available=not public and (code not in OPTIONAL or settings.pilot_wave == "dry_run"))
+                 available=public or code not in OPTIONAL or settings.pilot_wave == "dry_run")
             for code, text in texts(public=public).items()]
-    encoded = json.dumps(docs, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    payload = docs if public else [settings.pilot_wave, settings.pilot_build, docs]
+    encoded = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     return dict(documents=docs, version=version, terms_digest=digest(encoded))

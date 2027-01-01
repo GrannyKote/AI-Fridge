@@ -2,7 +2,7 @@
 from typing import Literal
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from ..dependencies import require_group_member
 from ..models import UserGroup
@@ -24,11 +24,27 @@ def public_documents():
     return {**pilot_documents.bundle(public=True), "mode": mode}
 
 
+Option = Literal["F1", "V1", "M1", "M2", "M3"]
+
+
+class Revocation(Empty):
+    code: Option
+
+
 class Consent(Empty):
     accepted: bool
     eligible: bool
+    research: bool
+    optional: list[Option] = Field(max_length=5)
     version: str = Field(min_length=1, max_length=80)
     terms_digest: str = Field(pattern="^[a-f0-9]{64}$")
+
+    @field_validator("optional")
+    @classmethod
+    def unique_codes(cls, codes):
+        if len(codes) != len(set(codes)):
+            raise ValueError("Разрешение указано повторно")
+        return codes
 
 
 class Confirmation(Empty):
@@ -51,6 +67,11 @@ def consent(group_id: int, body: Consent, session: DB, user_id: Account):
 @family.post("/start")
 def start(group_id: int, body: Empty, session: DB, user_id: Account):
     return pilot.change(session, group_id, user_id, "start")
+
+
+@family.post("/revoke")
+def revoke(group_id: int, body: Revocation, session: DB, user_id: Account):
+    return pilot.change(session, group_id, user_id, "revoke", body)
 
 
 @family.post("/withdraw")

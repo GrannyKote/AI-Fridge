@@ -9,7 +9,7 @@ from ..admin_access import AdminDB, admin_guard
 from ..config import settings
 from ..models import UserGroup
 from ..pilot_models import Enrollment, PilotEvent
-from ..services import pilot
+from ..services import pilot, pilot_ledger
 
 router = APIRouter(prefix="/api/admin", dependencies=[admin_guard])
 POLICY = {"product_analytics": ("analytics", None, "analyst")}
@@ -23,7 +23,7 @@ def _cohorts(session, stamp):
                        Enrollment.version, Enrollment.started_at)
                 .join(UserGroup, UserGroup.id == Enrollment.group_id)
                 .where(UserGroup.data_mode == "real", UserGroup.access_source == "RESEARCH",
-                       UserGroup.pilot_withdrawn.is_(False),
+                       UserGroup.pilot_withdrawn.is_(False), pilot_ledger.confirmed(),
                        Enrollment.wave.in_(("preliminary", "main")),
                        Enrollment.consent_at <= Enrollment.started_at,
                        Enrollment.started_at <= stamp)

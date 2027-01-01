@@ -3,7 +3,6 @@ import os
 import re
 from collections import defaultdict
 from datetime import datetime, timezone
-from hashlib import sha256
 
 from fastapi import HTTPException
 from sqlalchemy import event, exists, or_, select
@@ -15,6 +14,7 @@ from ..models import (
     User, UserGroup, UserGroupProduct, UserGroupPurchase, UserGroupPurchaseProduct, UserGroupUser,
 )
 from ..pilot_models import Enrollment, PilotEvent, Withdrawals
+from . import pilot_documents, pilot_ledger
 from .access import FIRST_WINDOW, SECOND_WINDOW, start_research
 from .plan_check import key
 from .units import scale
@@ -28,7 +28,8 @@ def pilot_enabled():
     return bool(settings.pilot_enabled and not settings.is_demo
                 and settings.pilot_wave in {"dry_run", "preliminary", "main"}
                 and (settings.pilot_wave == "dry_run" or
-                     (settings.pilot_live_approved and "draft" not in settings.pilot_version.lower()))
+                     (settings.pilot_live_approved and pilot_documents.live_ready()
+                      and "draft" not in settings.pilot_version.lower()))
                 and settings.pilot_build == os.getenv("APP_BUILD")
                 and all(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:+-]{0,79}", value)
                         for value in (settings.pilot_build, settings.pilot_version))
@@ -45,7 +46,7 @@ def empty_family(session, group_id):
 
 
 def _terms():
-    return sha256(settings.pilot_terms.encode()).hexdigest()
+    return pilot_documents.bundle()["terms_digest"]
 
 
 def _current(row):
@@ -138,7 +139,7 @@ def capture(mapper, connection, obj):
     # Withdrawal locks this same enrollment before deleting it and its events.
     row = connection.execute(select(Enrollment.started_at, UserGroup.research_first_cycle)
         .join(UserGroup, UserGroup.id == Enrollment.group_id)
-        .where(Enrollment.group_id == group_id, Enrollment.started_at.is_not(None),
+        .where(Enrollment.group_id == group_id, Enrollment.started_at.is_not(None), pilot_ledger.confirmed(),
                Enrollment.wave == settings.pilot_wave, Enrollment.build == settings.pilot_build,
                Enrollment.version == settings.pilot_version, Enrollment.terms_digest == _terms(),
                UserGroup.access_source == "RESEARCH", UserGroup.data_mode == "real",
@@ -251,18 +252,18 @@ def status(session, group, user_id):
     if settings.is_demo or group.data_mode != "real" or group.access_source != "RESEARCH":
         return _response("unavailable")
     if group.pilot_withdrawn:
-        return _response("withdrawn")
+        return {**_response("withdrawn"), **pilot_ledger.receipt(session, group.id, user_id)}
     row = session.get(Enrollment, group.id)
     eligible = _eligible(session, group, user_id)
     if not row:
         if not eligible or not _fresh(session, group):
             return _response("unavailable")
-        return {**_response("invited"), "version": settings.pilot_version, "terms": settings.pilot_terms,
-                "wave": settings.pilot_wave, "build": settings.pilot_build, "terms_digest": _terms()}
+        return {**_response("invited"), **pilot_documents.bundle(), "terms": settings.pilot_terms, "history": [],
+                "wave": settings.pilot_wave, "build": settings.pilot_build}
     if row.user_id != user_id:
         return _response("unavailable")
-    result = _response("ended", row)
-    if not eligible or not _current(row):
+    result = {**_response("ended", row), **pilot_ledger.receipt(session, group.id, user_id)}
+    if not eligible or not _current(row) or not _confirmed(session, group.id):
         return result  # Withdrawal is still available after a deployment or suspension.
     result.update(terms=settings.pilot_terms, terms_digest=row.terms_digest)
     if not row.started_at:
@@ -273,7 +274,13 @@ def status(session, group, user_id):
     return result
 
 
+def _confirmed(session, group_id):
+    return session.scalar(select(Enrollment.group_id).where(
+        Enrollment.group_id == group_id, pilot_ledger.confirmed())) is not None
+
+
 def _withdraw(session, group, row):
+    pilot_ledger.revoke(session, row, now())
     if row.started_at:
         table = Withdrawals.__table__
         session.execute(insert(table).values(wave=row.wave, build=row.build, version=row.version,
@@ -291,25 +298,42 @@ def change(session, group_id, user_id, action, body=None):
         raise HTTPException(403, "Согласие принадлежит другому участнику.")
     if action == "withdraw":
         if group.pilot_withdrawn:
-            return _response("withdrawn")
+            return status(session, group, user_id)
         if not row:
             raise HTTPException(409, "Нет зарегистрированного согласия.")
         _withdraw(session, group, row)
         session.commit()
-        return _response("withdrawn")
+        return status(session, group, user_id)
+    if action == "revoke":
+        if not row:
+            raise HTTPException(409, "Нет действующего согласия.")
+        pilot_ledger.revoke(session, row, now(), body.code)
+        session.commit()
+        return status(session, group, user_id)
     if not _eligible(session, group, user_id):
         raise HTTPException(403, "Участие в исследовании недоступно.")
-    if row and not _current(row):
+    if row and (not _current(row) or not _confirmed(session, group_id)):
         raise HTTPException(409, "Условия или версия наблюдения изменились.")
     if action == "consent":
-        if (not body.accepted or not body.eligible or body.version != settings.pilot_version
-                or body.terms_digest != _terms()):
+        package = pilot_documents.bundle()
+        choices = set(body.optional)
+        available = {doc["code"] for doc in package["documents"] if doc["available"]}
+        if (not body.accepted or not body.eligible or not body.research
+                or len(choices) != len(body.optional) or not choices.issubset(available)
+                or body.version != settings.pilot_version or body.terms_digest != package["terms_digest"]):
             raise HTTPException(409, "Проверьте условия участия и подтвердите согласие лично.")
-        if not row:
+        if row:
+            history = pilot_ledger.receipt(session, group_id, user_id)["history"]
+            if (choices != pilot_ledger.optional_choices(history)
+                    or any(item["decision"] == "withdrawn" for item in history)):
+                raise HTTPException(409, "Решения уже сохранены. Обновите журнал подтверждений.")
+        else:
             if not _fresh(session, group):
                 raise HTTPException(409, "Для пилота нужен новый профиль без истории.")
-            session.add(Enrollment(group_id=group_id, user_id=user_id, wave=settings.pilot_wave,
-                build=settings.pilot_build, version=body.version, terms_digest=_terms(), consent_at=now()))
+            row = Enrollment(group_id=group_id, user_id=user_id, wave=settings.pilot_wave,
+                build=settings.pilot_build, version=body.version, terms_digest=body.terms_digest, consent_at=now())
+            pilot_ledger.record(session, row, package["documents"], choices)
+            session.add(row)
     elif not row:
         raise HTTPException(409, "Сначала нужно подтвердить согласие.")
     elif action == "start" and not row.started_at:
@@ -396,7 +420,8 @@ def cohorts(session):
     if not settings.is_demo:
         rows = session.scalars(select(Enrollment).join(UserGroup, UserGroup.id == Enrollment.group_id)
             .where(UserGroup.data_mode == "real", UserGroup.access_source == "RESEARCH",
-                   UserGroup.pilot_withdrawn.is_(False), Enrollment.started_at.is_not(None))
+                   UserGroup.pilot_withdrawn.is_(False), Enrollment.started_at.is_not(None),
+                   pilot_ledger.confirmed())
             .order_by(Enrollment.group_id).with_for_update(read=True, of=Enrollment)).all()
         events = defaultdict(list)
         for fact in session.scalars(select(PilotEvent).where(
