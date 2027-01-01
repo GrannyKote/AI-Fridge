@@ -29,18 +29,25 @@ class AnalyticsTest(unittest.TestCase):
         return {"Authorization": "Bearer " + data["token"]}
 
     def family(self, events=(), *, build="release", wave="main", mode="real", source="RESEARCH",
-               started=STAMP - 3 * DAY, withdrawn=False):
+               started=STAMP - 3 * DAY, withdrawn=False, confirmed=True):
+        from app.config import settings
         from app.database import SessionLocal
         from app.models import User, UserGroup
         from app.pilot_models import Enrollment, PilotEvent
+        from app.services import pilot_documents, pilot_ledger
         with SessionLocal.begin() as session:
             group = UserGroup(name="private-name", data_mode=mode, access_source=source,
                               pilot_withdrawn=withdrawn, pilot_assigned_wave=wave)
             user = User(login="private" + secrets.token_hex(6), password=secrets.token_urlsafe(16))
             session.add_all([group, user])
             session.flush()
-            session.add(Enrollment(user_id=user.id, group_id=group.id, wave=wave, version="v1",
-                build=build, terms_digest="0" * 64, consent_at=STAMP - 60 * DAY, started_at=started))
+            with patch.multiple(settings, pilot_wave=wave, pilot_version="v1", pilot_build=build):
+                bundle = pilot_documents.bundle()
+            enrollment = Enrollment(user_id=user.id, group_id=group.id, wave=wave, version="v1",
+                build=build, terms_digest=bundle["terms_digest"], consent_at=STAMP - 60 * DAY, started_at=started)
+            session.add(enrollment)
+            if confirmed:
+                pilot_ledger.record(session, enrollment, bundle["documents"], set())
             session.flush()
             for i, (kind, at) in enumerate(events):
                 session.add(PilotEvent(group_id=group.id, kind=kind, source_id=i, at=at))
@@ -72,6 +79,7 @@ class AnalyticsTest(unittest.TestCase):
         self.family(event, source="DIRECT")
         self.family(event, mode="legacy")
         self.family(event, withdrawn=True)
+        self.family(event, confirmed=False)
         for i in range(5):
             self.family([("plan_created", STAMP - 30 * DAY + minute)] +
                         [("stock_reviewed", STAMP - j * DAY) for j in range(i)],

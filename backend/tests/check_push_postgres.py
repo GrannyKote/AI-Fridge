@@ -233,7 +233,8 @@ class BrowserPush(unittest.TestCase):
         self.post(code=409)
         pilot = self.path + "/pilot"
         invite = self.client.get(pilot, headers=self.auth).json()
-        body = dict(accepted=True, eligible=True, version="v1", terms_digest=invite["terms_digest"])
+        body = dict(accepted=True, eligible=True, research=True, optional=[],
+                    version="v1", terms_digest=invite["terms_digest"])
         for name, payload in [("/consent", body), ("/start", {})]:
             self.client.post(pilot + name, headers=self.auth, json=payload).raise_for_status()
         self.post()

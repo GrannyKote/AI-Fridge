@@ -30,7 +30,9 @@ class PilotRules(unittest.TestCase):
                 with patch.object(settings, "pilot_live_approved", True):
                     self.assertFalse(pilot_enabled())
                     with patch.object(settings, "pilot_version", "approved-v2"):
-                        self.assertTrue(pilot_enabled())
+                        self.assertFalse(pilot_enabled())
+                        with patch("app.services.pilot_documents.live_ready", return_value=True):
+                            self.assertTrue(pilot_enabled())
             settings.pilot_wave = "dry_run"
             for key, value in (("db_schema", "diplom_demo"), ("pilot_enabled", False), ("pilot_build", "old"),
                                ("pilot_terms", " "), ("pilot_version", ""), ("pilot_wave", "other")):

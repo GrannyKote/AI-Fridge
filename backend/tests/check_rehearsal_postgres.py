@@ -47,7 +47,8 @@ class Rehearsal(unittest.TestCase):
                                for c, u in [(self.client, user), (alternate, login)]])
         invite = self.api(family, "/pilot")
         self.assertEqual(invite["state"], "invited")
-        self.api(family, "/pilot/consent", dict(accepted=True, eligible=True, version="v95",
+        self.api(family, "/pilot/consent", dict(accepted=True, eligible=True, research=True,
+                                               optional=[], version="v95",
                                                terms_digest=invite["terms_digest"]))
         started = self.api(family, "/pilot/start", {})
         self.assertEqual((started["wave"], started["build"], started["state"]), ("dry_run", BUILD, "active"))

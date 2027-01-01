@@ -41,7 +41,7 @@ def seed(client):
         assert invitation["state"] == "invited"
         confirmed = client.post(pilot + "/consent", headers=headers, json=dict(
             version=invitation["version"], terms_digest=invitation["terms_digest"],
-            accepted=True, eligible=True)).raise_for_status().json()
+            accepted=True, eligible=True, research=True, optional=[])).raise_for_status().json()
         assert confirmed["state"] == "consented"
         assert client.post(pilot + "/start", headers=headers, json={}).json()["state"] == "active"
         item = client.post(path + "/purchases", headers=headers, json=dict(
@@ -175,6 +175,7 @@ def drill(root, stack):
         assert len(set(families)) == len(before["user_group"]) == 2
         assert len(before["purchase_event"]) >= 2 and len(before["stock_action"]) == 2
         assert len(before["pilot_event"]) >= 2 and len(before["pilot_enrollment"]) == 2
+        assert len(before["pilot_document_set"]) == 1 and len(before["pilot_decision"]) == 16
         assert not before["pilot_withdrawals"]
         revision, = db.execute("SELECT version_num FROM diplom_all.alembic_version").fetchone()
 
@@ -229,6 +230,8 @@ def drill(root, stack):
         verify_restored(destination, accounts, receipt)
         final = snapshot(db)
         assert not final["pilot_event"] and not final["pilot_enrollment"]
+        assert final["pilot_document_set"] == before["pilot_document_set"]
+        assert len(final["pilot_decision"]) == 20  # Two mandatory permissions per participant revoked.
         assert final["purchase_event"] == before["purchase_event"]
         assert final["stock_action"] == before["stock_action"]
         assert db.execute("SELECT started_count FROM diplom_all.pilot_withdrawals").fetchall() == [(2,)]

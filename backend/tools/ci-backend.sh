@@ -80,7 +80,7 @@ if [[ "$mode" != unit ]]; then
              admin_accounts_postgres admin_analytics_postgres admin_dishes_postgres
              admin_health_postgres admin_overview_postgres admin_pilot_postgres admin_products_postgres
              admin_roles_postgres feedback_postgres support_queue_postgres
-             pilot_postgres rehearsal_postgres push_postgres
+             pilot_postgres pilot_consent_postgres pilot_receipts_postgres rehearsal_postgres push_postgres
              scheduler_postgres)
   fi
   for suite in "${suites[@]}"; do

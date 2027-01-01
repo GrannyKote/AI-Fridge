@@ -50,7 +50,8 @@ class Pilot(unittest.TestCase):
             session.commit()
         invitation = self.get()
         self.assertEqual(invitation["state"], "invited")
-        return dict(accepted=True, eligible=True, version="v1", terms_digest=invitation["terms_digest"])
+        return dict(accepted=True, eligible=True, research=True, optional=[],
+                    version="v1", terms_digest=invitation["terms_digest"])
 
     def start(self):
         body = self.assign()
@@ -166,7 +167,8 @@ class Pilot(unittest.TestCase):
             self.gid, self.auth = self.account()
             self.path = f"/api/groups/{self.gid}"
             self.invite = self.path + "/pilot"
-            with patch.multiple(settings, pilot_wave=wave, pilot_live_approved=True):
+            with patch.multiple(settings, pilot_wave=wave, pilot_live_approved=True), \
+                    patch("app.services.pilot_documents.live_ready", return_value=True):
                 self.start()
                 self.post("/pilot/confirm", first, 409)
                 self.assertEqual(self.client.post(previous+"/confirm", headers=self.auth, json=first).status_code, 403)
@@ -205,18 +207,21 @@ class Pilot(unittest.TestCase):
             db.commit()
         report = self.get("/api/admin/pilot",headers)
         self.assertNotIn("group_id", str(report))
-        row = next(r for r in report["cohorts"] if r["build"] == "test")
-        self.assertGreaterEqual(row["cycle_completed"], 1)
+        def current(data):
+            return next(r for r in data["cohorts"] if (r["wave"], r["build"]) == ("dry_run", "test"))
+
+        row = current(report)
+        self.assertGreaterEqual(row["cycle_completed"], 1, report)
         self.assertGreaterEqual(row["pending_first"], 1)
         with patch.object(pilot, "now", return_value=pilot.now()+timedelta(days=22)):
             self.assertEqual(self.get()["state"], "ended")
-            final = self.get("/api/admin/pilot",headers)["cohorts"][0]
+            final = current(self.get("/api/admin/pilot", headers))
         self.assertEqual((final["n1"], final["n2"]), (1, 0))
         with patch.object(settings, "pilot_enabled", False):
             for _ in range(2):
                 self.assertEqual(self.post("/pilot/withdraw", {})["state"], "withdrawn")
         self.assertFalse(self.facts())
-        after = self.get("/api/admin/pilot",headers)["cohorts"][0]
+        after = current(self.get("/api/admin/pilot", headers))
         self.assertEqual(after["withdrawn_started"], row["withdrawn_started"] + 1)
         self.assertEqual(after["started"], row["started"] - 1)
         self.post("/pilot/start", {}, 403)
@@ -243,14 +248,14 @@ class Pilot(unittest.TestCase):
 
     def test_rollback_protection(self):
         self.start()
-        # Полный откат останавливается на защите паролей (0047).
+        # Полный откат останавливается на защите журнала решений (0057).
         # Отдельно проверяем именно запрет удаления согласий на шаге 0044.
         revision = ScriptDirectory.from_config(Config("alembic.ini")).get_revision("0044")
         with SessionLocal() as db, Operations.context(MigrationContext.configure(db.connection())):
             with self.assertRaisesRegex(RuntimeError, "Нельзя удалить согласия"):
                 revision.module.downgrade()
-        with self.assertRaisesRegex(RuntimeError, "Откат невозможен"):
-            command.downgrade(Config("alembic.ini"), "0043")
+        with self.assertRaisesRegex(RuntimeError, "Сначала сохраните журнал подтверждений"):
+            command.downgrade(Config("alembic.ini"), "0056")
         self.assertEqual(self.get()["state"], "active")
 
 

@@ -59,7 +59,8 @@ class Recruitment(unittest.TestCase):
         with patch.object(settings, "pilot_enabled", False):
             self.assertIsNone(status()["current"])
             self.assertEqual(post("plan", status(), target_n=2).status_code, 409)
-        with patch.multiple(settings, pilot_wave="main", pilot_live_approved=True):
+        with patch.multiple(settings, pilot_wave="main", pilot_live_approved=True), \
+                patch("app.services.pilot_documents.live_ready", return_value=True):
             live = status()
             self.assertEqual(live["current"]["wave"], "main")
             self.assertFalse(live["writable"])
@@ -95,7 +96,8 @@ class Recruitment(unittest.TestCase):
         family = f"/api/groups/{first}/pilot"
         invite = c.get(family, headers=participant).raise_for_status().json()
         self.assertEqual(invite["state"], "invited")
-        consent = dict(accepted=True, eligible=True, version="v1", terms_digest=invite["terms_digest"])
+        consent = dict(accepted=True, eligible=True, research=True, optional=[],
+                       version="v1", terms_digest=invite["terms_digest"])
         for action, body, expected in (("consent", consent, "consented"), ("start", {}, "active"),
                                        ("withdraw", {}, "withdrawn")):
             response = c.post(family + "/" + action, headers=participant, json=body).raise_for_status()
