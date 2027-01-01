@@ -83,11 +83,20 @@ def activation():
         assert client.post("/api/auth/recover", json=data).status_code == 400
         profile = client.post("/api/auth/login", json=auth).json()
         assert profile["admin_role"] == "owner"
-        headers = {"Authorization": "Bearer " + profile["token"]}
+        with TestCase().assertRaises(Refused):
+            create_owner("second", activation_file=target)
+        # Активация совместима с 0054. Обзор читает журнал согласий с 0057.
+        # Проверяем сохранность владельца после штатного обновления схемы.
+        command.upgrade(Config("alembic.ini"), "head")
+        updated = client.post("/api/auth/login", json=auth)
+        assert updated.status_code == 200
+        assert updated.json()["id"] == profile["id"]
+        assert updated.json()["admin_role"] == "owner"
+        headers = {"Authorization": "Bearer " + updated.json()["token"]}
         assert client.get("/api/admin/overview", headers=headers).status_code == 200
         with TestCase().assertRaises(Refused):
             create_owner("second", activation_file=target)
-        print("OK: 0054 activation only once, login and owner overview")
+        print("OK: 0054 activation only once, same owner and overview after upgrade to head")
 
 
 if __name__ == "__main__":
